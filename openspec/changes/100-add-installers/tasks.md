@@ -131,7 +131,7 @@ after review and fixes. Guide and review work alone requires no additional insta
   "Profile path with a space" and "Plan with no agents shows the command for later".
   Match the exact commands with `--require-missing` for both agents and the general hint.
 - [x] 3.14 Docs: add the Windows section to `docs/installation.md`, with the one-liner and the script-block form for passing options.
-- [ ] 3.15 Review: run the code-review skill on group 3's commits, then refactor with the whole suite green.
+- [x] 3.15 Review: run the code-review skill on group 3's commits, then refactor with the whole suite green.
 
 ## 4. Python pin, developer install and hosting docs
 

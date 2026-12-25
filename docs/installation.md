@@ -110,8 +110,15 @@ uv build --wheel
 If you already have the wheel, skip the build. When uv is missing, the
 script downloads and runs [Astral's installer](https://astral.sh/uv/install.ps1)
 in a separate PowerShell process. It checks the resulting executable
-before installing OpenLinx. If an existing uv is older than 0.9.0,
-update it with the package manager you used to install it.
+before installing OpenLinx. For uv older than 0.9.0, `-DryRun` shows
+`uv self update` when the executable is inside your profile. A real
+install runs the update and checks the version again. If uv is shared
+or cannot update itself, update it with your package manager and retry.
+
+Keep uv's installation, tool, Python and cache directories under
+`%USERPROFILE%`. The installer rejects paths outside the profile and
+paths through junctions or symbolic links. If it names an environment
+variable, check its value in the current terminal before trying again.
 
 `-NoModifyPath` leaves your user PATH and shell startup files unchanged
 even when the script installs uv. Omit it to let `uv tool update-shell`
@@ -126,7 +133,7 @@ one created while you answer.
 - Use `-Yes` to accept all offers or `-NoSkill` to skip them. If you pass
   both, `-NoSkill` wins.
 - With redirected input or a noninteractive shell, the default is to print
-  commands for later. For example, run `linx skill install --target codex --require-missing`
+  Commands for later. For example, run `linx skill install --target codex --require-missing`
   to add the Codex Skill. With no detected agent, the installer suggests
   `linx skill install --require-missing`.
 - If a Skill appears as the CLI starts, or an older CLI rejects

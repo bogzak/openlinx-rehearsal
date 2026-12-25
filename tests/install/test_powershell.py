@@ -284,6 +284,55 @@ def test_powershell_help(powershell: str, profile: dict[str, str]) -> None:
     assert _profile_tree(home) == before
 
 
+@pytest.mark.parametrize("variable", ["UV_INSTALL_DIR", "UV_TOOL_BIN_DIR", "UV_CACHE_DIR"])
+def test_windows_rejects_writes_outside_the_profile(
+    powershell: str,
+    profile: dict[str, str],
+    profile_with_uv: dict[str, str],
+    tmp_path: Path,
+    variable: str,
+) -> None:
+    home = Path(profile["USERPROFILE"])
+    outside = tmp_path / "Test User Other"
+    outside.mkdir()
+    target = outside / "missing"
+    if variable == "UV_CACHE_DIR":
+        alias = home / "redirect"
+        command = profile["ComSpec"]
+        subprocess.run(
+            f'"{command}" /d /v:off /c mklink /J "%TEST_ALIAS%" "%TEST_TARGET%"',
+            env={**os.environ, "TEST_ALIAS": str(alias), "TEST_TARGET": str(outside)},
+            capture_output=True,
+            check=True,
+            timeout=10,
+        )
+        target = alias / "missing"
+    env = dict(profile if variable == "UV_INSTALL_DIR" else profile_with_uv)
+    env[variable] = str(target)
+    before = _profile_tree(home)
+    args = ("-File", str(SCRIPT), "-NoSkill", "-NoModifyPath")
+    preview = _run(powershell, env, *args, "-DryRun")
+    assert preview.returncode == 0, (preview.stdout, preview.stderr)
+    assert "https://" not in preview.stdout
+    assert "uv tool install" not in preview.stdout
+    assert variable in preview.stdout
+    assert "profile" in preview.stdout.casefold()
+    assert _profile_tree(home) == before
+
+    result = _run(powershell, env, *args)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert "==> Install" not in result.stdout
+    error, hint = result.stderr.splitlines()[-2:]
+    assert re.fullmatch(
+        rf"error: {variable} (?:must stay|must be) inside (?:the|your) user profile\.?", error, re.I
+    )
+    assert re.fullmatch(
+        rf"hint: (?:set|point) {variable} to a directory under %USERPROFILE%\.?", hint, re.I
+    )
+    assert _profile_tree(outside) == {}
+    assert _profile_tree(home) == before
+
+
 def test_uv_missing_on_windows(powershell: str, profile: dict[str, str]) -> None:
     home = Path(profile["USERPROFILE"])
     assert shutil.which("uv.exe", path=profile["PATH"]) is None
@@ -300,8 +349,10 @@ def test_uv_missing_on_windows(powershell: str, profile: dict[str, str]) -> None
     path_step = f'would run: $env:Path = "{directory};$env:Path"'
     assert (
         lines.index(bootstrap)
-        < lines.index(path_step)
         < lines.index("would run: uv tool install --python 3.14 openlinx==0.1.0rc1")
+        < lines.index("would run: uv tool update-shell")
+        < lines.index(path_step)
+        < lines.index("would run: linx --version")
     )
     assert (
         "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12"
@@ -311,6 +362,51 @@ def test_uv_missing_on_windows(powershell: str, profile: dict[str, str]) -> None
     assert "-ErrorAction Stop" in bootstrap
     assert "[string]::IsNullOrWhiteSpace" in bootstrap
     assert "UV_NO_MODIFY_PATH" in bootstrap
+
+
+@pytest.mark.skipif(
+    "OPENLINX_TEST_UV_OLD" not in os.environ,
+    reason="set OPENLINX_TEST_UV_OLD to uv.exe 0.8.0 from PyPI",
+)
+def test_windows_uv_too_old(powershell: str, profile: dict[str, str], wheel: Path) -> None:
+    home = Path(profile["USERPROFILE"])
+    uv = Path(profile["UV_INSTALL_DIR"]) / "uv.exe"
+    uv.parent.mkdir(parents=True)
+    shutil.copyfile(os.environ["OPENLINX_TEST_UV_OLD"], uv)
+    assert profile["UV_OFFLINE"] == "1"
+    version = subprocess.run(
+        [uv, "--version"], env=profile, cwd=home, capture_output=True, check=True
+    )
+    assert version.stdout.split()[:2] == [b"uv", b"0.8.0"]
+    before = _profile_tree(home)
+    args = ("-File", str(SCRIPT), "-NoSkill", "-NoModifyPath", "-Package", str(wheel))
+
+    preview = _run(powershell, profile, *args, "-DryRun")
+    assert preview.returncode == 0, (preview.stdout, preview.stderr)
+    assert _profile_tree(home) == before
+    commands = preview.stdout.splitlines()
+    assert commands.count("would run: uv self update") == 1, commands
+    install = next(line for line in commands if line.startswith("would run: uv tool install "))
+    assert commands.index("would run: uv self update") < commands.index(install)
+
+    result = _run(powershell, profile, *args)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    # This diagnostic comes from the actual offline self-update attempt in uv 0.8.0.
+    assert (
+        "error: Self-update is not possible because network connectivity is disabled"
+        in result.stderr
+    )
+    error, hint = result.stderr.splitlines()[-2:]
+    assert re.fullmatch(r"error: (?:uv self update failed|could not update uv)\.?", error, re.I)
+    assert re.fullmatch(
+        r"hint: (?:update|upgrade) uv (?:using|with) your package manager and "
+        r"(?:retry|run the installer again)\.?",
+        hint,
+        re.I,
+    )
+    assert "==> Install OpenLinx" not in result.stdout
+    assert not Path(profile["UV_TOOL_DIR"]).exists()
+    assert uv.read_bytes() == before[uv.relative_to(home)]
 
 
 def test_uv_in_user_bin_needs_no_download(
@@ -328,8 +424,11 @@ def test_uv_in_user_bin_needs_no_download(
     assert "https://astral.sh/uv/install.ps1" not in result.stdout
     lines = result.stdout.splitlines()
     path_step = f'would run: $env:Path = "{directory};$env:Path"'
-    assert lines.index(path_step) < lines.index(
-        "would run: uv tool install --python 3.14 openlinx==0.1.0rc1"
+    assert (
+        lines.index("would run: uv tool install --python 3.14 openlinx==0.1.0rc1")
+        < lines.index("would run: uv tool update-shell")
+        < lines.index(path_step)
+        < lines.index("would run: linx --version")
     )
     assert _profile_tree(home) == before
 
@@ -1024,15 +1123,17 @@ def test_windows_unreadable_receipt_blocks_default_replacement(
     preview = _run(powershell, env, *args, "-DryRun")
     assert preview.returncode == 0, (preview.stdout, preview.stderr)
     assert "uv tool install" not in preview.stdout
-    assert "error:" in preview.stdout
-    assert "hint:" in preview.stdout
+    reason = r"error: (?:cannot|could not) (?:verify|determine) the installed OpenLinx version"
+    advice = r"hint: (?:check|inspect) uv tool list or (?:explicitly )?reinstall with -Package"
+    assert re.search(reason, preview.stdout, re.I)
+    assert re.search(advice, preview.stdout, re.I)
     assert "linx --version" not in preview.stdout
     result = _run(powershell, env, *args)
     assert result.returncode == 1, (result.stdout, result.stderr)
     assert "==> Install OpenLinx" not in result.stdout
-    assert "error:" in result.stderr
-    assert "hint:" in result.stderr
-    assert "-Package" in result.stderr
+    error, hint = result.stderr.splitlines()[-2:]
+    assert re.fullmatch(reason + r"\.?", error, re.I)
+    assert re.fullmatch(advice + r"\.?", hint, re.I)
     assert receipt.read_bytes() == b"[tool"
     _check_installed_cli(env, "OpenLinx 0.0.1")
 

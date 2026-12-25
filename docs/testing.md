@@ -183,12 +183,21 @@ The bootstrap test downloads uv from Astral in a fresh profile. With
 startup files of both hosts before and after the install.
 
 ```powershell
+$old = Join-Path $env:RUNNER_TEMP 'old'
+uv pip install --target $old --only-binary=:all: --no-deps uv==0.8.0
+$env:OPENLINX_TEST_UV_OLD = (Get-ChildItem $old -Recurse -File -Filter uv.exe).FullName
 $env:OPENLINX_TEST_WHEELHOUSE = Join-Path $env:RUNNER_TEMP 'wheels'
 $env:OPENLINX_TEST_LIVE_DOCTOR = '1'
 $env:OPENLINX_TEST_WINDOWS_PATH = '1'
 $env:OPENLINX_TEST_WINDOWS_BOOTSTRAP = '1'
 uv run --locked --python 3.14 pytest tests/install/test_powershell.py --no-cov -v -rs
 ```
+
+The old-uv test copies the PyPI executable into the temporary profile.
+It checks the preview without network access and uses uv's own offline
+diagnostic to verify a real update attempt. The profile tests use a sibling
+directory with a matching name prefix and a junction to that directory.
+Both preview and execution must stop before downloading or installing.
 
 The missing-wheel and dependency-resolution tests cover the Codex network
 hint in both hosts. The latter use a real wheel with an empty dependency
