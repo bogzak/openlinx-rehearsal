@@ -507,3 +507,98 @@ def test_tool_bin_already_on_path(powershell: str, profile_with_uv: dict[str, st
         "would run: linx --version",
         "would run: linx doctor --format table",
     ]
+
+
+def test_windows_package_spec(
+    powershell: str, profile_with_uv: dict[str, str], wheel: Path, tmp_path: Path
+) -> None:
+    folder = tmp_path / "User's $build"
+    folder.mkdir()
+    package = shutil.copy2(wheel, folder)
+    before = _profile_tree(Path(profile_with_uv["USERPROFILE"]))
+    result = _run(
+        powershell, profile_with_uv, "-File", str(SCRIPT), "-DryRun", "-Package", str(package)
+    )
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert result.stderr == ""
+    command = "would run: uv tool install --python 3.14 --reinstall "
+    root = str(tmp_path).replace("'", "''")
+    quoted = f"'{root}\\User''s $build\\{wheel.name}'"
+    assert [line for line in result.stdout.splitlines() if "uv tool install" in line] == [
+        command + quoted
+    ]
+    assert _profile_tree(Path(profile_with_uv["USERPROFILE"])) == before
+
+
+def test_windows_exact_package_overrides_the_default(
+    powershell: str, profile_with_uv: dict[str, str]
+) -> None:
+    result = _run_block(powershell, profile_with_uv, "-DryRun -Package openlinx==0.1.0rc2")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert result.stderr == ""
+    assert [line for line in result.stdout.splitlines() if "uv tool install" in line] == [
+        "would run: uv tool install --python 3.14 --reinstall openlinx==0.1.0rc2"
+    ]
+
+
+def test_windows_package_cannot_be_a_uv_option(powershell: str, profile: dict[str, str]) -> None:
+    wheel = "-build/openlinx-1-py3-none-any.whl"
+    result = _run_block(powershell, profile, f"-DryRun -Package '{wheel}'")
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    assert result.stdout == ""
+    assert "usage:" in result.stderr
+    assert "-Package" in result.stderr
+    explicit = _run_block(powershell, profile, f"-DryRun -Package './{wheel}'")
+    assert explicit.returncode == 0, (explicit.stdout, explicit.stderr)
+    assert explicit.stderr == ""
+    assert (
+        "would run: uv tool install --python 3.14 --reinstall ./-build/openlinx-1-py3-none-any.whl"
+        in explicit.stdout.splitlines()
+    )
+
+
+def test_windows_path_command_quotes_powershell_delimiters(
+    powershell: str, profile: dict[str, str]
+) -> None:
+    home = Path(profile["USERPROFILE"])
+    env = {**profile, "UV_TOOL_BIN_DIR": str(home / "tools\u201d$bin")}
+    result = _run_block(
+        powershell,
+        env,
+        "-DryRun -NoSkill",
+        before_script="[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)",
+    )
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert result.stderr == ""
+    expected = f'would run: $env:Path = "{home}\\tools`\u201d`$bin;$env:Path"'
+    assert expected in result.stdout.splitlines()
+
+
+@pytest.mark.parametrize(
+    "package",
+    [
+        "other==1",
+        "other-1-py3-none-any.whl",
+        "openlinx>=0.1",
+        "https://example.invalid/openlinx-1-py3-none-any.whl",
+    ],
+)
+def test_windows_plan_rejects_another_package_before_bootstrap(
+    powershell: str, profile: dict[str, str], package: str
+) -> None:
+    home = Path(profile["USERPROFILE"])
+    before = _profile_tree(home)
+    result = _run(powershell, profile, "-File", str(SCRIPT), "-DryRun", "-Package", package)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert result.stderr == ""
+    (blocker,) = result.stdout.splitlines()
+    assert blocker.startswith("would run: ")
+    assert "error:" in blocker
+    assert "hint:" in blocker
+    assert "OpenLinx" in blocker
+    assert "wheel" in blocker
+    assert re.search(r"\b(?:exact|pinned)\b", blocker)
+    assert "-Package" in blocker
+    assert "https://" not in blocker
+    assert "uv tool install" not in blocker
+    assert _profile_tree(home) == before

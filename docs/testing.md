@@ -156,7 +156,10 @@ with both `powershell.exe` 5.1 and `pwsh.exe` 7 on PATH. The tests verify each
 host version, launch with a temporary user profile and exercise the download
 commands against the loopback fixture. They check that the caller can continue
 after a failure. The uv bootstrap probe returns a distinctive status without
-installing uv. These checks do not qualify a real installation.
+installing uv. Run the preview tests with uv 0.12.24 and 0.13.4. They
+compare the profile tree, cache and user PATH around a dry run, check
+Skill offers under `Test User` and build a local wheel for the package
+override. These checks do not qualify a real installation.
 
 ```powershell
 uv run --locked pytest tests/install/test_powershell.py --no-cov -v

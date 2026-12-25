@@ -69,19 +69,30 @@ then in `~/.local/bin`.
 
 ### Try the preview from a checkout
 
-Windows installation is still under development. In a fresh profile,
-you can inspect the help and the first steps of the default install plan.
-The preview looks for uv and shows how to obtain it if it is missing.
-It does not download or install software.
+In a fresh Windows profile, preview how the installer would find or download
+uv, install the CLI, set up PATH and check the version and Doctor results.
+The preview prints planned commands and questions without reading answers,
+installing software or changing the profile.
 
 ```powershell
 .\scripts\install.ps1 -Help
 .\scripts\install.ps1 -DryRun
+.\scripts\install.ps1 -DryRun -Yes -Package '.\dist\openlinx-0.1.0rc1-py3-none-any.whl'
 ```
 
-The other options shown in the usage line are reserved for later steps.
-Do not rely on this preview for package overrides, upgrades or Skill
-installation. A real install currently stops with exit code 1.
+With `-DryRun`, these switches change the plan.
+
+| Switch | Effect |
+|---|---|
+| `-Package` | Preview a reinstall from a local OpenLinx wheel or an exact pin such as `openlinx==0.1.0rc1`. The wheel can be built later. |
+| `-NoModifyPath` | Omit the persistent PATH update. Keep the command for this terminal if needed. |
+| `-Yes` | Show the install command for each missing Skill for a detected agent. |
+| `-NoSkill` | Skip all Skill offers and commands, even with `-Yes`. |
+
+If a wheel path starts with a dash, prefix it with `./` so uv treats it as a path.
+The preview does not yet compare installed versions. Running the script
+without `-Help` or `-DryRun` exits with code 1. To install the CLI now,
+[use uv with the GitHub archive](../README.md#install).
 
 ### PowerShell download after publication
 
