@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tarfile
 import zipfile
+from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 
@@ -736,36 +738,20 @@ def test_a_bundle_rejects_an_extra_distribution(
     assert extra.name in rejected.stderr
 
 
-@pytest.mark.parametrize("tag_change", ["moved", "deleted"])
-@pytest.mark.slow
-@pytest.mark.parametrize(
-    "next_write",
-    ["create", "wheel", "sdist", "install.sh", "install.ps1", "SHA256SUMS", "edit", None],
-)
-def test_github_rechecks_the_current_tag_before_each_release_write(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, next_write: str | None, tag_change: str
-) -> None:
-    repo = _repository(tmp_path / "project")
-    monkeypatch.chdir(repo)
-    source = _commit(repo, "0.1.0rc1", "release source")
-    _git(repo, "tag", "v0.1.0rc1")
-    _git(repo, "push", "origin", "refs/tags/v0.1.0rc1")
-    neighbour = _commit(repo, "0.1.0rc1", "neighbour")
-    _git(repo, "checkout", "--detach", source)
-    record = _record(tmp_path / "downloaded", source)
-    digests = json.loads(record.read_text(encoding="utf-8"))["sha256"]
-    bundle = release.Publication(
-        tag="v0.1.0rc1", event_sha=source, build_source_sha=source, record=record, digests=digests
-    )
-    writes: list[str] = []
+_WRITES = ["create", "wheel", "sdist", "install.sh", "install.ps1", "SHA256SUMS", "edit"]
+
+
+def _publish_draft(
+    bundle: release.Publication,
+    writes: list[str],
+    *,
+    next_write: str | None = None,
+    change_tag: Callable[[], None] | None = None,
+) -> dict[str, bytes]:
+    uploaded: dict[str, bytes] = {}
     assets: list[dict[str, str | int | None]] = []
     published = False
     interrupt_sdist = next_write is None
-    order = ["create", "wheel", "sdist", "install.sh", "install.ps1", "SHA256SUMS", "edit"]
-    outcomes = {
-        "moved": f"+{neighbour}:refs/tags/v0.1.0rc1",
-        "deleted": ":refs/tags/v0.1.0rc1",
-    }
 
     def github(*argv: str) -> str:
         nonlocal interrupt_sdist
@@ -811,10 +797,11 @@ def test_github_rechecks_the_current_tag_before_each_release_write(
                     {"name": asset.name, "id": 91, "state": "starter", "size": 0, "digest": None}
                 )
                 raise ValueError("destination unavailable during sdist upload")
+            uploaded[asset.name] = asset.read_bytes()
             assets.append(
                 {
                     "name": asset.name,
-                    "digest": "sha256:" + sha256(asset.read_bytes()).hexdigest(),
+                    "digest": "sha256:" + sha256(uploaded[asset.name]).hexdigest(),
                     "state": "uploaded",
                 }
             )
@@ -823,52 +810,164 @@ def test_github_rechecks_the_current_tag_before_each_release_write(
                 "openlinx-0.1.0rc1.tar.gz": "sdist",
             }.get(asset.name, asset.name)
         writes.append(operation)
-        if len(writes) < len(order) and next_write == order[len(writes)]:
-            _git(repo, "push", "origin", outcomes[tag_change])
+        if len(writes) < len(_WRITES) and next_write == _WRITES[len(writes)]:
+            assert change_tag is not None
+            change_tag()
         return ""
 
-    if next_write == "create":
+    if next_write is not None:
+        release.publish_github(bundle, "openlinx/openlinx", github)
+        pytest.fail("the tag change did not block publication")
+
+    with pytest.raises(ValueError, match="destination unavailable"):
+        release.publish_github(bundle, "openlinx/openlinx", github)
+    assert writes == ["create", "wheel"]
+    original_digest = assets[0]["digest"]
+    assets[0]["digest"] = "sha256:" + ("f" * 64)
+    with pytest.raises(ValueError, match=r"wheel|\.whl"):
+        release.publish_github(bundle, "openlinx/openlinx", github)
+    assert writes == ["create", "wheel"]
+    assets[0]["digest"] = original_digest
+    published = True
+    with pytest.raises(ValueError, match=r"\.tar\.gz.*differs from the build") as public:
+        release.publish_github(bundle, "openlinx/openlinx", github)
+    assert "remove" not in str(public.value)
+    assert writes == ["create", "wheel"]
+    published = False
+    with pytest.raises(ValueError, match=r"empty starter asset.*\.tar\.gz.*91.*rerun"):
+        release.publish_github(bundle, "openlinx/openlinx", github)
+    assert writes == ["create", "wheel"]
+    assert assets.pop() == {
+        "name": "openlinx-0.1.0rc1.tar.gz",
+        "id": 91,
+        "state": "starter",
+        "size": 0,
+        "digest": None,
+    }
+    release.publish_github(bundle, "openlinx/openlinx", github)
+    release.publish_github(bundle, "openlinx/openlinx", github)
+    assert writes == _WRITES
+    assert {asset["name"]: asset["digest"] for asset in assets} == {
+        name: f"sha256:{digest}" for name, digest in bundle.digests.items()
+    }
+    return uploaded
+
+
+@dataclass(frozen=True, kw_only=True)
+class PublishedRelease:
+    repo: Path
+    pypi: Path
+    github: dict[str, bytes]
+    digests: dict[str, str]
+
+
+@pytest.fixture(scope="module")
+def published_release(tmp_path_factory: pytest.TempPathFactory) -> PublishedRelease:
+    work = tmp_path_factory.mktemp("published-release")
+    repo, source = _build_checkout(work / "project")
+    bundle = work / "bundle"
+    built = _build(repo, source, bundle)
+    assert built.returncode == 0, built.stderr
+    record = bundle / "build.json"
+    outputs = work / "build outputs"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.chdir(repo)
+        release._verify_handoff("v0.1.0rc1", source, record, built.stdout.encode(), outputs)
+        fields = dict(line.split("=", 1) for line in outputs.read_text("utf-8").splitlines())
+        digests = {
+            "openlinx-0.1.0rc1-py3-none-any.whl": fields["wheel_sha256"],
+            "openlinx-0.1.0rc1.tar.gz": fields["sdist_sha256"],
+            "install.sh": fields["install_sh_sha256"],
+            "install.ps1": fields["install_ps1_sha256"],
+            "SHA256SUMS": fields["checksums_sha256"],
+        }
+        pypi = work / "pypi"
+        args = [
+            "verify-publication",
+            "--tag",
+            "v0.1.0rc1",
+            "--event-sha",
+            source,
+            "--record",
+            str(record),
+            "--out-dir",
+            str(pypi),
+        ]
+        for key, value in fields.items():
+            option = "build-source-sha" if key == "source_sha" else key.replace("_", "-")
+            args.extend((f"--{option}", value))
+        staged = _release(repo, *args)
+        assert staged.returncode == 0, staged.stderr
+        publication = release.Publication(
+            tag="v0.1.0rc1",
+            event_sha=source,
+            build_source_sha=fields["source_sha"],
+            record=record,
+            digests=digests,
+        )
+        uploaded = _publish_draft(publication, [])
+    return PublishedRelease(repo=repo, pypi=pypi, github=uploaded, digests=digests)
+
+
+@pytest.mark.slow
+def test_publication_separates_destinations(published_release: PublishedRelease) -> None:
+    result = published_release
+    github = {name: sha256(data).hexdigest() for name, data in result.github.items()}
+    pypi = {path.name: sha256(path.read_bytes()).hexdigest() for path in result.pypi.iterdir()}
+    assert github == result.digests
+    assert pypi == {
+        name: result.digests[name]
+        for name in ("openlinx-0.1.0rc1-py3-none-any.whl", "openlinx-0.1.0rc1.tar.gz")
+    }
+
+
+@pytest.mark.slow
+def test_scripts_are_release_assets(published_release: PublishedRelease) -> None:
+    for name in ("install.sh", "install.ps1"):
+        expected = (published_release.repo / "scripts" / name).read_bytes()
+        assert published_release.github[name] == expected
+
+
+@pytest.mark.parametrize("tag_change", ["moved", "deleted"])
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "next_write",
+    ["create", "wheel", "sdist", "install.sh", "install.ps1", "SHA256SUMS", "edit"],
+)
+def test_github_rechecks_the_current_tag_before_each_release_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, next_write: str, tag_change: str
+) -> None:
+    repo = _repository(tmp_path / "project")
+    monkeypatch.chdir(repo)
+    source = _commit(repo, "0.1.0rc1", "release source")
+    _git(repo, "tag", "v0.1.0rc1")
+    _git(repo, "push", "origin", "refs/tags/v0.1.0rc1")
+    neighbour = _commit(repo, "0.1.0rc1", "neighbour")
+    _git(repo, "checkout", "--detach", source)
+    record = _record(tmp_path / "downloaded", source)
+    digests = json.loads(record.read_text(encoding="utf-8"))["sha256"]
+    bundle = release.Publication(
+        tag="v0.1.0rc1", event_sha=source, build_source_sha=source, record=record, digests=digests
+    )
+    outcomes = {
+        "moved": f"+{neighbour}:refs/tags/v0.1.0rc1",
+        "deleted": ":refs/tags/v0.1.0rc1",
+    }
+
+    writes: list[str] = []
+
+    def change_tag() -> None:
         _git(repo, "push", "origin", outcomes[tag_change])
-    if next_write is None:
-        with pytest.raises(ValueError, match="destination unavailable"):
-            release.publish_github(bundle, "openlinx/openlinx", github)
-        assert writes == ["create", "wheel"]
-        original_digest = assets[0]["digest"]
-        assets[0]["digest"] = "sha256:" + ("f" * 64)
-        with pytest.raises(ValueError, match=r"wheel|\.whl"):
-            release.publish_github(bundle, "openlinx/openlinx", github)
-        assert writes == ["create", "wheel"]
-        assets[0]["digest"] = original_digest
-        published = True
-        with pytest.raises(ValueError, match=r"\.tar\.gz.*differs from the build") as public:
-            release.publish_github(bundle, "openlinx/openlinx", github)
-        assert "remove" not in str(public.value)
-        assert writes == ["create", "wheel"]
-        published = False
-        with pytest.raises(ValueError, match=r"empty starter asset.*\.tar\.gz.*91.*rerun"):
-            release.publish_github(bundle, "openlinx/openlinx", github)
-        assert writes == ["create", "wheel"]
-        assert assets.pop() == {
-            "name": "openlinx-0.1.0rc1.tar.gz",
-            "id": 91,
-            "state": "starter",
-            "size": 0,
-            "digest": None,
-        }
-        release.publish_github(bundle, "openlinx/openlinx", github)
-        release.publish_github(bundle, "openlinx/openlinx", github)
-        assert writes == order
-        assert {asset["name"]: asset["digest"] for asset in assets} == {
-            name: f"sha256:{digest}" for name, digest in digests.items()
-        }
-    else:
-        with pytest.raises(ValueError, match=r"tag .*expected source SHA") as caught:
-            release.publish_github(bundle, "openlinx/openlinx", github)
-        message = str(caught.value)
-        assert "v0.1.0rc1" in message
-        _reports_value(message, "expected source SHA", source)
-        assert (neighbour if tag_change == "moved" else "missing from origin") in message
-        assert writes == order[: order.index(next_write)]
+
+    if next_write == "create":
+        change_tag()
+    with pytest.raises(ValueError, match=r"tag .*expected source SHA") as caught:
+        _publish_draft(bundle, writes, next_write=next_write, change_tag=change_tag)
+    message = str(caught.value)
+    assert "v0.1.0rc1" in message
+    _reports_value(message, "expected source SHA", source)
+    assert (neighbour if tag_change == "moved" else "missing from origin") in message
+    assert writes == _WRITES[: _WRITES.index(next_write)]
 
 
 @pytest.mark.parametrize("draft", [True, False], ids=["draft", "public"])
@@ -879,12 +978,18 @@ def test_github_rechecks_the_current_tag_before_each_release_write(
         ("v0.1.0rc1", False, False),
         ("v0.1.0rc1", None, False),
         ("v0.1.0rc1", 1, False),
+        ("v0.1.0a1", True, True),
+        ("v0.1.0a1", False, False),
+        ("v0.1.0b1", True, True),
+        ("v0.1.0b1", False, False),
+        ("v0.1.0.dev1", True, True),
+        ("v0.1.0.dev1", False, False),
         ("v0.1.0", False, True),
         ("v0.1.0", True, False),
         ("v0.1.0+build.rc1", False, True),
     ],
 )
-def test_github_release_requires_the_prerelease_state_implied_by_its_tag(
+def test_pre_release_detection(
     draft: bool, tag: str, prerelease: bool | int | None, allowed: bool
 ) -> None:
     document: dict[str, object] = {"tag_name": tag, "draft": draft, "assets": []}

@@ -24,10 +24,11 @@ source checkout and CI fixtures. The final candidate requires its own evidence.
 
 Start with [installer tasks](../openspec/changes/100-add-installers/tasks.md).
 Groups 1 and 2 have merged. At `4e319a93` that covered 41 of 91 tasks.
-This checkout adds tasks 3.1 through 3.15 (including 3.3a), 4.1–4.6 and 5.1–5.3,
+This checkout adds tasks 3.1 through 3.15 (including 3.3a), 4.1–4.6,
+5.1–5.5 and 5.8,
 including the [Python pin](installation.md#why-python-314) and
 [developer install instructions](installation.md#pypi-after-publication),
-for a total of 73 of 91. See [Installer architecture](installer-architecture.md) for the
+for a total of 76 of 91. See [Installer architecture](installer-architecture.md) for the
 boundaries between shell scripts, uv, the CLI and the release workflow.
 
 1. **Windows (100.3).** [Focused checks](https://github.com/openlinx/openlinx/actions/runs/51763651928)
@@ -74,9 +75,10 @@ boundaries between shell scripts, uv, the CLI and the release workflow.
    verified source archive. PyPI staging selects only the wheel and sdist by
    name. Two clean builds reproduce those files, both scripts and `SHA256SUMS`.
    [Each consumer](../.github/workflows/release.yml) checks all five files
-   against independent build outputs. Next, verify GitHub publication and
-   require the same wheel digest in three direct wheel
-   checks and four fresh installer profiles. Rehearse in isolation before
+   against independent build outputs. [Local publication tests](../tests/test_release.py)
+   check draft recovery, tag movement and both destinations. Next, require
+   the same wheel digest in three direct wheel checks and four fresh
+   installer profiles. Rehearse in isolation before
    any production tag.
 4. **Acceptance (085.5.4–5.5).** Review the final SHA, tree, checks and
    skipped cases. Confirm tag protection, the `pypi` environment, trusted

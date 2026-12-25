@@ -159,11 +159,11 @@ tag movement, OIDC and direct wheel checks in `scripts/release.py`,
 - [x] 5.1a Drive the PyPI half of "Publication separates destinations" at seam 8 with five real input files. Restrict staging to the two exact distribution names before any call site can pass the larger bundle.
 - [x] 5.2 Drive "Checksums cover exactly four payloads" through both clean builds. Compare all five files, the build record and independent outputs.
 - [x] 5.3 Drive "A substituted installer or checksum file fails verification". Change each file independently and exercise missing files, extra files and symbolic links. Reject substitutions before install or upload.
-- [ ] 5.4 Drive "Pre-release detection" through GitHub draft checks, covering a release candidate, alpha, beta, development and final versions.
-- [ ] 5.5 Complete "Publication separates destinations" through the publication entry points. Check the five GitHub files against the two PyPI files and prove a tag change still prevents handoff.
+- [x] 5.4 Drive "Pre-release detection" through GitHub draft checks, covering a release candidate, alpha, beta, development and final versions.
+- [x] 5.5 Complete "Publication separates destinations" through the publication entry points. Check the five GitHub files against the two PyPI files and prove a tag change still prevents handoff.
 - [ ] 5.6 Drive "Job order" through the existing `build`, `smoke`, `pypi` and `github-release` dependencies. Require every native check and preserve the tag-only trigger.
 - [ ] 5.7 Extend "PyPI uses trusted publishing" across the workflow. Preserve the `pypi` environment and its exclusive OIDC permission. Reject stored PyPI tokens.
-- [ ] 5.8 Drive "Scripts are release assets" with a local recording destination. Verify all five assets, draft recovery, exact bytes and tag checks before each new write.
+- [x] 5.8 Drive "Scripts are release assets" with a local recording destination. Verify all five assets, draft recovery, exact bytes and tag checks before each new write.
 - [ ] 5.9 Update `docs/releasing.md` with version and lockfile preparation, the two script pins, Skill regeneration, the five digests and destination checks.
 - [ ] 5.10 Review the group's commits on Standards and Spec axes. Refactor with the full suite green.
 
