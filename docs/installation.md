@@ -104,7 +104,7 @@ wheel replaces any existing OpenLinx installation managed by uv.
 
 ```powershell
 uv build --wheel
-.\scripts\install.ps1 -NoSkill -NoModifyPath -Package '.\dist\openlinx-0.1.0rc1-py3-none-any.whl'
+.\scripts\install.ps1 -NoModifyPath -Package '.\dist\openlinx-0.1.0rc1-py3-none-any.whl'
 ```
 
 If you already have the wheel, skip the build. When uv is missing, the
@@ -117,11 +117,21 @@ update it with the package manager you used to install it.
 even when the script installs uv. Omit it to let `uv tool update-shell`
 add the tool directory to your user PATH for future terminals if missing. To use `linx`
 in the current terminal, copy the printed `$env:Path` command.
-Choose one of these Skill options.
 
-- `-NoSkill` leaves Skills unchanged, even if you also pass `-Yes`.
-- `-Yes` installs missing [Skills](skill.md) for detected agents in your
-  user profile without prompting. Existing Skills are left in place.
+In a terminal, the installer asks about each missing [Skill](skill.md) for
+Claude Code or Codex. Press Enter to install it in your user profile or
+type `n` to skip it. The installer leaves existing Skills alone, including
+one created while you answer.
+
+- Use `-Yes` to accept all offers or `-NoSkill` to skip them. If you pass
+  both, `-NoSkill` wins.
+- With redirected input or a noninteractive shell, the default is to print
+  commands for later. For example, run `linx skill install --target codex --require-missing`
+  to add the Codex Skill. With no detected agent, the installer suggests
+  `linx skill install --require-missing`.
+- If a Skill appears as the CLI starts, or an older CLI rejects
+  `--require-missing`, the installer stops with exit code 1. Check the
+  existing files and your CLI version before trying again.
 
 The script checks the installed version and runs
 `linx doctor --format table` from uv's tool bin folder.
@@ -155,6 +165,21 @@ leaves `$LASTEXITCODE` set to 1.
 ```powershell
 & { $global:LASTEXITCODE = 1; $s = Invoke-RestMethod -ErrorAction Stop https://github.com/openlinx/openlinx/releases/download/v0.1.0rc1/install.ps1; if ([string]::IsNullOrWhiteSpace($s)) { throw 'Empty installer' }; & ([scriptblock]::Create($s)) }
 ```
+
+To pass options, put them after the script block invocation. This example
+previews the install with user PATH changes disabled.
+
+```powershell
+& {
+    $global:LASTEXITCODE = 1;
+    $s = Invoke-RestMethod -ErrorAction Stop https://github.com/openlinx/openlinx/releases/download/v0.1.0rc1/install.ps1;
+    if ([string]::IsNullOrWhiteSpace($s)) { throw 'Empty installer' };
+    & ([scriptblock]::Create($s)) -DryRun -NoModifyPath
+}
+```
+
+Check `$LASTEXITCODE` after either command. In a child PowerShell process,
+use `exit $LASTEXITCODE` immediately afterward to pass the result to the parent.
 
 ## PyPI after publication
 

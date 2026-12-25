@@ -213,6 +213,19 @@ local edit. Check the entire destination tree after `-Yes`. With
 `-Yes -NoSkill`, verify that the edited tree also survives and a detected
 Claude Code with no Skill receives none.
 
+The [console helper](../tests/install/powershell_console.py) runs each host
+in a private Windows console. It declines Claude Code and presses Enter for
+Codex. In the conflict case it moves an edited Skill into place while the
+Codex prompt is visible. The installer must skip it without invoking the
+Skill Command. Redirected input containing two positive answers must instead
+produce the two commands for later and leave both Skills absent.
+
+The [shared startup hook](../tests/support/installer.py) records the real
+CLI arguments and can move the same tree into place as the CLI starts.
+Both that conflict and an older CLI rejecting `--require-missing` must
+return 1 after one attempt. For the older CLI, include commit
+`4f4f0d26ebb36408030c790a6035c051b7d483a4` in the local Git history.
+
 Check that `test_windows_doctor_failure` passes six times. In each host,
 an invalid Workspace makes Doctor fail. Skipping the Skill or installing
 a missing Skill must preserve exit code 10. A file blocking the requested
@@ -300,10 +313,10 @@ including its permissions and empty directories, and that all six Codex
 files match the generated Skill. With `--yes --no-skill` it checks that the
 original tree stays intact and the Codex Skill remains absent.
 
-The older CLI test archives commit `4f4f0d26ebb36408030c790a6035c051b7d483a4` and
-builds its wheel offline. The POSIX CI job checks out the full history to
+The older CLI tests archive commit `4f4f0d26ebb36408030c790a6035c051b7d483a4` and
+build its wheel offline. The POSIX CI job checks out the full history to
 retain access to that commit after merge. A local checkout must contain
-the commit and its source files. The test uses Git's `--no-lazy-fetch`
+the commit and its source files. The fixture uses Git's `--no-lazy-fetch`
 option and fails if the historical source is unavailable.
 
 The no-terminal test starts a new session with no controlling terminal.

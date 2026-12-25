@@ -120,17 +120,17 @@ after review and fixes. Guide and review work alone requires no additional insta
 - [x] 3.13a Drive "Windows keeps a later candidate", "Upgrade reported" and "Already up to date" at seam 8 in both hosts with real installed tools.
 - [x] 3.13b Drive "Windows preserves an existing Skill" and the `-Yes -NoSkill` case at seam 8. Check the full destination tree before and after each run.
 - [x] 3.13c Drive "Bootstrap respects the PATH option" on disposable Windows runners at seam 8. Check persistent user PATH as well as startup files.
-- [ ] 3.13d Drive "Late Skill conflict in PowerShell" at seam 8 in both hosts. Introduce
+- [x] 3.13d Drive "Late Skill conflict in PowerShell" at seam 8 in both hosts. Introduce
   the edited tree as the real CLI starts. Check one attempt with `--require-missing`,
   status 1 and all original bytes. When the last check already sees the Skill after
   a prompt, verify a successful skip. Retain the initial skip and `-NoSkill` checks.
-- [ ] 3.13e Drive "Older CLI rejects the Skill flag in PowerShell" at seam 8 in both hosts
+- [x] 3.13e Drive "Older CLI rejects the Skill flag in PowerShell" at seam 8 in both hosts
   with a real wheel built from `4f4f0d26`. Check the unknown option, status 1, no retry
   and no Skill write.
-- [ ] 3.13f Drive "Deferred Codex Skill in PowerShell" at seam 8 in both hosts. Recheck
+- [x] 3.13f Drive "Deferred Codex Skill in PowerShell" at seam 8 in both hosts. Recheck
   "Profile path with a space" and "Plan with no agents shows the command for later".
   Match the exact commands with `--require-missing` for both agents and the general hint.
-- [ ] 3.14 Docs: add the Windows section to `docs/installation.md`, with the one-liner and the script-block form for passing options.
+- [x] 3.14 Docs: add the Windows section to `docs/installation.md`, with the one-liner and the script-block form for passing options.
 - [ ] 3.15 Review: run the code-review skill on group 3's commits, then refactor with the whole suite green.
 
 ## 4. Python pin, developer install and hosting docs

@@ -74,6 +74,23 @@ def test_posix_install_examples_use_the_candidate_and_document_the_options() -> 
         assert f"`{option}`" in guide
 
 
+def test_powershell_examples_pass_options_to_the_pinned_script() -> None:
+    guide = GUIDE.read_text(encoding="utf-8")
+    windows = _guide_section(guide, "Windows PowerShell 5.1 and PowerShell 7")
+    download = windows.split("### PowerShell download after publication\n", 1)[1]
+    url = "https://github.com/openlinx/openlinx/releases/download/v0.1.0rc1/install.ps1"
+    prefix = (
+        "& { $global:LASTEXITCODE = 1; $s = Invoke-RestMethod -ErrorAction Stop "
+        f"{url}; if ([string]::IsNullOrWhiteSpace($s)) {{ throw 'Empty installer' }}; "
+        "& ([scriptblock]::Create($s))"
+    )
+    examples = re.findall(r"^```powershell\n(.*?)\n```$", download, re.M | re.S)
+    assert [" ".join(example.split()) for example in examples] == [
+        prefix + " }",
+        prefix + " -DryRun -NoModifyPath }",
+    ]
+
+
 def _guide_section(guide: str, title: str) -> str:
     match = re.search(rf"^## {re.escape(title)}[ \t]*\n(.*?)(?=^## |\Z)", guide, re.M | re.S)
     assert match is not None, f"Missing guide section: {title}"

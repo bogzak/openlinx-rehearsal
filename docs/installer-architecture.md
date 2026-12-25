@@ -4,11 +4,12 @@ The [POSIX script](../scripts/install.sh) installs OpenLinx from a local
 wheel today. The [installation guide](installation.md) covers that route.
 The [PowerShell script](../scripts/install.ps1) can preview an install,
 [install a local wheel](installation.md#install-a-local-wheel-in-powershell)
-and [check for upgrades](installation.md#rerun-the-windows-installer)
-with either `-NoSkill` or `-Yes`. It installs uv when missing. By default, uv adds a
+and [check for upgrades](installation.md#rerun-the-windows-installer).
+It installs uv when missing. By default, uv adds a
 missing tool directory to the user PATH. Use `-NoModifyPath` to opt out.
 It uses the executable from uv's tool bin folder even when that folder is
-off PATH. With `-Yes`, it asks the verified CLI to install missing Skills.
+off PATH. It offers missing Skills in a terminal and prints their Commands
+when input is redirected. Use `-Yes` to accept all offers or `-NoSkill` to skip them.
 The complete Windows installation and release bundle below are targets for
 [change 100](../openspec/changes/100-add-installers/tasks.md).
 The [design](../openspec/changes/100-add-installers/design.md) and
@@ -63,7 +64,8 @@ an argument vector to uv are separate operations.
    instant. A late conflict ends the installation with code 1. Retrying
    without the flag could replace the user's edits.
 
-The [script tests](../tests/install/test_sh_skill.py) exercise the prompt
+The [POSIX](../tests/install/test_sh_skill.py) and
+[PowerShell](../tests/install/test_powershell.py) tests exercise the prompt
 and CLI handoff. The final rename needs its own CLI tests for a late empty
 directory on POSIX and a late Skill on Windows (080.2.8f/g). A prompt test
 cannot reach that instant reliably.

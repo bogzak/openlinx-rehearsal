@@ -24,18 +24,20 @@ source checkout and CI fixtures. The final candidate requires its own evidence.
 
 Start with [installer tasks](../openspec/changes/100-add-installers/tasks.md).
 Groups 1 and 2 have merged. At `4e319a93` that covered 41 of 91 tasks.
-This checkout adds tasks 3.1 through 3.13c (including 3.3a) and the
+This checkout adds tasks 3.1 through 3.14 (including 3.3a) and the
 [developer install instructions](installation.md#pypi-after-publication)
-from 4.4, for a total of 59 of 91. See [Installer architecture](installer-architecture.md) for the
+from 4.4, for a total of 63 of 91. See [Installer architecture](installer-architecture.md) for the
 boundaries between shell scripts, uv, the CLI and the release workflow.
 
-1. **Windows (100.3).** [Windows CI](https://github.com/openlinx/openlinx/actions/runs/51760678932)
-   runs 90 [tests](../tests/install/test_powershell.py) per uv version
-   (0.12.24 and 0.13.4) across Windows PowerShell 5.1 and PowerShell 7.
+1. **Windows (100.3).** [Focused checks](https://github.com/openlinx/openlinx/actions/runs/51763651928)
+   passed 30 cases across Windows PowerShell 5.1 and PowerShell 7 with uv 0.13.4.
    The [preview](installation.md#windows-powershell-51-and-powershell-7)
    covers fresh and populated profiles, package selection, PATH and Skill offers.
    The [local wheel install](installation.md#install-a-local-wheel-in-powershell)
-   requires either `-NoSkill` or `-Yes`. The [bootstrap checks](https://github.com/openlinx/openlinx/actions/runs/51760267857)
+   asks about missing Skills in a terminal and prints commands for later
+   with redirected input. Both hosts preserve edits during the prompt
+   and as the CLI starts. An older CLI rejecting `--require-missing`
+   fails without a retry. The [bootstrap checks](https://github.com/openlinx/openlinx/actions/runs/51760267857)
    verified that a missing uv is installed without changing PATH or startup
    files under `-NoModifyPath` and that an edited Skill survives a rerun.
    A missing wheel fails before uv runs. The tests verify the installed CLI
@@ -46,9 +48,9 @@ boundaries between shell scripts, uv, the CLI and the release workflow.
    verified version ordering, explicit replacements, damaged receipts and
    PSScriptAnalyzer. The [archive check](https://github.com/openlinx/openlinx/actions/runs/51752733824)
    verified the unchanged GitHub archive at `4e319a93` on both hosts.
-   Continue with late Skill conflicts, older CLIs and deferred installation
-   (3.13d–3.13f). Run the next [installer matrix](../openspec/changes/100-add-installers/tasks.md#windows-check-boundaries)
-   after 3.13f. Before closing group 3, check the old-uv path against
+   Review group 3 (3.15) and record the
+   [installer matrix](../openspec/changes/100-add-installers/tasks.md#windows-check-boundaries)
+   for 3.13d–3.13f. Check the old-uv path against
    [D4](../openspec/changes/100-add-installers/design.md#d4-inspect-uv-without-changing-the-profile).
    Windows still stops at uv versions below 0.9.0.
 2. **Guide and Skill (100.4, 080.3.2).** Align both installer URLs, the
