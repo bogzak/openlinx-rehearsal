@@ -14,6 +14,11 @@ OpenLinx is an open-source, agent-first SEO crawler, run as the `linx` command: 
 
 ## The loop
 
+**During development of `100-add-installers`**, use the
+[focused installer rule](CONTRIBUTING.md#checks) in place of the check
+schedule in steps 4–5. Keep group reviews. A new commit, session or agent
+does not trigger a full run, a matrix or a push.
+
 1. Run `uv sync --locked` once. It installs Python 3.14 and the locked dependencies.
 2. **Test first, at an agreed seam** ([docs/testing.md](docs/testing.md#seams)). Work from red
    to green one scenario at a time. Related scenarios or tasks may share a small

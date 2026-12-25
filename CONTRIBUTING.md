@@ -195,7 +195,17 @@ A person or an agent can run it. The repository ships no review skill; an agent 
 
 ## Checks
 
-Run affected scenarios while developing, quick checks once per commit,
+**During development of `100-add-installers`**, group related work into one
+outcome. Use the smallest local example that exercises the change, or a
+static check for documentation and workflow edits. Share its result with
+reviewers. One coordinator owns any additional runs. Defer the full quick
+check list, project suite, installer matrices and hosted jobs until the
+change is ready for a PR or release candidate, unless the owner explicitly
+requests an earlier run. Leave interrupted runs pending. This supersedes
+the default schedule below and in older task lists. Keep the required PR,
+candidate and publication checks.
+
+**Default schedule.** Run affected scenarios while developing, quick checks once per commit,
 the [installer matrix](#after-an-installer-feature-block) once per planned
 installer block and the [full check](#after-a-task-group-and-before-a-pull-request)
 after group review and before a PR. One person or agent coordinates each
