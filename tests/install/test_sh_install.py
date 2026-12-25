@@ -98,6 +98,19 @@ def test_step_lines(offline_install: dict[str, str], wheel: Path, tmp_path: Path
     assert all(steps)
 
 
+def test_broken_wheel_in_installer_ci(
+    offline_install: dict[str, str], wheel: Path, tmp_path: Path
+) -> None:
+    damaged = tmp_path / wheel.name
+    data = wheel.read_bytes()
+    damaged.write_bytes(data[: len(data) // 2])
+    result = run_sh(offline_install, "--no-skill", "--package", str(damaged), timeout=45)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert damaged.name in result.stderr
+    assert "OpenLinx 0.1.0rc1" not in result.stdout.splitlines()
+    assert not (Path(offline_install["UV_TOOL_BIN_DIR"]) / "linx").exists()
+
+
 def test_install_fails(with_uv: dict[str, str], tmp_path: Path) -> None:
     missing = tmp_path / "missing.whl"
     assert not missing.exists()

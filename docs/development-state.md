@@ -25,10 +25,10 @@ source checkout and CI fixtures. The final candidate requires its own evidence.
 Start with [installer tasks](../openspec/changes/100-add-installers/tasks.md).
 Groups 1 and 2 have merged. At `4e319a93` that covered 41 of 91 tasks.
 This checkout adds tasks 3.1 through 3.15 (including 3.3a), 4.1–4.6,
-5.1–5.9, 6.6 and 7.3,
+5.1–5.9, 6.5–6.6 and 7.3,
 including the [Python pin](installation.md#why-python-314) and
 [developer install instructions](installation.md#pypi-after-publication),
-for a total of 81 of 91. See [Installer architecture](installer-architecture.md) for the
+for a total of 82 of 91. See [Installer architecture](installer-architecture.md) for the
 boundaries between shell scripts, uv, the CLI and the release workflow.
 
 1. **Windows (100.3).** [Focused checks](https://github.com/openlinx/openlinx/actions/runs/51763651928)

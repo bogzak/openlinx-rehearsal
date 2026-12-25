@@ -182,7 +182,7 @@ and all six installed Skill files before reporting success.
 - [ ] 6.2 Drive "Fresh macOS" with the same wheel and home layout.
 - [ ] 6.3 Drive "Fresh Windows PowerShell 5.1" in `Test User` with the five uv directories from the design inside the profile.
 - [ ] 6.4 Drive "Fresh Windows PowerShell 7" in a separate `Test User` profile.
-- [ ] 6.5 Drive "Broken wheel in installer CI" at seam 8 with an actual damaged wheel. Cover installer and installer-test changes in pull request CI. Include ShellCheck and PSScriptAnalyzer. Keep network-dependent runs separate from default pytest.
+- [x] 6.5 Drive "Broken wheel in installer CI" at seam 8 with an actual damaged wheel. Cover installer and installer-test changes in pull request CI. Include ShellCheck and PSScriptAnalyzer. Keep network-dependent runs separate from default pytest.
 - [x] 6.6 Document PATH in terminals and GUI apps, proxies and TLS inspection, Codex network approval and exit code 10 in `docs/installation.md`.
 - [ ] 6.7 Review the group's commits on Standards and Spec axes. Refactor with the full suite green.
 

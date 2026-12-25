@@ -304,8 +304,10 @@ older executable. The installer must name both versions and stop before
 writing a user or project Skill.
 
 A separate install checks for at least four progress lines starting with
-`==> ` on stdout. The POSIX job requires both the successful install and the
-progress test to run and pass exactly once in the pytest report.
+`==> ` on stdout. A third case truncates a copy of the same wheel. The
+installer must fail without printing the installed version or creating
+`linx`. The POSIX job requires all three results exactly once in the pytest
+report. The damaged copy stays in the test's temporary directory.
 
 On Linux, the real Doctor process connects through a loopback proxy to a TLS
 fixture for `example.com`. It trusts the fixture CA through a process-local
