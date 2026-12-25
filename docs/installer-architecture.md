@@ -4,7 +4,8 @@ The [POSIX script](../scripts/install.sh) installs OpenLinx from a local
 wheel today. The [installation guide](installation.md) covers that route.
 The [PowerShell script](../scripts/install.ps1) can preview a fresh install
 and [install a local wheel](installation.md#install-a-local-wheel-in-powershell)
-with an existing uv, `-NoModifyPath` and either `-NoSkill` or `-Yes`.
+with an existing uv and either `-NoSkill` or `-Yes`. By default, uv adds a
+missing tool directory to the user PATH. Use `-NoModifyPath` to opt out.
 It uses the executable from uv's tool bin folder even when that folder is
 off PATH. With `-Yes`, it asks the verified CLI to install missing Skills.
 The complete Windows installation and release bundle below are targets for

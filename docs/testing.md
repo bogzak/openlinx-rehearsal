@@ -173,10 +173,15 @@ with Python 3.14 and access to `https://example.com/` for Doctor. In Git Bash,
 set `RUNNER_TEMP` to an empty temporary directory and run
 `bash scripts/prepare_installer_wheels.sh` from the checkout. In PowerShell,
 use the Windows path to that same directory for `$env:RUNNER_TEMP`.
+Enable `OPENLINX_TEST_WINDOWS_PATH` only on a disposable account.
+The user PATH test writes to the actual user registry even with a
+temporary `USERPROFILE`. It checks that existing entries survive and
+the machine PATH stays unchanged in both hosts.
 
 ```powershell
 $env:OPENLINX_TEST_WHEELHOUSE = Join-Path $env:RUNNER_TEMP 'wheels'
 $env:OPENLINX_TEST_LIVE_DOCTOR = '1'
+$env:OPENLINX_TEST_WINDOWS_PATH = '1'
 uv run --locked --python 3.14 pytest tests/install/test_powershell.py --no-cov -v -rs
 ```
 
