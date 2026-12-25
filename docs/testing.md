@@ -196,6 +196,13 @@ offline, verify the CLI in a separate process and check the Workspace,
 network and TLS rows in Doctor's table. The script block also checks that
 the caller's console encoding and user PATH are unchanged.
 
+For upgrades, use the same wheelhouse and Doctor settings. Both hosts
+exercise the default upgrade from `0.0.1`, a second run at `0.1.0rc1`,
+retention of `0.1.0rc2` and explicit replacements by wheel or exact pin.
+The later candidate includes a Python startup hook that must stay dormant
+during preview. A damaged uv receipt must block a default replacement
+before the installer attempts to install a package.
+
 Check that `test_windows_doctor_failure` passes six times. In each host,
 an invalid Workspace makes Doctor fail. Skipping the Skill or installing
 a missing Skill must preserve exit code 10. A file blocking the requested

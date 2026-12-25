@@ -829,6 +829,176 @@ def _check_installed_cli(env: dict[str, str], expected: str) -> None:
     assert installed.stdout.splitlines() == [expected]
 
 
+def _seed_cli(env: dict[str, str], uv_bin: Path, wheel: Path, expected: str) -> Path:
+    workspace = Path(env["USERPROFILE"]).parent
+    (workspace / "openlinx.toml").write_text("[crawl]\n", encoding="utf-8")
+    subprocess.run(
+        [uv_bin / "uv.exe", "tool", "install", "--python", "3.14", wheel],
+        cwd=workspace,
+        env=env,
+        check=True,
+        timeout=45,
+    )
+    _check_installed_cli(env, expected)
+    return Path(env["UV_TOOL_DIR"]) / "openlinx"
+
+
+@pytest.mark.parametrize("newer_wheel", ["0.1.0rc2"], indirect=True)
+def test_windows_keeps_a_later_candidate(
+    powershell: str,
+    windows_install: dict[str, str],
+    uv_bin: Path,
+    newer_wheel: tuple[Path, str],
+) -> None:
+    env = windows_install
+    expected = "OpenLinx 0.1.0rc2"
+    tool = _seed_cli(env, uv_bin, newer_wheel[0], expected)
+    # A default preview must never run the installed Python's startup hooks.
+    site = tool / "Lib/site-packages"
+    assert site.resolve(strict=True).is_relative_to(Path(env["USERPROFILE"]).resolve(strict=True))
+    marker = site / "site-loaded"
+    with (site / "openlinx-startup-probe.pth").open("x", encoding="utf-8") as hook:
+        hook.write(f"import pathlib; pathlib.Path({str(marker)!r}).touch()\n")
+    env["PATH"] += os.pathsep + env["UV_TOOL_BIN_DIR"]
+    launcher = Path(env["UV_TOOL_BIN_DIR"]) / "linx.exe"
+    before = launcher.stat()
+    preview = _run(powershell, env, "-File", str(SCRIPT), "-NoSkill", "-DryRun")
+    assert preview.returncode == 0, (preview.stdout, preview.stderr)
+    assert not marker.exists()
+    assert "uv tool install" not in preview.stdout
+    assert "would run: linx --version" in preview.stdout.splitlines()
+
+    result = _run(powershell, env, "-File", str(SCRIPT), "-NoSkill", timeout=90)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert marker.is_file()
+    assert launcher.stat().st_ino == before.st_ino
+    assert launcher.stat().st_mtime_ns == before.st_mtime_ns
+    assert expected in result.stdout.splitlines()
+    assert "linx is already up to date" in result.stdout.splitlines()
+    assert re.search(r"\btls\s*│\s*ok\b", result.stdout)
+    _check_installed_cli(env, expected)
+
+
+@pytest.mark.parametrize(
+    ("previous", "message"),
+    [
+        ("0.0.1", "linx 0.0.1 -> 0.1.0rc1"),
+        ("0.1.0rc1", "linx is already up to date"),
+    ],
+)
+def test_windows_explicit_reinstall_reports_the_version_change(
+    powershell: str,
+    windows_install: dict[str, str],
+    tmp_path: Path,
+    old_wheel: Path,
+    wheel: Path,
+    previous: str,
+    message: str,
+) -> None:
+    env = windows_install
+    (tmp_path / "openlinx.toml").write_text("[crawl]\n", encoding="utf-8")
+    initial = old_wheel if previous == "0.0.1" else wheel
+    args = ("-File", str(SCRIPT), "-NoSkill", "-NoModifyPath", "-Package")
+    first = _run(powershell, env, *args, str(initial), timeout=90)
+    assert first.returncode == 0, (first.stdout, first.stderr)
+    assert message not in first.stdout
+    _check_installed_cli(env, f"OpenLinx {previous}")
+    # An explicit request must reinstall even if both versions are identical.
+    receipt = Path(env["UV_TOOL_DIR"]) / "openlinx/uv-receipt.toml"
+    os.utime(receipt, (1_000_000_000, 1_000_000_000))
+    before = receipt.stat().st_mtime_ns
+    result = _run(powershell, env, *args, str(wheel), timeout=90)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert receipt.stat().st_mtime_ns != before
+    assert message in result.stdout.splitlines()
+    _check_installed_cli(env, "OpenLinx 0.1.0rc1")
+
+
+def _offer_wheel(env: dict[str, str], tmp_path: Path, wheel: Path) -> None:
+    links = tmp_path / "wheels"
+    links.mkdir()
+    for candidate in (wheel, *Path(env["UV_FIND_LINKS"]).glob("*.whl")):
+        shutil.copyfile(candidate, links / candidate.name)
+    env["UV_FIND_LINKS"] = links.as_uri()
+
+
+def test_windows_explicit_pin_can_replace_a_newer_cli(
+    powershell: str,
+    windows_install: dict[str, str],
+    uv_bin: Path,
+    old_wheel: Path,
+    wheel: Path,
+    tmp_path: Path,
+) -> None:
+    env = windows_install
+    _seed_cli(env, uv_bin, wheel, "OpenLinx 0.1.0rc1")
+    _offer_wheel(env, tmp_path, old_wheel)
+    args = ("-File", str(SCRIPT), "-NoSkill", "-NoModifyPath", "-Package", "OpenLinx==v0.0.1")
+    result = _run(powershell, env, *args, timeout=90)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert "linx 0.1.0rc1 -> 0.0.1" in result.stdout.splitlines()
+    _check_installed_cli(env, "OpenLinx 0.0.1")
+
+
+def test_windows_unreadable_receipt_blocks_default_replacement(
+    powershell: str, windows_offline: dict[str, str], uv_bin: Path, old_wheel: Path
+) -> None:
+    env = windows_offline
+    tool = _seed_cli(env, uv_bin, old_wheel, "OpenLinx 0.0.1")
+    receipt = tool / "uv-receipt.toml"
+    receipt.write_bytes(b"[tool")
+    args = ("-File", str(SCRIPT), "-NoSkill", "-NoModifyPath")
+    preview = _run(powershell, env, *args, "-DryRun")
+    assert preview.returncode == 0, (preview.stdout, preview.stderr)
+    assert "uv tool install" not in preview.stdout
+    assert "error:" in preview.stdout
+    assert "hint:" in preview.stdout
+    assert "linx --version" not in preview.stdout
+    result = _run(powershell, env, *args)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert "==> Install OpenLinx" not in result.stdout
+    assert "error:" in result.stderr
+    assert "hint:" in result.stderr
+    assert "-Package" in result.stderr
+    assert receipt.read_bytes() == b"[tool"
+    _check_installed_cli(env, "OpenLinx 0.0.1")
+
+
+def test_windows_default_upgrade_then_equal_rerun(
+    powershell: str,
+    windows_install: dict[str, str],
+    uv_bin: Path,
+    old_wheel: Path,
+    wheel: Path,
+    tmp_path: Path,
+) -> None:
+    env = windows_install
+    tool = _seed_cli(env, uv_bin, old_wheel, "OpenLinx 0.0.1")
+    _offer_wheel(env, tmp_path, wheel)
+    args = ("-File", str(SCRIPT), "-NoSkill", "-NoModifyPath")
+    preview = _run(powershell, env, *args, "-DryRun")
+    assert preview.returncode == 0, (preview.stdout, preview.stderr)
+    assert (
+        "would run: uv tool install --python 3.14 openlinx==0.1.0rc1" in preview.stdout.splitlines()
+    )
+    upgrade = _run(powershell, env, *args, timeout=90)
+    assert upgrade.returncode == 0, (upgrade.stdout, upgrade.stderr)
+    assert "linx 0.0.1 -> 0.1.0rc1" in upgrade.stdout.splitlines()
+    _check_installed_cli(env, "OpenLinx 0.1.0rc1")
+
+    receipt = tool / "uv-receipt.toml"
+    before = receipt.stat().st_mtime_ns
+    preview = _run(powershell, env, *args, "-DryRun")
+    assert preview.returncode == 0, (preview.stdout, preview.stderr)
+    assert "uv tool install" not in preview.stdout
+    assert "would run: linx --version" in preview.stdout.splitlines()
+    rerun = _run(powershell, env, *args, timeout=90)
+    assert rerun.returncode == 0, (rerun.stdout, rerun.stderr)
+    assert "linx is already up to date" in rerun.stdout.splitlines()
+    assert receipt.stat().st_mtime_ns == before
+    _check_installed_cli(env, "OpenLinx 0.1.0rc1")
+
+
 def _assert_skill_failure(stderr: str, destination: Path) -> None:
     error, hint = stderr.splitlines()[-2:]
     assert re.fullmatch(

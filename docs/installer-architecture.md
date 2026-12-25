@@ -2,8 +2,9 @@
 
 The [POSIX script](../scripts/install.sh) installs OpenLinx from a local
 wheel today. The [installation guide](installation.md) covers that route.
-The [PowerShell script](../scripts/install.ps1) can preview a fresh install
-and [install a local wheel](installation.md#install-a-local-wheel-in-powershell)
+The [PowerShell script](../scripts/install.ps1) can preview an install,
+[install a local wheel](installation.md#install-a-local-wheel-in-powershell)
+and [check for upgrades](installation.md#rerun-the-windows-installer)
 with an existing uv and either `-NoSkill` or `-Yes`. By default, uv adds a
 missing tool directory to the user PATH. Use `-NoModifyPath` to opt out.
 It uses the executable from uv's tool bin folder even when that folder is
@@ -37,8 +38,9 @@ each shell.
 Use the same argument checks and version decisions for a plan and a real
 run. Separate observations that can change the profile. For example,
 `uv tool list --offline --no-cache` can start other tools' interpreters
-and run startup hooks. The POSIX preview reads the uv receipt and package
-metadata with `-I -B -S`. A populated profile with a startup hook and an
+and run startup hooks. Both previews read the uv receipt and package
+metadata with `-I -B -S`. Both scripts use the installed tool's
+`packaging.version.Version` to order releases. A populated profile with a startup hook and an
 empty profile with no cache both need before-and-after checks.
 
 Check the OpenLinx name and basic argument form before showing a command.

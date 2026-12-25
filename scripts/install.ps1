@@ -61,6 +61,76 @@ function Get-InstallHint([string]$Advice) {
     return $Advice
 }
 
+function Get-ToolDirectory([string]$UvPath) {
+    if ($UvPath) {
+        $tools = & $UvPath tool dir 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $tools) { throw 'cannot locate the uv tools directory' }
+    } elseif ($env:UV_TOOL_DIR) {
+        $tools = $env:UV_TOOL_DIR
+    } else {
+        $tools = "$env:APPDATA\uv\tools"
+    }
+    return [IO.Path]::Combine($tools, 'openlinx')
+}
+
+function Get-ToolVersion([string]$Tool, [string]$Target) {
+    # Use the tool's own PEP 440 implementation without running site hooks or writing bytecode.
+    $inspect = @'
+import sys, tomllib
+from importlib.metadata import distributions
+from pathlib import Path
+
+tool = Path(sys.argv[1]).resolve(strict=True)
+lib = (tool / 'Lib/site-packages').resolve(strict=True)
+lib.relative_to(tool)
+(lib / 'packaging').resolve(strict=True).relative_to(tool)
+sys.path.append(str(lib))
+from packaging.version import Version
+
+with (tool / 'uv-receipt.toml').open('rb') as stream:
+    receipt = tomllib.load(stream)['tool']
+if not any(item['name'] == 'openlinx' for item in receipt['requirements']):
+    sys.exit(1)
+if not any(item['name'] == 'linx' for item in receipt['entrypoints']):
+    sys.exit(1)
+dist, = distributions(name='openlinx', path=[str(lib)])
+print(dist.version)
+installed, target = Version(dist.version), Version(sys.argv[2])
+print('equal' if installed == target else 'newer' if installed > target else 'older')
+'@
+    $python = "$Tool\Scripts\python.exe"
+    if (-not [IO.File]::Exists($python)) { throw 'cannot find the installed OpenLinx Python' }
+    $choice = & $python -I -B -S -c $inspect $Tool $Target 2>$null
+    if ($LASTEXITCODE -ne 0 -or $choice.Count -ne 2) {
+        throw 'cannot compare the installed OpenLinx version'
+    }
+    return [pscustomobject]@{ Version = $choice[0]; Order = $choice[1] }
+}
+
+function Get-ToolState([string]$UvPath) {
+    if ($Package -and $DryRun) { return }
+    $tool = Get-ToolDirectory $UvPath
+    if (-not [IO.Directory]::Exists($tool)) { return }
+
+    # Even offline, listing the inventory can run Python startup hooks in other tools.
+    $previous = $null
+    if (-not $DryRun) {
+        $inventory = & $UvPath tool list --no-cache --offline --color never
+        if ($LASTEXITCODE -eq 0) {
+            foreach ($line in $inventory) {
+                if ($line -match '^openlinx v(\S+)(?: |$)') { $previous = $Matches[1] }
+            }
+        }
+        if ($Package) { return [pscustomobject]@{ Previous = $previous; Keep = $false } }
+        if (-not $previous) { throw 'cannot determine the installed OpenLinx version' }
+    }
+    $installed = Get-ToolVersion $tool $OpenLinxVersion
+    if ($previous -and $previous -cne $installed.Version) {
+        throw 'cannot verify the installed OpenLinx version'
+    }
+    return [pscustomobject]@{ Previous = $installed.Version; Keep = $installed.Order -ne 'older' }
+}
+
 function Test-AgentPresent([string]$Name) {
     if ([IO.Directory]::Exists("$env:USERPROFILE\.$Name")) { return $true }
     # Get-Command can stall on a missing command in a fresh Windows PowerShell profile.
@@ -187,16 +257,27 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
     } else {
         $toolBin = "$env:USERPROFILE\.local\bin"
     }
+    $blocked = $false
+    try {
+        $state = Get-ToolState $uv
+    } catch {
+        $blocked = $true
+    }
     if (-not $toolBin) {
         "would run: [Console]::Error.WriteLine('error: cannot find the uv tool bin directory')"
         "would run: [Console]::Error.WriteLine('hint: check uv tool dir --bin')"
+    } elseif ($blocked) {
+        "would run: [Console]::Error.WriteLine('error: cannot verify the installed OpenLinx version')"
+        "would run: [Console]::Error.WriteLine('hint: check uv tool list or reinstall with -Package')"
     } else {
         $selection = if ($PSBoundParameters.ContainsKey('Package')) {
             '--reinstall ' + (Format-PackageArgument $Package)
         } else {
             "openlinx==$OpenLinxVersion"
         }
-        "would run: uv tool install --python $PythonVersion $selection"
+        if (-not ($state -and $state.Keep)) {
+            "would run: uv tool install --python $PythonVersion $selection"
+        }
         if (-not (Test-OnPath $toolBin)) {
             if (-not $NoModifyPath) { 'would run: uv tool update-shell' }
             if ($toolBin -ne $directory) { Show-PathCommand $toolBin }
@@ -206,9 +287,9 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
         Show-SkillPlan
     }
     $status = 0
-} elseif ($Package -notlike '*.whl') {
-    [Console]::Error.WriteLine('error: this build only installs local OpenLinx wheels')
-    [Console]::Error.WriteLine('hint: use -NoSkill -NoModifyPath -Package <path-to-openlinx-wheel>')
+} elseif ($Package -and $Package -notlike '*.whl' -and -not (Test-OpenLinxPackage $Package)) {
+    [Console]::Error.WriteLine('error: expected a local OpenLinx wheel or an exact OpenLinx version')
+    [Console]::Error.WriteLine('hint: use -Package <wheel> or -Package openlinx==<version>')
     $status = 1
 } else {
     $status = 1
@@ -218,18 +299,21 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
     try {
         # uv reports paths and the CLI writes its tables in UTF-8, even with redirected output.
         [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-        $hint = 'check the wheel path supplied to -Package'
-        $wheel = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Package)
-        if (-not [IO.File]::Exists($wheel)) {
-            $hint = Get-InstallHint $hint
-            throw "wheel not found: $Package"
+        $spec = $Package
+        if ($Package -like '*.whl') {
+            $hint = 'check the wheel path supplied to -Package'
+            $spec = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Package)
+            if (-not [IO.File]::Exists($spec)) {
+                $hint = Get-InstallHint $hint
+                throw "wheel not found: $Package"
+            }
+            if (-not (Test-OpenLinxPackage $Package)) { throw 'expected a local OpenLinx wheel' }
+            $expected = [IO.Path]::GetFileName($spec).Split('-')[1]
         }
-        if (-not (Test-OpenLinxPackage $Package)) { throw 'expected a local OpenLinx wheel' }
         if (-not $NoSkill -and -not $Yes) {
-            $hint = 'use either -NoSkill or -Yes to install a local wheel'
+            $hint = 'use either -NoSkill or -Yes'
             throw 'this build requires an explicit Skill choice'
         }
-        $expected = [IO.Path]::GetFileName($wheel).Split('-')[1]
 
         '==> Check uv'
         $hint = 'install uv 0.9.0 or later and run the installer again'
@@ -246,10 +330,28 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
             throw 'cannot find the uv tool bin directory'
         }
 
-        '==> Install OpenLinx'
-        $hint = Get-InstallHint "check the package and Python $PythonVersion"
-        & $uv tool install --python $PythonVersion --reinstall $wheel
-        if ($LASTEXITCODE -ne 0) { throw 'OpenLinx installation failed' }
+        $hint = 'check uv tool list or explicitly reinstall with -Package'
+        $state = Get-ToolState $uv
+        if ($state -and $state.Keep) {
+            $expected = $state.Previous
+        } else {
+            '==> Install OpenLinx'
+            $hint = Get-InstallHint "check the package and Python $PythonVersion"
+            if ($Package) {
+                & $uv tool install --python $PythonVersion --reinstall $spec
+            } else {
+                $expected = $OpenLinxVersion
+                & $uv tool install --python $PythonVersion "openlinx==$expected"
+            }
+            if ($LASTEXITCODE -ne 0) { throw 'OpenLinx installation failed' }
+            if ($Package -and $Package -notlike '*.whl') {
+                $hint = 'check uv tool list and the requested version'
+                $pin = ($Package -split '==')[1].Trim()
+                $installed = Get-ToolVersion (Get-ToolDirectory $uv) $pin
+                if ($installed.Order -ne 'equal') { throw "expected $Package" }
+                $expected = $installed.Version
+            }
+        }
 
         '==> Check PATH'
         if (-not (Test-OnPath $toolBin)) {
@@ -269,6 +371,10 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
         if ($LASTEXITCODE -ne 0) { throw 'linx --version failed' }
         if ($version -cne "OpenLinx $expected") { throw "expected OpenLinx $expected, got $version" }
         $version
+        if ($state -and $state.Previous) {
+            if ($state.Previous -ceq $expected) { 'linx is already up to date' }
+            else { "linx $($state.Previous) -> $expected" }
+        }
 
         '==> Run Doctor'
         & $linx doctor --format table

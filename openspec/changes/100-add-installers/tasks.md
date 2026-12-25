@@ -117,7 +117,7 @@ after review and fixes. Guide and review work alone requires no additional insta
 - [x] 3.11 Drive the Windows runs of "Doctor reports a failure" and "Requested Skill fails after Doctor" at seam 8 in both PowerShell hosts.
 - [x] 3.12 Drive the Windows run of "Codex hint on a blocked download" (install-and-packaging seam).
 - [x] 3.13 Drive "Windows user PATH" (install-and-packaging seam). Extend "No elevation in the scripts" to PowerShell and add PSScriptAnalyzer to CI.
-- [ ] 3.13a Drive "Windows keeps a later candidate", "Upgrade reported" and "Already up to date" at seam 8 in both hosts with real installed tools.
+- [x] 3.13a Drive "Windows keeps a later candidate", "Upgrade reported" and "Already up to date" at seam 8 in both hosts with real installed tools.
 - [ ] 3.13b Drive "Windows preserves an existing Skill" and the `-Yes -NoSkill` case at seam 8. Check the full destination tree before and after each run.
 - [ ] 3.13c Drive "Bootstrap respects the PATH option" on disposable Windows runners at seam 8. Check persistent user PATH as well as startup files.
 - [ ] 3.13d Drive "Late Skill conflict in PowerShell" at seam 8 in both hosts. Introduce

@@ -70,8 +70,8 @@ then in `~/.local/bin`.
 
 ### Try the preview from a checkout
 
-In a fresh Windows profile, preview how the installer would find or download
-uv, install the CLI, set up PATH and check the version and Doctor results.
+Preview how the installer would find or download uv, install or keep the
+CLI, set up PATH and check the version and Doctor results.
 The preview prints planned commands and questions without reading answers,
 installing software or changing the profile.
 
@@ -91,8 +91,9 @@ With `-DryRun`, these switches change the plan.
 | `-NoSkill` | Skip all Skill offers and commands, even with `-Yes`. |
 
 If a wheel path starts with a dash, prefix it with `./` so uv treats it as a path.
-The preview does not yet compare installed versions. It includes planned
-steps such as downloading uv and asking about Skills interactively.
+For an existing installation, the preview reads the uv receipt and package
+metadata without running Python startup hooks. It also shows planned steps
+such as downloading uv and asking about Skills interactively.
 
 ### Install a local wheel in PowerShell
 
@@ -115,12 +116,26 @@ Choose one of these Skill options.
 - `-Yes` installs missing [Skills](skill.md) for detected agents in your
   user profile without prompting. Existing Skills are left in place.
 
-The script checks the installed version against the wheel and runs
+The script checks the installed version and runs
 `linx doctor --format table` from uv's tool bin folder.
 Doctor checks the current Workspace and connects to `https://example.com/`.
 If Doctor fails, the script still runs the requested Skill step. An
 [exit code](#exit-codes) of 10 means only Doctor failed and the CLI is
 installed. If the requested Skill also fails to install, the script returns 1.
+
+### Rerun the Windows installer
+
+Without `-Package`, the script keeps an equal or newer uv installation of
+OpenLinx. For example, the `0.1.0rc1` installer keeps `0.1.0rc2`. For an
+older or missing CLI it asks uv for exactly `openlinx==0.1.0rc1`. Until
+publication, supply that wheel locally or use the GitHub archive for a
+first install. If the version cannot be verified, the script stops.
+Check `uv tool list` before deciding whether to replace the installation.
+
+An explicit `-Package` always reinstalls the requested wheel or exact
+version, even if it is older. An exact pin requires a package source
+available to uv. After checking the executable, the script reports a change
+such as `linx 0.0.1 -> 0.1.0rc1` or prints `linx is already up to date`.
 
 ### PowerShell download after publication
 
