@@ -146,7 +146,7 @@ its installer matrix before changing it.
 - [x] 4.3 Drive "Pin explained" (install-and-packaging seam) by writing "Why Python 3.14" in `docs/installation.md`: the supported range and the Python line used for release checks.
 - [x] 4.4 Drive "Developer install documented" (install-and-packaging seam) by writing the `uv tool install` and `pipx` instructions.
 - [x] 4.5 Drive "Documented one-liners" (install-and-packaging seam). Compare both tagged URLs with the installed Skill and check the unattended options only in the agent examples.
-- [ ] 4.6 Review: run the code-review skill on group 4's commits, then refactor with the whole suite green.
+- [x] 4.6 Review: run the code-review skill on group 4's commits, then refactor with the whole suite green.
 
 ## 5. Extend the verified release bundle
 

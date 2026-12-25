@@ -16,8 +16,10 @@ Generated for `{{ product }} {{ version }}`. Compare it with `{{ command }} --ve
 When uv is available, run `uv tool list --no-cache` even if `{{ command }}` is missing from PATH.
 If you cannot read the inventory, stop and report the error. If it lists `{{ package }}`,
 find the existing `{{ command }}` in the directory from `uv tool dir --bin` and check its version.
-If the listed tool cannot be verified, stop. Use the newest installed CLI by absolute
-path if needed. If the versions match, skip installation and continue to Quick check.
+If the listed tool cannot be verified, stop. Use the newest installed CLI.
+Use its absolute path for every command below, including Skill updates. Substitute
+that path for `{{ command }}` in the examples even when PATH selects an older CLI.
+If the versions match, skip installation and continue to Quick check.
 
 If the CLI is newer, keep it and offer to update this Skill for the same target and scope.
 Explain that replacement discards local edits. Wait for consent before replacing files.
@@ -53,8 +55,11 @@ If uv is missing, choose the installer for the current system.
 & { $global:LASTEXITCODE = 1; $s = Invoke-RestMethod -ErrorAction Stop {{ release }}/install.ps1; if ([string]::IsNullOrWhiteSpace($s)) { throw 'Empty installer' }; & ([scriptblock]::Create($s)) -Yes -NoSkill }
 ```
 
-Check the exit status (`$LASTEXITCODE` in PowerShell) and verify `{{ command }} --version`
-before continuing. Report any error and stop.
+Check the exit status (`$LASTEXITCODE` in PowerShell). Report any error and stop.
+If uv was just installed, follow the installer's PATH instructions for this terminal.
+Find the installed executable in the directory from `uv tool dir --bin`. Run
+`{{ command }} --version` by its absolute path (`{{ command }}.exe` on Windows).
+Continue only if it reports {{ product }} {{ version }}.
 
 ## Quick check
 

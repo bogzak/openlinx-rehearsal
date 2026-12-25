@@ -1,0 +1,24 @@
+"""Read the installed Codex project Skill and check the version advice shared with releases."""
+
+import re
+from pathlib import Path
+
+
+def installed_instructions(project: Path, version: str) -> str:
+    skill = (project / ".agents/skills/openlinx/SKILL.md").read_text(encoding="utf-8")
+    assert f'  version: "{version}"' in skill.split("---\n", 2)[1].splitlines()
+    return skill.split("\n## Install\n", 1)[1].split("\n## ", 1)[0]
+
+
+def check_upgrade_advice(text: str) -> None:
+    guidance = " ".join(text.split())
+    update, command, _ = guidance.partition("linx skill install")
+    assert command
+    offer = re.search(
+        r"CLI is newer, (?:keep|retain) it and offer to update (?:this|the) Skill", update
+    )
+    consent = re.search(r"(?:Wait for|Obtain) (?:consent|approval) before replacing files", update)
+    assert offer
+    assert consent
+    assert offer.end() < consent.start()
+    assert re.search(r"CLI is older, (?:ask|invite) the user to upgrade", guidance)

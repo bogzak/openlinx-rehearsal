@@ -6,6 +6,7 @@ from email.parser import BytesHeaderParser
 from pathlib import Path
 from zipfile import ZipFile
 
+import pytest
 from packaging.specifiers import SpecifierSet
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,6 +34,7 @@ def test_installers_use_the_release_python_within_the_supported_range() -> None:
     }
 
 
+@pytest.mark.slow
 def test_wheel_declares_the_supported_python_range(wheel: Path) -> None:
     with ZipFile(wheel) as archive:
         (name,) = [entry for entry in archive.namelist() if entry.endswith(".dist-info/METADATA")]

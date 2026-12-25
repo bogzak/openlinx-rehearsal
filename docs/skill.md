@@ -50,9 +50,10 @@ symbolic links and junctions in the managed path in all modes.
 
 ## How the agent checks the CLI
 
-The generated Skill compares its version with `linx --version`. When uv is
-available, the agent also checks `uv tool list --no-cache`. This can find a
-newer CLI outside PATH. If the inventory is unreadable, the agent stops.
+The Skill tells the agent to compare its version with `linx --version`.
+When uv is available, the agent also checks `uv tool list --no-cache`.
+This can find a newer CLI outside PATH. The agent uses that executable's
+absolute path for subsequent Commands. If the inventory is unreadable, the agent stops.
 With a newer CLI, it offers to update the Skill in its current location and
 waits for consent before replacing files.
 

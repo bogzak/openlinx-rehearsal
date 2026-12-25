@@ -17,6 +17,7 @@ from openlinx.skill.stamp import read_stamp
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Site
 from tests.support.cli import run_cli
+from tests.support.skill import check_upgrade_advice
 from tests.support.workspace import TempWorkspace
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -78,9 +79,7 @@ def test_generation_uses_current_metadata_and_is_deterministic(tmp_path: Path) -
     assert f'  version: "{version}"\n' in skill
     _, _, body = skill.split("---\n", 2)
     assert f"Generated for `OpenLinx {version}`." in body
-    assert "If the CLI is older, ask the user to upgrade it" in body
-    assert "If the CLI is newer, keep it and offer to update this Skill" in body
-    assert body.index("Wait for consent before replacing files") < body.index("linx skill install")
+    check_upgrade_advice(body)
     assert f'uv tool install --python 3.14 "openlinx=={version}"' in body
 
     commands = run_cli("commands").json()["commands"]

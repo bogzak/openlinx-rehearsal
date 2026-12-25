@@ -50,19 +50,22 @@ def test_guide_explains_why_the_installers_select_python_314() -> None:
     guide = GUIDE.read_text(encoding="utf-8")
     explanation = _guide_section(guide, "Why Python 3.14")
     assert ">=3.12,<3.15" in explanation
-    sentences = re.split(r"(?<=[.!?])\s+", " ".join(explanation.split()))
-    assert any(
-        "release checks" in sentence.lower() and "Python 3.14" in sentence for sentence in sentences
+    assert re.search(
+        r"\brelease (?:checks|tests) (?:run the (?:built )?wheel (?:with|on)|use) Python 3\.14\b",
+        " ".join(explanation.split()),
+        re.I,
     )
 
 
 def test_guide_explains_the_pipx_prerequisite_before_the_command() -> None:
     guide = GUIDE.read_text(encoding="utf-8")
     examples = _guide_section(guide, "PyPI after publication")
-    before, command, _ = examples.partition("pipx install ")
-    assert command
+    before, separator, _ = examples.partition("pipx install ")
+    assert separator
     assert re.search(
-        r"\b[Ii]nstall Python 3\.14 before (?:running|using) pipx\b", " ".join(before.split())
+        r"\b(?:install|set up) Python 3\.14 before (?:running|using) pipx\b",
+        " ".join(before.split()),
+        re.I,
     )
 
 

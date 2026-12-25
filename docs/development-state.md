@@ -24,10 +24,10 @@ source checkout and CI fixtures. The final candidate requires its own evidence.
 
 Start with [installer tasks](../openspec/changes/100-add-installers/tasks.md).
 Groups 1 and 2 have merged. At `4e319a93` that covered 41 of 91 tasks.
-This checkout adds tasks 3.1 through 3.15 (including 3.3a) and 4.1–4.5,
+This checkout adds tasks 3.1 through 3.15 (including 3.3a) and 4.1–4.6,
 including the [Python pin](installation.md#why-python-314) and
 [developer install instructions](installation.md#pypi-after-publication),
-for a total of 68 of 91. See [Installer architecture](installer-architecture.md) for the
+for a total of 69 of 91. See [Installer architecture](installer-architecture.md) for the
 boundaries between shell scripts, uv, the CLI and the release workflow.
 
 1. **Windows (100.3).** [Focused checks](https://github.com/openlinx/openlinx/actions/runs/51763651928)
@@ -64,7 +64,8 @@ boundaries between shell scripts, uv, the CLI and the release workflow.
    package version and both tagged installer URLs. Only the agent's downloads
    pass unattended options. [Tests](../tests/install/test_skill_commands.py)
    check the examples against the guide and two other wheel versions.
-   Review group 4 (4.6). The repository copy still lacks the new instructions
+   The agent uses the selected CLI by absolute path even when another version
+   comes first on PATH. The repository copy still lacks the new instructions
    and the `--require-missing` entry in the Command reference.
    [Regenerate the copy](skill.md#generation) and run
    `scripts/release.py verify-skill` in the release commit per

@@ -207,10 +207,10 @@ Run `linx --version` to check the installation.
 
 ## Why Python 3.14
 
-OpenLinx supports Python 3.12 through 3.14 (`>=3.12,<3.15`). Both installers
-ask uv for Python 3.14 because the release checks run the built wheel with
-that interpreter. If you already have Python 3.12 or 3.13, uv can download
-3.14 for the CLI without replacing your existing Python.
+OpenLinx supports Python 3.12 through 3.14 (`>=3.12,<3.15`). The release
+checks run the built wheel with Python 3.14, so both installers ask uv for
+that version. If you already have Python 3.12 or 3.13, uv can download 3.14
+for the CLI without replacing your existing Python.
 
 ## What the installer changes on your machine
 
