@@ -82,14 +82,23 @@ jobs:
           if-no-files-found: error
 
   smoke:
+    name: Release / ${{ matrix.os }} / ${{ matrix.installer }}
     needs: [build]
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - {os: ubuntu-latest, installer: direct}
+          - {os: macos-latest, installer: direct}
+          - {os: windows-latest, installer: direct}
+          - {os: ubuntu-latest, installer: sh}
+          - {os: macos-latest, installer: sh}
+          - {os: windows-latest, installer: powershell}
+          - {os: windows-latest, installer: pwsh}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
+      INSTALLER: ${{ matrix.installer }}
       BUILD_SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
       BUILD_WHEEL_SHA256: ${{ needs.build.outputs.wheel_sha256 }}
       BUILD_SDIST_SHA256: ${{ needs.build.outputs.sdist_sha256 }}
@@ -111,7 +120,7 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
           path: release-bundle
 
-      - name: Verify and smoke the installed wheel
+      - name: Verify the bundle and check the installed CLI
         run: |
           python_line="$(cat .python-version)"
           uv run --no-project --python "$python_line" python scripts/release.py verify-publication \
@@ -124,7 +133,7 @@ jobs:
           wheel="release-bundle/openlinx-${GITHUB_REF_NAME#v}-py3-none-any.whl"
           uv run --no-project --python "$python_line" python scripts/smoke_release.py \
             --tag "$GITHUB_REF_NAME" --python "$python_line" --wheel "$wheel" \
-            --wheel-sha256 "$BUILD_WHEEL_SHA256"
+            --wheel-sha256 "$BUILD_WHEEL_SHA256" --installer "$INSTALLER"
 
   pypi:
     needs: [build, smoke]

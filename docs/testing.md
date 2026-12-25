@@ -6,6 +6,9 @@ Terms follow [CONTEXT.md](../CONTEXT.md). Test names use them too ("section craw
 
 ## The loop
 
+During development of `100-add-installers`, the [focused installer rule](../CONTRIBUTING.md#checks)
+overrides the default check schedule below.
+
 1. **Pick one scenario** from the change's spec (`#### Scenario:` in `openspec/changes/<id>/specs/`).
 2. **Red:** write one test at an agreed seam (below) and watch it fail for the right reason.
 3. **Green:** write only enough code to pass it. Don't anticipate the next test.
@@ -94,6 +97,7 @@ does not add it to the direct test seams.
 | `tests/contract/` | 6, the store contract (`test_schema.py`, which reads `docs/schema.md` with `openlinx.services.schema_doc.parse_tables`), and the hand-written expected JSON of the CLI contract tests (`commands/`) |
 | [`tests/install/`](../tests/install/) | 8, installer scripts in isolated profiles, local wheels, [Python versions in the scripts and wheel](../tests/install/test_python_pin.py) and examples in the [installation guide](installation.md) |
 | [`tests/test_release.py`](../tests/test_release.py) | 8, release verification in temporary Git repositories and offline wheel and sdist builds |
+| [`tests/test_smoke_installer.py`](../tests/test_smoke_installer.py) | 8, installer invocation, profile isolation and wheel digest before bootstrap |
 | [`tests/test_release_workflow.py`](../tests/test_release_workflow.py) and [`tests/test_release_docs.py`](../tests/test_release_docs.py) | 8, the release job graph, package installation documentation and User-Agent link |
 | `tests/js/` | 9, the Report script |
 | `tests/` | the repository's own guards: dependencies, naming, line endings, [docs links and installer check boundaries](../tests/test_docs_links.py), isolation |

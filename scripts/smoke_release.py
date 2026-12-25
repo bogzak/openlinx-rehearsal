@@ -1,4 +1,4 @@
-"""Install one verified wheel and run its console script outside the checkout."""
+"""Smoke-test a verified release wheel directly or through its bundled installer."""
 
 import argparse
 import json
@@ -161,7 +161,7 @@ def _doctor(linx: Path, workspace: Path, env: dict[str, str], version: str) -> o
     return report
 
 
-def _smoke(wheel: Path, expected_digest: str, tag: str, python_line: str) -> None:
+def _verify_wheel(wheel: Path, expected_digest: str, tag: str, python_line: str) -> str:
     if re.fullmatch(r"v[0-9][0-9a-z.!+]*", tag) is None:
         raise ValueError(f"invalid release tag {tag!r}")
     if re.fullmatch(r"3\.[0-9]+", python_line) is None:
@@ -170,7 +170,19 @@ def _smoke(wheel: Path, expected_digest: str, tag: str, python_line: str) -> Non
         digest = file_digest(file, "sha256").hexdigest()
     if digest != expected_digest:
         raise ValueError(f"{wheel.name}: expected wheel SHA-256 {expected_digest}, found {digest}")
+    return digest
 
+
+def _verify_version(linx: Path, workspace: Path, env: dict[str, str], version: str) -> bytes:
+    line = _run([str(linx), "--version"], workspace, timeout=30, env=env)
+    expected = f"OpenLinx {version}\n"
+    if line != expected.encode("ascii"):
+        raise ValueError(f"expected installed version {expected!r}, got {line!r}")
+    return line
+
+
+def _smoke(wheel: Path, expected_digest: str, tag: str, python_line: str) -> None:
+    digest = _verify_wheel(wheel, expected_digest, tag, python_line)
     uv = shutil.which("uv")
     if uv is None:
         raise ValueError("uv is required for the installed-wheel smoke")
@@ -207,15 +219,86 @@ def _smoke(wheel: Path, expected_digest: str, tag: str, python_line: str) -> Non
             scratch,
             timeout=180,
         )
-        line = _run([str(linx), "--version"], workspace, timeout=30, env=env)
-        expected = f"OpenLinx {version}\n"
-        if line != expected.encode("ascii"):
-            raise ValueError(f"expected installed version {expected!r}, got {line!r}")
+        line = _verify_version(linx, workspace, env, version)
         print(
             f"{sys.platform} Python {installed_python}, {wheel.name} SHA-256 {digest}: {line!r}",
             flush=True,
         )
         print(json.dumps(_doctor(linx, workspace, env, version), ensure_ascii=True))
+
+
+def _installer_command(shell: str, wheel: Path) -> list[str]:
+    if shell == "sh":
+        return ["sh", str(wheel.with_name("install.sh")), "--yes", "--package", str(wheel)]
+    command = [shell, "-NoProfile"]
+    if shell == "powershell":
+        command.extend(["-ExecutionPolicy", "ByPass"])
+    return [*command, "-File", str(wheel.with_name("install.ps1")), "-Yes", "-Package", str(wheel)]
+
+
+def _installer_environment(linx: Path, home: Path) -> dict[str, str]:
+    env = {
+        key: value
+        for key, value in _cli_environment(linx, home).items()
+        if not key.upper().startswith(("UV_", "CARGO_", "PIP_"))
+        and key.upper() not in {"BASH_ENV", "ENV", "ZDOTDIR"}
+    }
+    clean_path = []
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        directory = Path(entry.strip('"'))
+        if directory.is_absolute() and not any(
+            shutil.which(str(directory / name)) for name in ("uv", "linx")
+        ):
+            clean_path.append(str(directory))
+    data = home / ".local" / "share" / "uv"
+    env.update(
+        PATH=os.pathsep.join(clean_path),
+        UV_INSTALL_DIR=str(linx.parent),
+        UV_TOOL_DIR=str(data / "tools"),
+        UV_TOOL_BIN_DIR=str(linx.parent),
+        UV_PYTHON_INSTALL_DIR=str(data / "python"),
+        UV_CACHE_DIR=str(home / ".cache" / "uv"),
+    )
+    if os.name != "nt":
+        # update-shell must choose startup files from the temporary profile.
+        env["SHELL"] = "/bin/bash"
+    return env
+
+
+def _verify_installed_skill(home: Path) -> None:
+    expected = Path(__file__).resolve().parents[1] / "skills" / "openlinx"
+    installed = home / ".claude" / "skills" / "openlinx"
+    files = {path.relative_to(expected) for path in expected.rglob("*") if path.is_file()}
+    actual = {path.relative_to(installed) for path in installed.rglob("*") if path.is_file()}
+    if len(files) != 6 or actual != files:
+        raise ValueError(f"expected exactly the six checked-in Skill files in {installed}")
+    for relative in sorted(files):
+        if (installed / relative).read_bytes() != (expected / relative).read_bytes():
+            raise ValueError(f"installed Claude Code Skill differs from the checkout: {relative}")
+
+
+def _smoke_installer(
+    wheel: Path, expected_digest: str, tag: str, python_line: str, shell: str
+) -> None:
+    digest = _verify_wheel(wheel, expected_digest, tag, python_line)
+    version = tag[1:]
+    windows = os.name == "nt"
+    with tempfile.TemporaryDirectory(prefix="openlinx-installer-") as temp:
+        scratch = Path(temp).resolve()
+        home = scratch / ("Test User" if windows else "home")
+        (home / ".claude").mkdir(parents=True)
+        workspace = scratch / "Workspace"
+        workspace.mkdir()
+        linx = home / ".local" / "bin" / ("linx.exe" if windows else "linx")
+        env = _installer_environment(linx, home)
+        _run(_installer_command(shell, wheel), scratch, timeout=600, env=env)
+
+        env["PATH"] = os.pathsep.join((str(linx.parent), env["PATH"]))
+        line = _verify_version(linx, workspace, env, version)
+        _verify_installed_skill(home)
+        report = _doctor(linx, workspace, env, version)
+        print(f"{sys.platform} {shell}, {wheel.name} SHA-256 {digest}: {line!r}", flush=True)
+        print(json.dumps(report, ensure_ascii=True))
 
 
 def main() -> None:
@@ -224,9 +307,16 @@ def main() -> None:
     parser.add_argument("--wheel-sha256", required=True)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--python", required=True)
+    parser.add_argument(
+        "--installer", choices=("direct", "sh", "powershell", "pwsh"), default="direct"
+    )
     args = parser.parse_args()
+    wheel = args.wheel.absolute()
     try:
-        _smoke(args.wheel.absolute(), args.wheel_sha256, args.tag, args.python)
+        if args.installer == "direct":
+            _smoke(wheel, args.wheel_sha256, args.tag, args.python)
+        else:
+            _smoke_installer(wheel, args.wheel_sha256, args.tag, args.python, args.installer)
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
 

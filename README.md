@@ -29,6 +29,9 @@ find `linx`, run `uv tool update-shell` and open a new terminal.
 You can then [try a two-Page Crawl](docs/quickstart.md#start-a-local-site)
 or [install the Skill](docs/skill.md) for your agent.
 
+If you already have the installer and wheel, you can
+[install from a local bundle](docs/installation.md#install-from-a-local-bundle).
+
 After publication, you can also install from GitHub Releases with
 [curl](docs/installation.md#download-after-publication) or
 [PowerShell](docs/installation.md#powershell-download-after-publication),

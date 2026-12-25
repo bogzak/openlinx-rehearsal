@@ -1,5 +1,6 @@
 """Check the release job graph and the boundaries that hand off its bundle."""
 
+import re
 from typing import Any
 
 import pytest
@@ -94,22 +95,58 @@ def test_publication_prerequisites_cannot_be_skipped(
 
 def test_the_release_smoke_uses_one_wheel_on_three_native_systems() -> None:
     smoke = _workflow()["jobs"]["smoke"]
-    assert smoke["strategy"]["matrix"] == {
-        "os": ["ubuntu-latest", "macos-latest", "windows-latest"],
-    }
+    direct = [
+        row["os"] for row in smoke["strategy"]["matrix"]["include"] if row["installer"] == "direct"
+    ]
+    assert sorted(direct) == ["macos-latest", "ubuntu-latest", "windows-latest"]
     assert smoke["runs-on"] == "${{ matrix.os }}"
     steps = smoke["steps"]
     runs = [step["run"] for step in steps if "run" in step]
     script = next(run for run in runs if "smoke_release.py" in run)
     assert "cat .python-version" in script
-    assert "--wheel-sha256" in script
+    command = script.partition("scripts/smoke_release.py")[2]
+    assert '--wheel "$wheel"' in command
+    assert '--wheel-sha256 "$BUILD_WHEEL_SHA256"' in command
+
+
+def test_job_order() -> None:
+    workflow = _workflow()
+    _assert_publication_prerequisites(workflow)
+    smoke = workflow["jobs"]["smoke"]
+    assert smoke["strategy"]["fail-fast"] is False
+    matrix = smoke["strategy"]["matrix"]
+    assert set(matrix) == {"include"}
+    assert sorted((row["os"], row["installer"]) for row in matrix["include"]) == [
+        ("macos-latest", "direct"),
+        ("macos-latest", "sh"),
+        ("ubuntu-latest", "direct"),
+        ("ubuntu-latest", "sh"),
+        ("windows-latest", "direct"),
+        ("windows-latest", "powershell"),
+        ("windows-latest", "pwsh"),
+    ]
+    assert smoke["env"]["INSTALLER"] == "${{ matrix.installer }}"
+    [run] = [s["run"] for s in smoke["steps"] if "scripts/smoke_release.py" in s.get("run", "")]
+    assert '--installer "$INSTALLER"' in run.partition("scripts/smoke_release.py")[2]
 
 
 def test_pypi_uses_trusted_publishing() -> None:
-    workflow = _workflow()
+    _assert_trusted_publishing(_workflow())
+
+
+def _assert_trusted_publishing(workflow: dict[str, Any]) -> None:
     assert workflow["permissions"] == {"contents": "read"}
     jobs = workflow["jobs"]
     assert jobs["build"].get("permissions", workflow["permissions"]) == {"contents": "read"}
+    assert jobs["smoke"].get("permissions", workflow["permissions"]) == {"contents": "read"}
+    assert {name for name, job in jobs.items() if "id-token" in job.get("permissions", {})} == {
+        "pypi"
+    }
+    assert not re.search(
+        r"\bsecrets\s*[.\[]|\b(?:twine_password|pypi_token|pypi_api_token)\b",
+        yaml.safe_dump(workflow),
+        re.I,
+    )
     assert jobs["pypi"]["environment"]["name"] == "pypi"
     assert jobs["pypi"]["permissions"] == {"contents": "read", "id-token": "write"}
     assert jobs["github-release"]["permissions"] == {"contents": "write"}

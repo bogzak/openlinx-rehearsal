@@ -10,7 +10,7 @@ missing tool directory to the user PATH. Use `-NoModifyPath` to opt out.
 It uses the executable from uv's tool bin folder even when that folder is
 off PATH. It offers missing Skills in a terminal and prints their Commands
 when input is redirected. Use `-Yes` to accept all offers or `-NoSkill` to skip them.
-The complete Windows installation and release bundle below are targets for
+Track the remaining native and publication work in
 [change 100](../openspec/changes/100-add-installers/tasks.md).
 The [design](../openspec/changes/100-add-installers/design.md) and
 [scenarios](../openspec/changes/100-add-installers/specs/installation/spec.md)
@@ -102,16 +102,14 @@ It saves Doctor's result before the next CLI call changes `$LASTEXITCODE`.
 
 ## Release handoff
 
-Extend the [existing verifier](../scripts/release.py). First restrict PyPI
-staging to the two distribution names. Its current loop copies every
-recorded digest, which is safe only while the bundle contains two files.
-Then verify both scripts from the same source archive, check the pins and
-create `SHA256SUMS` over the four payloads. Compare all five files against
-independent build outputs at every handoff. Keep `build.json` internal.
+The [verifier](../scripts/release.py) checks both installer pins in the
+source archive and generates `SHA256SUMS` over the scripts, wheel and sdist.
+Each consumer compares all five files against independent build outputs.
+PyPI staging selects only the two distributions. `build.json` stays internal.
 
-The [workflow](../.github/workflows/release.yml) already checks direct wheel
-installs on three operating systems. The additional four installer checks
-must start without a discoverable uv on Linux, macOS and the two Windows
-hosts. All seven must use the same wheel digest before PyPI can publish.
+The [release workflow](../.github/workflows/release.yml) runs only on version
+tags. It checks the wheel directly on three operating systems. Four fresh
+profiles start without a discoverable uv on Linux, macOS and the two Windows
+shells. All seven jobs must use the same wheel digest before PyPI can publish.
 GitHub receives the five verified assets. See the
 [release checkpoint](development-state.md#release-checkpoint) for what has run.

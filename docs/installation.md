@@ -4,10 +4,33 @@ OpenLinx 0.1.0rc1 is an unpublished release candidate. To install the CLI
 now, [use uv with the GitHub archive](../README.md#install). This installs
 only the CLI. You can [install the Skill](skill.md) separately.
 
-To test the installer on Linux or macOS, [build a local wheel](../README.md#build-and-install-a-local-wheel).
+If you have the installer and wheel, [use the local bundle](#install-from-a-local-bundle).
+To build from source on Linux or macOS, [build a local wheel](../README.md#build-and-install-a-local-wheel).
 Run `sh scripts/install.sh --help` in the checkout for the list of options.
 On Windows, [install a local wheel in PowerShell](#install-a-local-wheel-in-powershell).
 You can also [run the CLI from a checkout](../README.md#development-quick-start).
+
+## Install from a local bundle
+
+Open a terminal in the folder containing the trusted scripts and wheel.
+You can skip the checkout and build. The installer can still download uv,
+Python and dependencies. Selecting the wheel explicitly replaces any
+uv-managed OpenLinx installation, including a newer version.
+
+On Linux or macOS, run
+
+```sh
+sh ./install.sh --package ./openlinx-0.1.0rc1-py3-none-any.whl
+```
+
+In Windows PowerShell 5.1 or PowerShell 7, run
+
+```powershell
+.\install.ps1 -Package .\openlinx-0.1.0rc1-py3-none-any.whl
+```
+
+Open a new terminal and run `linx --version`. Expect `OpenLinx 0.1.0rc1`.
+See [Troubleshooting](#troubleshooting) if the command fails.
 
 ## Linux and macOS
 
@@ -276,6 +299,28 @@ When Codex sets `CODEX_SANDBOX_NETWORK_DISABLED=1`, both installers add
 network advice to the hint for a missing wheel or a failed package install.
 Check the file path or uv's error first. The hint does not mean a download
 was attempted. The scripts leave the Codex settings unchanged.
+
+## Troubleshooting
+
+- **The terminal cannot find `linx`.** Open a new terminal or run the PATH
+  command printed by the installer. Run `uv tool dir --bin` to locate the
+  executable. With PATH updates disabled, add that directory yourself.
+- **A GUI app cannot find `linx`.** Quit and reopen the app. If it inherits
+  a different PATH, set its executable to the full path to `linx` or
+  `linx.exe` in the directory reported by `uv tool dir --bin`.
+- **The installer returned 10.** The CLI is installed. Run
+  `linx doctor --format table` in your Workspace and fix the failed
+  [check](doctor.md). If your network blocks the default URL, use
+  `linx doctor --url https://example.org/ --format table` with an allowed URL.
+- **Doctor cannot reach a site through a proxy.** Check
+  [proxy selection](doctor.md#network). A nonempty `[crawl].proxy` takes
+  precedence over `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`.
+  For TLS inspection, ask your administrator to check the certificate
+  against the [trust source](doctor.md#tls) shown by Doctor. Keep TLS
+  verification enabled.
+- **Codex blocked a download.** Request network approval for the install
+  command or run it yourself in a trusted terminal. Keep the sandbox settings
+  in place.
 
 ## Uninstall
 

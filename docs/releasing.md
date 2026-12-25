@@ -5,10 +5,38 @@ The [release workflow](../.github/workflows/release.yml) starts with a push of a
 Follow the [release acceptance tasks](../openspec/changes/085-add-release/tasks.md)
 for the required evidence.
 
-**Current limit.** The workflow verifies five files and runs three direct
-wheel checks. Before creating a production tag, complete the four native
-installer checks and the remaining [installer and release tasks](../openspec/changes/100-add-installers/tasks.md).
+The workflow requires three direct wheel installs and four installer runs
+from one verified bundle. Before creating a production tag, collect native
+results for the candidate and complete the remaining
+[installer and release tasks](../openspec/changes/100-add-installers/tasks.md).
 See the [release checkpoint](development-state.md#release-checkpoint).
+
+## Prepare the release commit
+
+Set `VERSION` to the package version and use `TAG="v$VERSION"`. Update
+`pyproject.toml` and refresh `uv.lock` with uv.
+
+```sh
+uv version "$VERSION" --no-sync
+uv lock --check
+```
+
+Set `OPENLINX_VERSION` in [install.sh](../scripts/install.sh) and
+`$OpenLinxVersion` in [install.ps1](../scripts/install.ps1) to the same package
+version. Check that the installer URLs in the guide use the corresponding tag.
+Regenerate the repository Skill from this checkout and verify it.
+
+```sh
+uv sync --locked
+uv run --locked python scripts/generate_skill.py skills/openlinx
+uv run --locked python scripts/release.py verify-skill
+```
+
+Include both version files, both scripts and the generated `skills/openlinx/`
+tree in the release commit. The plugin version step starts with the v0.2
+marketplace release. The repository Skill changes in release commits so that
+the default branch describes Commands available in the published package.
+[Skill release policy](../openspec/changes/080-add-agent-skill/design.md#d7-the-repository-copy-changes-only-in-release-commits)
 
 ## Pin and rehearse the candidate
 
@@ -55,8 +83,13 @@ tool, platform and timestamp inputs. With the local origin and dependencies
 already cached, the rehearsal can run offline using `UV_OFFLINE=1` and
 `UV_PYTHON_DOWNLOADS=never`.
 
-Run the following on each native host using the pinned checkout and the
-original bundle. Set `BUILD_SOURCE_SHA`, `WHEEL_SHA256`, `SDIST_SHA256`,
+Use the pinned checkout and original bundle on each native host. Set
+`INSTALLER` to `direct` for direct wheel installation, `sh` on Linux or
+macOS, or `powershell` or `pwsh` on Windows. Run installer modes only on
+disposable hosts. They download uv and can change the Windows account's
+PATH even with a temporary profile.
+
+Set `BUILD_SOURCE_SHA`, `WHEEL_SHA256`, `SDIST_SHA256`,
 `INSTALL_SH_SHA256`, `INSTALL_PS1_SHA256` and `CHECKSUMS_SHA256` from the
 retained build outputs independently of the downloaded files.
 
@@ -68,15 +101,43 @@ uv run --locked python scripts/release.py verify-publication --tag "$TAG" \
   --install-ps1-sha256 "$INSTALL_PS1_SHA256" --checksums-sha256 "$CHECKSUMS_SHA256"
 uv run --locked python scripts/smoke_release.py --tag "$TAG" \
   --python "$(cat .python-version)" --wheel "$BUNDLE/openlinx-${TAG#v}-py3-none-any.whl" \
-  --wheel-sha256 "$WHEEL_SHA256"
+  --wheel-sha256 "$WHEEL_SHA256" --installer "$INSTALLER"
 ```
 
-Keep a passing CI record for all nine OS and Python combinations and three
-installed-wheel smoke logs for the approved source. Each smoke must use the
-same wheel SHA-256, show the installed version and report zero failed Doctor
-checks. If a hosted qualification workflow uses a separate carrier commit,
-record its SHA, the source commit and tree, the run ID and attempt, and the
-artifact IDs and hashes.
+Keep a passing CI record for all nine OS and Python combinations and seven
+smoke logs for the approved source. Run three direct wheel checks on Linux,
+macOS and Windows. Run four installer checks with the verified scripts and
+local wheel on Linux and macOS with POSIX sh, and on Windows PowerShell 5.1
+and PowerShell 7. Start each installer in a separate fresh profile with
+`.claude` and no discoverable uv. Use a Windows profile path with a space and
+keep the five uv directories inside it. Each log must identify the same wheel
+SHA-256, verify exit 0 and the actual installed version, and show zero failed
+Doctor checks. For each installer also compare all six installed Claude Code
+Skill files with the verified copy. If a hosted qualification workflow uses
+a separate carrier commit, record its SHA, the source commit and tree, the
+run ID and attempt, and the artifact IDs and hashes.
+
+## Rehearse on TestPyPI in a fork
+
+Obtain approval for the external rehearsal. Use a dedicated fork with no
+production secrets, environment or trusted publisher binding. Disable the
+production release workflow in the fork **before pushing any tag**. Check
+that the rehearsal commit also omits its production upload jobs.
+
+1. Choose an unused TestPyPI version. Prepare the version, lockfile,
+   installer pins and generated Skill together. The fork tag must match
+   that version. Record the fork commit and tree separately from production.
+2. Bind a TestPyPI trusted publisher to the fork owner, repository, rehearsal
+   workflow filename and `testpypi` environment. Give only the upload job
+   `id-token: write`. Fix its destination to
+   `https://test.pypi.org/legacy/` with no destination input, production
+   fallback or GitHub publication step.
+3. Before pushing the matching tag to the fork, inspect the remote, active
+   workflows and upload permissions. Stop if any job can publish to
+   production. Use the same build and verification steps as the release.
+4. Compare the two downloaded TestPyPI distributions with the retained
+   wheel and sdist digests from the rehearsal build. Record the run, tag,
+   commit, filenames and hashes. Keep rehearsal artifacts out of production.
 
 ## Authorize the tag push
 
@@ -113,12 +174,15 @@ git tag -a "$TAG" "$SOURCE_SHA" -m "OpenLinx ${TAG#v}" &&
 
 - Match the tag-triggered run to the approved commit and record its ID,
   attempt, bundle artifact ID and all five digests. Check the tag and Skill gates,
-  passing tests, reproducible build and all three smoke jobs. Confirm that
-  their installed version and wheel digest match the bundle for that run.
+  passing tests, reproducible build and all seven required smoke checks.
+  Confirm that their installed version and wheel digest match the bundle for
+  that run.
 - Confirm the active tag ruleset and bypass list again. Approve the `pypi`
   environment only when those checks pass. PyPI receives the verified wheel
   and sdist. The GitHub release job starts after PyPI succeeds and rechecks
-  the tag and bundle before each write.
+  the tag and bundle before each write. It attaches all five assets to a
+  draft prerelease and checks their exact names and bytes before making it
+  public.
 
 ### Recover an interrupted PyPI upload
 
@@ -176,27 +240,53 @@ from the build or a public release has incomplete assets.
    git ls-remote --exit-code --tags origin "refs/tags/$TAG" "refs/tags/$TAG^{}"
    ```
 
-2. Download the wheel and sdist from the public GitHub Release attachments
-   and from the [PyPI release's files](https://pypi.org/project/openlinx/0.1.0rc1/#files).
-   Keep each destination in a separate directory and verify both against
-   the original build outputs.
+2. Inspect the complete file lists for the exact tag on GitHub and the exact
+   version on PyPI. Require exactly the wheel and sdist on PyPI. Require
+   exactly those two files, `install.sh`, `install.ps1` and `SHA256SUMS`
+   among the uploaded GitHub Release assets. GitHub lists its generated
+   source archives separately. Stop for maintainer review on any missing or
+   unexpected filename. Download every listed distribution or asset into a
+   fresh directory for its destination and compare the SHA-256 of each
+   downloaded file against the original build outputs.
+   [PyPI release files](https://pypi.org/project/openlinx/0.1.0rc1/#files)
 
    ```sh
    VERSION=${TAG#v}
    WHEEL="openlinx-$VERSION-py3-none-any.whl"
    SDIST="openlinx-$VERSION.tar.gz"
-   for destination in "$GITHUB_DOWNLOAD" "$PYPI_DOWNLOAD"; do
-     (
-       cd "$destination" || exit 1
-       printf '%s  %s\n' "$WHEEL_SHA256" "$WHEEL" "$SDIST_SHA256" "$SDIST" |
-         sha256sum --strict -c -
-     ) || exit 1
-   done
+   (
+     cd "$PYPI_DOWNLOAD" || exit 1
+     printf '%s  %s\n' "$WHEEL_SHA256" "$WHEEL" "$SDIST_SHA256" "$SDIST" |
+       sha256sum --strict -c -
+   ) &&
+   (
+     cd "$GITHUB_DOWNLOAD" || exit 1
+     printf '%s  %s\n' "$WHEEL_SHA256" "$WHEEL" "$SDIST_SHA256" "$SDIST" \
+       "$INSTALL_SH_SHA256" install.sh "$INSTALL_PS1_SHA256" install.ps1 \
+       "$CHECKSUMS_SHA256" SHA256SUMS |
+       sha256sum --strict -c -
+   )
    ```
 
-3. Record the release and workflow links, tag and peeled commit, both
-   downloaded digests and the review verdict. Complete the release acceptance
-   tasks after all comparisons pass.
+3. Record the release and workflow links, tag and peeled commit, the filenames
+   and downloaded digests for each destination, and the review verdict.
+   Complete the release acceptance tasks after all comparisons pass.
+
+## Confirm the public commands
+
+After both destinations match the build, use fresh profiles without an
+installed CLI on Linux, macOS and Windows. Use the exact tagged URLs in
+the [installation guide](installation.md) and pass `--yes --no-skill` to sh
+or `-Yes -NoSkill` to PowerShell. Use the public package source with no
+local wheel override. Record the installer status and run the newly created
+executable from the uv tool bin directory with `--version`. For this tag,
+expect exit 0 and `OpenLinx 0.1.0rc1`.
+
+If a public command fails, keep the working archive command in the README.
+Record the affected host, URL, status and diagnostic. Compare the downloaded
+files with the build outputs again and notify the release owner. Leave the
+tag and published files intact. If a fix changes published bytes, prepare a
+new version. Only this post-publication check can be non-blocking.
 
 After verifying the published installers and the PyPI package, replace the
 temporary GitHub archive command in [README](../README.md#install) with the
