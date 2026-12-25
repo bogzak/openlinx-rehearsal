@@ -98,6 +98,52 @@ def test_recipe_sql_returns_the_expected_rows(
     assert f"Schema version: {schema_version}" in reference.splitlines()
 
 
+@pytest.fixture
+def install_section(temp_workspace: TempWorkspace) -> str:
+    result = run_cli("skill", "install", "--target", "codex", "--project")
+    assert result.exit_code == 0, result.stderr
+    skill = (temp_workspace.root / ".agents/skills/openlinx/SKILL.md").read_text(encoding="utf-8")
+    return " ".join(skill.split("\n## Install\n", 1)[1].split("\n## ", 1)[0].split())
+
+
+def test_agent_explains_path_and_waits_for_consent_before_any_download(
+    install_section: str,
+) -> None:
+    version = install_section.index("linx --version")
+    notice = install_section.index("scripts can change the user PATH")
+    consent = install_section.index("Wait for consent before downloading or installing")
+    commands = (
+        'uv tool install --python 3.14 "openlinx==0.1.0rc1"',
+        "curl -fsSL",
+        "Invoke-RestMethod",
+    )
+    for command in commands:
+        assert version < notice < consent < install_section.index(command)
+
+
+def test_agent_checks_for_a_newer_uv_tool_even_when_linx_is_off_path(install_section: str) -> None:
+    before_install, command, _ = install_section.partition("uv tool install")
+    assert command
+    assert "even if `linx` is missing from PATH" in before_install
+    inventory = before_install.index("uv tool list --no-cache")
+    assert before_install.index("linx --version") < inventory
+    assert "cannot read the inventory, stop" in before_install[inventory:]
+    assert "uv tool dir --bin" in before_install[inventory:]
+    assert "Use the newest installed CLI" in before_install[inventory:]
+    assert "If the versions match, skip installation" in before_install
+
+
+def test_agent_offers_a_skill_update_in_place_only_after_consent(install_section: str) -> None:
+    newer = install_section.index("If the CLI is newer")
+    update = install_section.index("offer to update this Skill")
+    consent = install_section.index("Wait for consent before replacing files")
+    command = install_section.index("linx skill install")
+    assert newer < update < consent < command
+    assert "same target and scope" in install_section[update:consent]
+    assert "local edits" in install_section[update:consent]
+    assert "linx skill install --target codex --project" in install_section
+
+
 def test_installed_guidance_uses_available_commands(temp_workspace: TempWorkspace) -> None:
     install = run_cli("skill", "install", "--target", "codex", "--project")
     assert install.exit_code == 0, install.stderr

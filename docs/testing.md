@@ -478,8 +478,11 @@ public CLI with temporary home and project directories. A fault injected at
 `shutil.rmtree` exercises a filesystem refusal after the Skill is in place,
 including a partly deleted backup and an empty staging directory.
 [Installed content](../tests/cli/test_skill_content.py) checks Command
-examples, executes the SQL recipes against a fixture Crawl and checks budget
-recovery in the selected Workspace.
+examples and consent, executes the SQL recipes against a fixture Crawl and
+checks budget recovery in the selected Workspace.
+[Skill installation commands](../tests/install/test_skill_commands.py) compare
+the release URLs and options with the guide. A separate CLI process loads a
+different wheel to check that the package pin and both URLs follow its stamp.
 [Generation](../tests/test_generate_skill.py) compares independent runs and
 the developer script's tree against the installed Skill.
 

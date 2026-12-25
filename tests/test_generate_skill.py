@@ -79,7 +79,8 @@ def test_generation_uses_current_metadata_and_is_deterministic(tmp_path: Path) -
     _, _, body = skill.split("---\n", 2)
     assert f"Generated for `OpenLinx {version}`." in body
     assert "If the CLI is older, ask the user to upgrade it" in body
-    assert "If the CLI is newer, run `linx skill install`" in body
+    assert "If the CLI is newer, keep it and offer to update this Skill" in body
+    assert body.index("Wait for consent before replacing files") < body.index("linx skill install")
     assert f'uv tool install --python 3.14 "openlinx=={version}"' in body
 
     commands = run_cli("commands").json()["commands"]

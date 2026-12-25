@@ -48,6 +48,20 @@ stamp unless you pass `--force`. Combining `--force` and `--require-missing`
 returns `usage_error` (exit 2) without writing anything. The Command refuses
 symbolic links and junctions in the managed path in all modes.
 
+## How the agent checks the CLI
+
+The generated Skill compares its version with `linx --version`. When uv is
+available, the agent also checks `uv tool list --no-cache`. This can find a
+newer CLI outside PATH. If the inventory is unreadable, the agent stops.
+With a newer CLI, it offers to update the Skill in its current location and
+waits for consent before replacing files.
+
+If the CLI is missing or older, the agent explains the possible PATH change
+and asks before downloading or installing anything. The Skill pins both the
+package and the [GitHub downloads](installation.md#download-after-publication)
+to its version. The scripts skip Skill installation to preserve the copy
+in use. The release commands require a published version.
+
 ## Result and warnings
 
 The JSON result contains the Skill name, the CLI version, a sorted list of
