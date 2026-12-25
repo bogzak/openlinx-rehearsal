@@ -164,7 +164,8 @@ Code is written test-first, in vertical slices. [docs/testing.md](docs/testing.m
 
 1. **Red.** Write one failing test for one scenario at an agreed seam and watch it fail for the right reason.
 2. **Green.** Write only enough code to pass it.
-3. Run the [quick checks and affected tests](#checks). Make one small green commit that names the scenario.
+3. Run the affected tests. Repeat for a closely related scenario or
+   [commit the outcome](#commits-and-pull-requests) after the [quick checks](#checks).
 
 If a guard test starts green, apply a mutation that breaks the behaviour,
 verify that the test fails for the expected reason, then restore and verify
@@ -180,11 +181,25 @@ A person or an agent can run it. The repository ships no review skill; an agent 
 
 ## Commits and pull requests
 
-- **One commit per green slice.** The subject starts with `feat:`, `fix:`, `test:`, `refactor:` or `docs:` (`docs(plan):` for planning documents, `docs(roadmap):` for ROADMAP.md) and says in one sentence what changed and why. A task of an OpenSpec change ends with its number, such as `(task 10.7)`.
+- **One small, green outcome per commit.** Related scenarios or tasks may
+  share a commit when they can be reviewed and reverted together. Keep each
+  scenario's red and green results distinct. Mark each task complete only
+  when all its scenarios pass. This rule supersedes generic commit counts
+  in older task lists. Keep any explicit dependency or release ordering.
+- **Subject.** Start with `feat:`, `fix:`, `test:`, `refactor:` or `docs:`
+  (`docs(plan):` for planning documents, `docs(roadmap):` for ROADMAP.md).
+  Say what changed and why. For OpenSpec work, end with the task numbers,
+  for example `(task 10.7)` or `(tasks 3.10, 3.12)`.
 - **No attribution trailers:** no `Co-Authored-By` lines and no "generated with" footers, in commits or pull request descriptions.
 - **A pull request** goes into `main`, fills in the template's checklist, and is merged once CI is green on every OS and a maintainer has reviewed it.
 
 ## Checks
+
+Run affected scenarios while developing, quick checks once per commit,
+the [installer matrix](#after-an-installer-feature-block) once per planned
+installer block and the [full check](#after-a-task-group-and-before-a-pull-request)
+after group review and before a PR. One person or agent coordinates each
+run. Share the result with reviewers and anyone taking over.
 
 ### Before each commit
 
@@ -209,19 +224,35 @@ the profile, run the matching scenario.
 uv run pytest tests/install/test_sh.py::test_bootstrap_plan_rejects_bin_outside_home --no-cov
 ```
 
+For contributor instructions, OpenSpec guidance or the installer plan,
+run `uv run pytest tests/test_docs_links.py --no-cov`.
 For POSIX installer changes, also run `shellcheck -s sh scripts/install.sh`.
 Verify that each required scenario ran and passed. For OpenSpec or Report
 script changes, run the corresponding gate below.
 
 ### After an installer feature block
 
-A functional block is complete when its scenarios deliver one observable
-user outcome. For example, a fresh profile can install the wheel, find `linx`
-from a new shell and get a passing Doctor result. The numbered OpenSpec
-task groups govern review and the full project check below.
+Plan the related tasks and the last task of each functional block in
+`tasks.md` before starting work. A block can span several commits. Within
+it, select the affected tests and their consumers on the required hosts.
+Use one supported uv version unless the behaviour depends on the version.
 
-Run the full local `tests/install` matrix once per completed block. For both
-runs in the [POSIX uv loop](docs/testing.md#boundary-doubles), set
+**Before a local matrix or a push to a test branch**, check the plan,
+the jobs the push would start and the results already available. If the
+block is still open, push only a workflow that selects the affected cases.
+A new task, commit or session alone never triggers a matrix.
+
+At the end of the block, run each required local and native matrix once.
+In the existing handoff, record the block, revision, platforms and results.
+Before an early or repeat run, record the shared risk, failed case or
+changed input in the handoff. Run only the affected scope. For
+example, a change to shared profile handling can warrant an earlier check
+on both shells. Reuse a passing GitHub archive check while its pin,
+command and environment are unchanged. Keep all required PR,
+release and candidate checks.
+
+Run the full local `tests/install` matrix with both uv versions.
+For each run in the [POSIX uv loop](docs/testing.md#boundary-doubles), set
 `OPENLINX_TEST_WHEELHOUSE` to the locked Python 3.14 wheels alongside
 `OPENLINX_TEST_UV_OLD` pointing to uv 0.8.0 and `OPENLINX_TEST_UV` pointing
 to the uv version for that run. Without the wheelhouse, real install tests
@@ -229,8 +260,7 @@ such as `test_old_uv_plan_keeps_newer_cli` skip.
 
 Enable additional opt-ins only on runners that meet their prerequisites.
 Record skipped required scenarios as outstanding until they pass. Track
-native CI results separately in the handoff. Expand checks earlier when a
-shared component or safety boundary puts several paths at risk.
+native CI results separately in the handoff.
 
 ### After a task group and before a pull request
 

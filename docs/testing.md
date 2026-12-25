@@ -9,7 +9,10 @@ Terms follow [CONTEXT.md](../CONTEXT.md). Test names use them too ("section craw
 1. **Pick one scenario** from the change's spec (`#### Scenario:` in `openspec/changes/<id>/specs/`).
 2. **Red:** write one test at an agreed seam (below) and watch it fail for the right reason.
 3. **Green:** write only enough code to pass it. Don't anticipate the next test.
-4. **Run the [quick checks](../CONTRIBUTING.md#checks) and the affected tests, then commit.** Each green slice is one commit, and its message names the scenario. Then pick the next scenario.
+4. **Check the outcome.** Run affected tests as you work. Related scenarios can share
+   [one commit](../CONTRIBUTING.md#commits-and-pull-requests) after the
+   [quick checks](../CONTRIBUTING.md#checks). Follow the planned
+   [installer blocks](../CONTRIBUTING.md#after-an-installer-feature-block) for matrix runs.
 5. **Review:** at the end of every task group, [review the commits for Standards and Spec](../CONTRIBUTING.md#test-driven-development), then check and commit any fixes. Run the [full check](../CONTRIBUTING.md#checks) on the clean commit after review and before a pull request. Reuse a passing result on the same clean commit. Keep refactoring outside the red → green loop.
 6. **Check the scenarios.** Run `uv run python scripts/scenario_coverage.py openspec/changes/<id>/specs/<capability>/spec.md --release 0.1` to check for exactly one collected test per scenario through that release. Later scenarios are listed as waiting. Name tests `test_` followed by the scenario title in snake case. Drop the trailing platform tag unless two scenarios differ only by platform. Collection checks the mapping. Native runs are required to verify the tests on each platform.
 
@@ -93,7 +96,7 @@ does not add it to the direct test seams.
 | [`tests/test_release.py`](../tests/test_release.py) | 8, release verification in temporary Git repositories and offline wheel and sdist builds |
 | [`tests/test_release_workflow.py`](../tests/test_release_workflow.py) and [`tests/test_release_docs.py`](../tests/test_release_docs.py) | 8, the release job graph, package installation documentation and User-Agent link |
 | `tests/js/` | 9, the Report script |
-| `tests/` | the repository's own guards: dependencies, naming, line endings, docs links, isolation |
+| `tests/` | the repository's own guards: dependencies, naming, line endings, [docs links and installer check boundaries](../tests/test_docs_links.py), isolation |
 
 The [live Status tests](../tests/crawl/test_status.py) read a heartbeat during a
 Crawl with a fake clock. The [Status timing tests](../tests/crawl/test_status_timings.py)

@@ -1,4 +1,4 @@
-"""Verify relative links and heading anchors in contributor documentation resolve."""
+"""Check contributor links and the shared instructions for commits and installer checks."""
 
 import re
 from pathlib import Path
@@ -7,6 +7,7 @@ from urllib.parse import unquote
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+INSTALLER_PLAN = REPO_ROOT / "openspec/changes/100-add-installers/tasks.md"
 FENCED_CODE = re.compile(r"^ {0,3}(```|~~~).*?^ {0,3}\1", re.MULTILINE | re.DOTALL)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
 # The target ends at whitespace (a title may follow) or at the closing parenthesis;
@@ -133,3 +134,44 @@ def test_relative_links_in_the_contributor_docs_point_to_existing_files() -> Non
         "a relative link or its #anchor resolves to nothing: fix the path, or the anchor to the "
         "heading's text in lowercase, without punctuation, with hyphens for spaces"
     )
+
+
+@pytest.mark.parametrize(
+    "doc",
+    [
+        REPO_ROOT / "AGENTS.md",
+        REPO_ROOT / "CONTRIBUTING.md",
+        REPO_ROOT / "docs/testing.md",
+        REPO_ROOT / "openspec/config.yaml",
+        INSTALLER_PLAN,
+    ],
+    ids=lambda doc: doc.name,
+)
+def test_contributors_and_agents_share_installer_check_boundaries(doc: Path) -> None:
+    source = doc.read_text(encoding="utf-8")
+    text = " ".join(source.lower().split())
+    # These instructions used to turn every red-green cycle into a separate commit.
+    for rule in (
+        "one task = one commit",
+        "one commit per green slice",
+        "each green slice is one commit",
+        "one red → green slice and one commit",
+        "one commit per scenario",
+    ):
+        assert rule not in text, f"Remove '{rule}' and follow CONTRIBUTING.md#checks"
+    section = "#after-an-installer-feature-block"
+    if doc.suffix == ".yaml":
+        assert f"CONTRIBUTING.md{section}" in source
+    else:
+        assert any(link.endswith(section) and resolves(doc, link) for link in links_in(source))
+
+
+def test_windows_installer_matrix_runs_at_the_planned_block_boundaries() -> None:
+    plan = INSTALLER_PLAN.read_text(encoding="utf-8")
+    runs = re.findall(r"^\| (3\.[^|\n]+?) \| [^|\n]+ \| ([^|\n]+?) \|$", plan, re.M)
+    assert runs == [
+        ("3.13, 3.13a", "Installer matrix"),
+        ("3.13b, 3.13c", "Installer matrix"),
+        ("3.13d, 3.13e, 3.13f", "Installer matrix"),
+        ("3.14, 3.15", "Group review"),
+    ]

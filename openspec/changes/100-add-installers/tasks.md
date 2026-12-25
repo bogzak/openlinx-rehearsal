@@ -6,10 +6,11 @@ Use the [installation scenarios](specs/installation/spec.md) at seam 8
 unless a task names a different seam. Review each group on the Standards
 and Spec axes in CONTRIBUTING.md.
 
-Every task is one red → green slice and one commit whose message names its scenario:
-1. Write the failing test at the named seam (docs/testing.md) and watch it fail for the right reason.
-2. Write only enough code to make it pass.
-3. Run the [quick checks](../../../CONTRIBUTING.md#checks) and the affected tests before committing.
+Work [red → green](../../../docs/testing.md#the-loop) one scenario at a time.
+Related tasks may share a [commit](../../../CONTRIBUTING.md#commits-and-pull-requests).
+Run the [quick checks](../../../CONTRIBUTING.md#checks) and affected tests before committing.
+Use the [installer matrix rules](../../../CONTRIBUTING.md#after-an-installer-feature-block)
+at the planned boundaries below.
 
 Installer tests live in `tests/install/` and run in the CI install job on Windows, macOS and Linux. Each run uses:
 - the real scripts
@@ -79,6 +80,28 @@ Our CLI is never replaced, and no fake `claude` or `codex` program is used: agen
 - [x] 2.16 Review: run the code-review skill on group 2's commits, then refactor with the whole suite green.
 
 ## 3. `install.ps1`
+
+### Windows check boundaries
+
+Run each installer matrix once after all tasks in its row pass. During
+development, run only affected cases in Windows PowerShell 5.1 and
+PowerShell 7. Use disposable runners for persistent user PATH changes.
+
+| Tasks | Scope | At completion |
+|---|---|---|
+| 3.13, 3.13a | User PATH, permissions, PSScriptAnalyzer and CLI upgrades | Installer matrix |
+| 3.13b, 3.13c | Preserve an existing Skill and respect PATH choices when installing uv | Installer matrix |
+| 3.13d, 3.13e, 3.13f | Protect user edits, handle older CLIs and offer a deferred Skill install | Installer matrix |
+| 3.14, 3.15 | Windows guide and final review of group 3 | Group review |
+
+Before pushing to `ci/windows-installer`, inspect the workflow in the tree
+to be pushed. For an intermediate run, select the affected tests and
+check that they ran in both hosts. Exclude the separate GitHub archive
+jobs while the documented archive install and its inputs are unchanged.
+Task 3.15 includes the [full project check](../../../CONTRIBUTING.md#after-a-task-group-and-before-a-pull-request)
+after review and fixes. Guide and review work alone requires no additional installer matrix.
+
+### Windows tasks
 
 - [x] 3.1 Drive "Unknown option in PowerShell" (install-and-packaging seam, under `powershell` 5.1 and `pwsh` 7). Write a script skeleton with plain switches, leftover arguments in `$args`, usage on stderr and exit code 2.
 - [x] 3.2 Drive "Session survives a dry run" (install-and-packaging seam). Call `exit` only when `$PSCommandPath` is set. Otherwise set `$global:LASTEXITCODE` and return.

@@ -16,12 +16,15 @@ OpenLinx is an open-source, agent-first SEO crawler, run as the `linx` command: 
 
 1. Run `uv sync --locked` once. It installs Python 3.14 and the locked dependencies.
 2. **Test first, at an agreed seam** ([docs/testing.md](docs/testing.md#seams)). Work from red
-   to green. Keep one small green slice per commit, normally one scenario.
-3. While you work, run `uv run pytest <test file> --no-cov`.
+   to green one scenario at a time. Related scenarios or tasks may share a small
+   [commit](CONTRIBUTING.md#commits-and-pull-requests) for one outcome.
+3. While you work, run `uv run pytest <test file>::<test name> --no-cov` for the affected cases.
 4. Before each commit, run all [quick checks and directly affected tests](CONTRIBUTING.md#checks),
    including tests for consumers of changed shared components. Verify that required scenarios
-   ran and passed. For installer work, run the [full local installer matrix](CONTRIBUTING.md#after-an-installer-feature-block)
-   once per completed functional block and broaden checks sooner when shared risks warrant it.
+   ran and passed. **Before running an installer matrix or triggering CI**, find the planned
+   block in `tasks.md` and check for existing results. Until its last task passes, keep runs
+   focused. Follow the [matrix and rerun rules](CONTRIBUTING.md#after-an-installer-feature-block)
+   for exceptions. A commit or a new session never closes a block by itself.
 5. Review each task group for Standards and Spec. Use the [review criteria](CONTRIBUTING.md#test-driven-development)
    to check that each safeguard earns its complexity. Run `uv run scripts/check.py` on the clean
    commit after review and fixes, and before a pull request. Reuse a successful full check
