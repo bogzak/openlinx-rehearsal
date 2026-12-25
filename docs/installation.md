@@ -6,6 +6,7 @@ only the CLI. You can [install the Skill](skill.md) separately.
 
 To test the installer on Linux or macOS, [build a local wheel](../README.md#build-and-install-a-local-wheel).
 Run `sh scripts/install.sh --help` in the checkout for the list of options.
+On Windows, [install a local wheel in PowerShell](#install-a-local-wheel-in-powershell).
 You can also [run the CLI from a checkout](../README.md#development-quick-start).
 
 ## Linux and macOS
@@ -90,9 +91,28 @@ With `-DryRun`, these switches change the plan.
 | `-NoSkill` | Skip all Skill offers and commands, even with `-Yes`. |
 
 If a wheel path starts with a dash, prefix it with `./` so uv treats it as a path.
-The preview does not yet compare installed versions. Running the script
-without `-Help` or `-DryRun` exits with code 1. To install the CLI now,
-[use uv with the GitHub archive](../README.md#install).
+The preview does not yet compare installed versions. It includes planned
+features such as downloading uv and installing Skills.
+
+### Install a local wheel in PowerShell
+
+For a first install without a checkout, [use the GitHub archive](../README.md#install).
+To test the Windows installer from a checkout, use uv 0.9.0 or later.
+An explicit wheel replaces any existing OpenLinx installation managed by uv.
+Run these commands as your regular user from the repository root.
+
+```powershell
+uv build --wheel
+.\scripts\install.ps1 -NoSkill -NoModifyPath -Package '.\dist\openlinx-0.1.0rc1-py3-none-any.whl'
+```
+
+This build requires both switches. It leaves Skills and the user PATH
+unchanged. If needed, copy the printed `$env:Path` command into the
+current terminal. The script checks the installed version against the
+wheel and runs `linx doctor --format table` from uv's tool bin folder.
+Doctor checks the current Workspace and connects to `https://example.com/`.
+An exit code of 10 means the CLI was installed but a Doctor check failed.
+Other installation modes are still under development.
 
 ### PowerShell download after publication
 
@@ -129,8 +149,8 @@ Run the installer as your regular user. It needs no administrator rights.
 With `--dry-run`, it inspects the local installation and prints a plan.
 It leaves your home folder and cache unchanged and downloads nothing.
 
-If uv is missing, the script downloads Astral's installer and installs uv
-in your user profile. On Linux and macOS, the installer uses an existing
+On Linux and macOS, if uv is missing, the script downloads Astral's installer
+and installs uv in your user profile. The POSIX installer uses an existing
 uv 0.9.0 or later without updating it.
 
 For older versions, `--dry-run` lists `uv self update` only if the
@@ -149,7 +169,7 @@ uv installs OpenLinx in its own tool environment. It can download Python 3.14
 and cache packages under your home folder. To find the folder that holds
 `linx`, run `uv tool dir --bin`. The default is `~/.local/bin`.
 
-If that folder is missing from PATH, the installer runs `uv tool update-shell`
+If that folder is missing from PATH, the POSIX installer runs `uv tool update-shell`
 to update your shell startup files for new terminals. Pass `--no-modify-path`
 to leave those files unchanged, even when installing uv. In either case,
 run the printed `export PATH` command to use `linx` in the current terminal.
@@ -158,7 +178,7 @@ The installer runs `linx --version` and `linx doctor --format table` from
 the tool bin folder. Doctor checks the current Workspace and tests network
 and TLS access to `https://example.com/`.
 
-For each detected agent, the installer offers to add the missing
+For each detected agent, the POSIX installer offers to add the missing
 [Skill](skill.md) to your user profile. It leaves existing Skills and
 project copies alone. On Linux and macOS, the installer checks again before
 calling `linx skill install` and skips the Skill if the destination now exists.

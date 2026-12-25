@@ -159,11 +159,29 @@ after a failure. The uv bootstrap probe returns a distinctive status without
 installing uv. Run the preview tests with uv 0.12.24 and 0.13.4. They
 compare the profile tree, cache and user PATH around a dry run, check
 Skill offers under `Test User` and build a local wheel for the package
-override. These checks do not qualify a real installation.
+override. By default, the following command skips real installs.
 
 ```powershell
 uv run --locked pytest tests/install/test_powershell.py --no-cov -v
 ```
+
+For the four real installation scenarios, use a disposable Windows runner
+with Python 3.14 and access to `https://example.com/` for Doctor. In Git Bash,
+set `RUNNER_TEMP` to an empty temporary directory and run
+`bash scripts/prepare_installer_wheels.sh` from the checkout. In PowerShell,
+use the Windows path to that same directory for `$env:RUNNER_TEMP`.
+
+```powershell
+$env:OPENLINX_TEST_WHEELHOUSE = Join-Path $env:RUNNER_TEMP 'wheels'
+$env:OPENLINX_TEST_LIVE_DOCTOR = '1'
+uv run --locked --python 3.14 pytest tests/install/test_powershell.py --no-cov -v -rs
+```
+
+Check that `test_successful_windows_install` passes four times, once for
+each combination of host and invocation form. The tests install local wheels
+offline, verify the CLI in a separate process and check the Workspace,
+network and TLS rows in Doctor's table. The script block also checks that
+the caller's console encoding and user PATH are unchanged.
 
 The default POSIX installer tests build local wheels with the locked backend
 and run offline. To repeat the version checks on Linux or macOS, prepare real uv

@@ -89,7 +89,7 @@ Our CLI is never replaced, and no fake `claude` or `codex` program is used: agen
 - [x] 3.6 Drive "Profile path with a space" (install-and-packaging seam), including agent detection under `USERPROFILE`, and `Read-Host` only in an interactive, non-redirected host.
 - [x] 3.7 Drive "Pinned Windows plan" and "Windows dry run preserves the profile" at seam 8, including both hosts and an absent cache.
 - [x] 3.8 Drive the Windows run of "Package spec" (install-and-packaging seam).
-- [ ] 3.9 Drive the Windows run of "Successful install" (install-and-packaging seam). Save and restore `[Console]::OutputEncoding` around the `linx` calls.
+- [x] 3.9 Drive the Windows run of "Successful install" (install-and-packaging seam). Save and restore `[Console]::OutputEncoding` around the `linx` calls.
 - [ ] 3.10 Drive the Windows run of "Install fails" (install-and-packaging seam).
 - [ ] 3.11 Drive the Windows runs of "Doctor reports a failure" and "Requested Skill fails after Doctor" at seam 8 in both PowerShell hosts.
 - [ ] 3.12 Drive the Windows run of "Codex hint on a blocked download" (install-and-packaging seam).

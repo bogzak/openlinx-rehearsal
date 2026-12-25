@@ -2,9 +2,11 @@
 
 The [POSIX script](../scripts/install.sh) installs OpenLinx from a local
 wheel today. The [installation guide](installation.md) covers that route.
-The [PowerShell script](../scripts/install.ps1) can show help and preview
-the install plan in a fresh profile. Running it without `-Help` or `-DryRun`
-returns a failure until installation is available. The complete Windows
+The [PowerShell script](../scripts/install.ps1) can preview a fresh install
+and [install a local wheel](installation.md#install-a-local-wheel-in-powershell)
+with an existing uv, `-NoSkill` and `-NoModifyPath`. It uses the executable
+from uv's tool bin folder even when that folder is off PATH. It restores
+the caller's console encoding after reading UTF-8 output. The complete Windows
 installation and release bundle below are targets for
 [change 100](../openspec/changes/100-add-installers/tasks.md).
 The [design](../openspec/changes/100-add-installers/design.md) and
