@@ -155,8 +155,8 @@ alongside the installation scenarios at seam 8. Retain the source, Skill,
 tag movement, OIDC and direct wheel checks in `scripts/release.py`,
 `tests/test_release.py` and `tests/test_release_workflow.py`.
 
-- [ ] 5.1 Drive "Installer version differs" against each script in the verified source archive. Preserve the existing tag and Skill checks.
-- [ ] 5.1a Drive the PyPI half of "Publication separates destinations" at seam 8 with five real input files. Restrict staging to the two exact distribution names before any call site can pass the larger bundle.
+- [x] 5.1 Drive "Installer version differs" against each script in the verified source archive. Preserve the existing tag and Skill checks.
+- [x] 5.1a Drive the PyPI half of "Publication separates destinations" at seam 8 with five real input files. Restrict staging to the two exact distribution names before any call site can pass the larger bundle.
 - [ ] 5.2 Drive "Checksums cover exactly four payloads" through both clean builds. Compare all five files, the build record and independent outputs.
 - [ ] 5.3 Drive "A substituted installer or checksum file fails verification". Change each file independently and exercise missing files, extra files and symbolic links. Reject substitutions before install or upload.
 - [ ] 5.4 Drive "Pre-release detection" through GitHub draft checks, covering a release candidate, alpha, beta, development and final versions.

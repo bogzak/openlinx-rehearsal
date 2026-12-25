@@ -24,10 +24,10 @@ source checkout and CI fixtures. The final candidate requires its own evidence.
 
 Start with [installer tasks](../openspec/changes/100-add-installers/tasks.md).
 Groups 1 and 2 have merged. At `4e319a93` that covered 41 of 91 tasks.
-This checkout adds tasks 3.1 through 3.15 (including 3.3a) and 4.1–4.6,
+This checkout adds tasks 3.1 through 3.15 (including 3.3a), 4.1–4.6 and 5.1–5.1a,
 including the [Python pin](installation.md#why-python-314) and
 [developer install instructions](installation.md#pypi-after-publication),
-for a total of 69 of 91. See [Installer architecture](installer-architecture.md) for the
+for a total of 71 of 91. See [Installer architecture](installer-architecture.md) for the
 boundaries between shell scripts, uv, the CLI and the release workflow.
 
 1. **Windows (100.3).** [Focused checks](https://github.com/openlinx/openlinx/actions/runs/51763651928)
@@ -70,8 +70,9 @@ boundaries between shell scripts, uv, the CLI and the release workflow.
    [Regenerate the copy](skill.md#generation) and run
    `scripts/release.py verify-skill` in the release commit per
    [080 D7](../openspec/changes/080-add-agent-skill/design.md#d7-the-repository-copy-changes-only-in-release-commits).
-3. **Build and rehearsal (100.5–7).** Keep PyPI staging limited to the
-   wheel and sdist. Reproduce those files, both scripts and `SHA256SUMS`
+3. **Build and rehearsal (100.5–7).** The build checks both installer pins in the
+   verified source archive. PyPI staging selects only the wheel and sdist by
+   name. Next, reproduce those files, both scripts and `SHA256SUMS`
    in two clean builds. Require the same wheel digest in three direct wheel
    checks and four fresh installer profiles. Rehearse in isolation before
    any production tag.

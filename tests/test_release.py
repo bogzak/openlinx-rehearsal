@@ -283,7 +283,7 @@ def test_a_deletion_event_cannot_release_a_recreated_tag(tmp_path: Path) -> None
     assert deleted.stdout == ""
 
 
-def _build_checkout(path: Path) -> tuple[Path, str]:
+def _build_checkout(path: Path, *, different_pin: str | None = None) -> tuple[Path, str]:
     repo = _repository(path)
     package = repo / "src" / "openlinx"
     package.mkdir(parents=True)
@@ -294,7 +294,12 @@ def _build_checkout(path: Path) -> tuple[Path, str]:
         '[build-system]\nrequires = ["uv_build==0.12.24"]\nbuild-backend = "uv_build"\n',
         encoding="utf-8",
     )
-    _git(repo, "add", "pyproject.toml", "src")
+    (repo / "scripts").mkdir()
+    for name in ("install.sh", "install.ps1"):
+        installer = (REPO_ROOT / "scripts" / name).read_bytes()
+        pin = b"0.1.0rc2" if name == different_pin else b"0.1.0rc1"
+        (repo / "scripts" / name).write_bytes(installer.replace(__version__.encode(), pin))
+    _git(repo, "add", "pyproject.toml", "src", "scripts")
     _git(repo, "commit", "--no-gpg-sign", "-m", "source")
     source = _git(repo, "rev-parse", "HEAD")
     _git(repo, "tag", "v0.1.0rc1")
@@ -368,6 +373,24 @@ def test_release_artifacts_agree_with_the_tag(tmp_path: Path) -> None:
         wheel.name: sha256(wheel.read_bytes()).hexdigest(),
         sdist.name: sha256(sdist.read_bytes()).hexdigest(),
     }
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["install.sh", "install.ps1"])
+def test_installer_version_differs(tmp_path: Path, name: str) -> None:
+    repo, source = _build_checkout(tmp_path / "project", different_pin=name)
+    output = tmp_path / "bundle"
+    # A local correction cannot repair the script in the tagged commit.
+    script = repo / "scripts" / name
+    script.write_bytes(script.read_bytes().replace(b"0.1.0rc2", b"0.1.0rc1"))
+
+    refused = _build(repo, source, output)
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    assert name in refused.stderr
+    assert "0.1.0rc2" in refused.stderr
+    assert "0.1.0rc1" in refused.stderr
+    assert not output.exists()
 
 
 def test_a_different_build_backend_is_refused(tmp_path: Path) -> None:
@@ -532,6 +555,32 @@ def test_a_rewritten_build_record_cannot_authorize_another_wheel(
     assert rejected.stdout == ""
     assert filename in rejected.stderr
     assert "build record" in rejected.stderr
+
+
+@pytest.mark.slow
+def test_pypi_stages_only_the_two_distributions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, source = _build_checkout(tmp_path / "project")
+    bundle = tmp_path / "bundle"
+    built = _build(repo, source, bundle)
+    assert built.returncode == 0, built.stderr
+    digests = json.loads(built.stdout)["sha256"]
+    for name in ("install.sh", "install.ps1"):
+        script = shutil.copyfile(repo / "scripts" / name, bundle / name)
+        digests[name] = sha256(script.read_bytes()).hexdigest()
+    sums = "".join(f"{digest}  {name}\n" for name, digest in sorted(digests.items()))
+    (bundle / "SHA256SUMS").write_bytes(sums.encode())
+    digests["SHA256SUMS"] = sha256(sums.encode()).hexdigest()
+    output = tmp_path / "to publish"
+    monkeypatch.chdir(repo)
+
+    release._stage_pypi(bundle / "build.json", output, digests, "v0.1.0rc1", source)
+
+    assert {path.name: sha256(path.read_bytes()).hexdigest() for path in output.iterdir()} == {
+        name: digests[name]
+        for name in ("openlinx-0.1.0rc1-py3-none-any.whl", "openlinx-0.1.0rc1.tar.gz")
+    }
 
 
 @pytest.mark.parametrize("tag_change", [None, "moved", "deleted"])

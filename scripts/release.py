@@ -278,6 +278,21 @@ def _build_archive(git: str, source: str, scratch: Path) -> Path:
     return checkout
 
 
+def _verify_installer_versions(checkout: Path, version: str) -> None:
+    scripts = checkout / "scripts"
+    # Check the literal defaults in the archive without executing either installer.
+    for name, assignment, expected in (
+        ("install.sh", r"^[ \t]*OPENLINX_VERSION=(.*)$", version),
+        ("install.ps1", r"(?i)^[ \t]*\$OpenLinxVersion[ \t]*=[ \t]*(.*)$", f"'{version}'"),
+    ):
+        path = scripts / name
+        if scripts.is_symlink() or path.is_symlink() or not path.is_file():
+            raise ValueError(f"{name}: expected a regular installer file")
+        pins = re.findall(assignment, path.read_text(encoding="utf-8"), re.MULTILINE)
+        if pins != [expected]:
+            raise ValueError(f"{name}: expected one version pin for {version}, found {pins!r}")
+
+
 def _verify_build_backend(checkout: Path, requested_version: str) -> str:
     requirement = f"uv_build=={requested_version}"
     with (checkout / "pyproject.toml").open("rb") as metadata:
@@ -319,6 +334,8 @@ def _build_release(tag: str, event_sha: str, backend_version: str, output: Path)
     with tempfile.TemporaryDirectory(prefix=".release-", dir=output.parent) as temp:
         scratch = Path(temp)
         checkout = _build_archive(git, source, scratch)
+        version = tag[1:]
+        _verify_installer_versions(checkout, version)
         backend = _verify_build_backend(checkout, backend_version)
         bundle = scratch / "bundle"
         # Use the backend from the locked environment, including when uv embeds the same version.
@@ -355,7 +372,6 @@ def _build_release(tag: str, event_sha: str, backend_version: str, output: Path)
             ),
             "uv build",
         )
-        version = tag[1:]
         digests = _artifact_digests(bundle, version)
         if _verify_source(tag, event_sha) != source:
             raise ValueError(f"tag {tag!r}: source changed during build")
@@ -674,7 +690,8 @@ def _stage_pypi(
     with tempfile.TemporaryDirectory(prefix=".release-pypi-", dir=output.parent) as temp:
         staged = Path(temp) / "dist"
         staged.mkdir()
-        for name, expected in digests.items():
+        for name in _artifact_names(tag[1:]):
+            expected = digests[name]
             copy = staged / name
             shutil.copyfile(record.parent / name, copy)
             if _sha256(copy) != expected:
