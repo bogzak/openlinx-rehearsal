@@ -177,6 +177,11 @@ $env:OPENLINX_TEST_LIVE_DOCTOR = '1'
 uv run --locked --python 3.14 pytest tests/install/test_powershell.py --no-cov -v -rs
 ```
 
+The missing-wheel and dependency-resolution tests cover the Codex network
+hint in both hosts. The latter use a real wheel with an empty dependency
+directory and cache. They check that uv names a required dependency before
+the installer prints its advice. These tests run without live Doctor access.
+
 Check that `test_successful_windows_install` passes four times, once for
 each combination of host and invocation form. The tests install local wheels
 offline, verify the CLI in a separate process and check the Workspace,

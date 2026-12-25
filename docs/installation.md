@@ -209,6 +209,11 @@ anything that would block a real install.
 The installer continues to the Skill step even if `linx doctor` fails.
 If `linx skill install` also fails, the installer returns 1.
 
+When Codex sets `CODEX_SANDBOX_NETWORK_DISABLED=1`, both installers add
+network advice to the hint for a missing wheel or a failed package install.
+Check the file path or uv's error first. The hint does not mean a download
+was attempted. The scripts leave the Codex settings unchanged.
+
 ## Uninstall
 
 If you used uv or an OpenLinx installer, run `uv tool uninstall openlinx`.
