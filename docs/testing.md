@@ -92,7 +92,7 @@ does not add it to the direct test seams.
 | `tests/query/` | 2, the Query Service reading the [Issue list](../tests/query/test_issue_list.py), [Rule detail](../tests/query/test_issue_detail.py), [Page listing](../tests/query/test_page_list.py), [Page sorting and cursors](../tests/query/test_page_sort.py), [Page detail](../tests/query/test_page_detail.py) and [Crawl summary](../tests/query/test_summary.py) from a real Crawl Store; 1 and 3+6, CLI output from the same queries after a Crawl of the fixture site |
 | `tests/extract/` | 4, the Page extractor and the Page handler; 3+6, Crawls of the fixture site read through the Page data tables |
 | `tests/contract/` | 6, the store contract (`test_schema.py`, which reads `docs/schema.md` with `openlinx.services.schema_doc.parse_tables`), and the hand-written expected JSON of the CLI contract tests (`commands/`) |
-| [`tests/install/`](../tests/install/) | 8, installer scripts in isolated profiles, local wheels and examples in the [installation guide](installation.md) |
+| [`tests/install/`](../tests/install/) | 8, installer scripts in isolated profiles, local wheels, [Python versions in the scripts and wheel](../tests/install/test_python_pin.py) and examples in the [installation guide](installation.md) |
 | [`tests/test_release.py`](../tests/test_release.py) | 8, release verification in temporary Git repositories and offline wheel and sdist builds |
 | [`tests/test_release_workflow.py`](../tests/test_release_workflow.py) and [`tests/test_release_docs.py`](../tests/test_release_docs.py) | 8, the release job graph, package installation documentation and User-Agent link |
 | `tests/js/` | 9, the Report script |

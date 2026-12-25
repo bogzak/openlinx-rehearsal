@@ -135,9 +135,15 @@ after review and fixes. Guide and review work alone requires no additional insta
 
 ## 4. Python pin, developer install and hosting docs
 
-- [ ] 4.1 Drive "Pins agree" (install-and-packaging seam). Compare `requires-python`, which `000-scaffold-project` already sets, with both scripts' constants, and add the Python 3.12–3.14 classifiers to `pyproject.toml`.
-- [ ] 4.2 Drive "Wheel metadata" (install-and-packaging seam) by parsing `Requires-Python` from `<wheel>`.
-- [ ] 4.3 Drive "Pin explained" (install-and-packaging seam) by writing "Why Python 3.14" in `docs/installation.md`: the supported range and the Python line used for release checks.
+Check 4.1–4.3 together against the scripts, the built wheel and the guide.
+For 4.5 check the guide and the installed Skill with 080.3.2. These tasks
+leave installer behaviour unchanged. Use focused tests for each outcome
+and the full project check after 4.6. If a script needs to change, plan
+its installer matrix before changing it.
+
+- [x] 4.1 Drive "Pins agree" (install-and-packaging seam). Compare `requires-python`, which `000-scaffold-project` already sets, with both scripts' constants, and add the Python 3.12–3.14 classifiers to `pyproject.toml`.
+- [x] 4.2 Drive "Wheel metadata" (install-and-packaging seam) by parsing `Requires-Python` from `<wheel>`.
+- [x] 4.3 Drive "Pin explained" (install-and-packaging seam) by writing "Why Python 3.14" in `docs/installation.md`: the supported range and the Python line used for release checks.
 - [x] 4.4 Drive "Developer install documented" (install-and-packaging seam) by writing the `uv tool install` and `pipx` instructions.
 - [ ] 4.5 Drive "Documented one-liners" (install-and-packaging seam). Compare both tagged URLs with the installed Skill and check the unattended options only in the agent examples.
 - [ ] 4.6 Review: run the code-review skill on group 4's commits, then refactor with the whole suite green.

@@ -46,6 +46,16 @@ def test_readme_previews_and_installs_the_wheel_built_from_the_checkout(wheel: P
     ]
 
 
+def test_guide_explains_why_the_installers_select_python_314() -> None:
+    guide = GUIDE.read_text(encoding="utf-8")
+    explanation = _guide_section(guide, "Why Python 3.14")
+    assert ">=3.12,<3.15" in explanation
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(explanation.split()))
+    assert any(
+        "release checks" in sentence.lower() and "Python 3.14" in sentence for sentence in sentences
+    )
+
+
 def test_guide_explains_the_pipx_prerequisite_before_the_command() -> None:
     guide = GUIDE.read_text(encoding="utf-8")
     examples = _guide_section(guide, "PyPI after publication")
