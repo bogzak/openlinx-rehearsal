@@ -15,20 +15,45 @@ GUIDE = Path(__file__).resolve().parents[2] / "docs/installation.md"
 POSIX_URL = "https://github.com/openlinx/openlinx/releases/download/v0.1.0rc1/install.sh"
 
 
+def test_readme_installs_the_candidate_from_github_in_one_command() -> None:
+    readme = (GUIDE.parents[1] / "README.md").read_text(encoding="utf-8")
+    install = _guide_section(readme, "Install")
+    archive = (
+        "https://github.com/openlinx/openlinx/archive/"
+        "4e319a93ecf6a53b10bc1899c9293a25faddfb01.tar.gz"
+    )
+    assert re.findall(r"^```[^\n]*\n(.*?)\n```$", install, re.M | re.S) == [
+        f"uv tool install --python 3.14 'openlinx @ {archive}'"
+    ]
+    assert "docs/installation.md#download-after-publication" in install
+
+
 @pytest.mark.slow
 def test_readme_previews_and_installs_the_wheel_built_from_the_checkout(wheel: Path) -> None:
     readme = (GUIDE.parents[1] / "README.md").read_text(encoding="utf-8")
-    install = _guide_section(readme, "Install")
+    development = _guide_section(readme, "Development quick start")
     commands = [
         line
-        for line in install.splitlines()
-        if line.startswith(("uv build ", "sh scripts/install.sh "))
+        for line in development.splitlines()
+        if line.startswith(("git clone ", "cd ", "uv build ", "sh scripts/install.sh "))
     ]
     assert commands == [
+        "git clone https://github.com/openlinx/openlinx.git",
+        "cd openlinx",
         "uv build --wheel",
         f"sh scripts/install.sh --dry-run --package ./dist/{wheel.name}",
         f"sh scripts/install.sh --package ./dist/{wheel.name}",
     ]
+
+
+def test_guide_explains_the_pipx_prerequisite_before_the_command() -> None:
+    guide = GUIDE.read_text(encoding="utf-8")
+    examples = _guide_section(guide, "PyPI after publication")
+    before, command, _ = examples.partition("pipx install ")
+    assert command
+    assert re.search(
+        r"\b[Ii]nstall Python 3\.14 before (?:running|using) pipx\b", " ".join(before.split())
+    )
 
 
 def test_posix_install_examples_use_the_candidate_and_document_the_options() -> None:
@@ -116,6 +141,7 @@ def test_guide_explains_how_to_uninstall_openlinx() -> None:
     guide = GUIDE.read_text(encoding="utf-8")
     uninstall = _guide_section(guide, "Uninstall")
     assert "`uv tool uninstall openlinx`" in uninstall
+    assert "`pipx uninstall openlinx`" in uninstall
     assert "(https://docs.astral.sh/uv/getting-started/installation/#uninstallation)" in uninstall
     locations = {
         item: (action, set(re.findall(r"`([^`]+)`", paths)))

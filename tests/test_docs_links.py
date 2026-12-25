@@ -56,6 +56,7 @@ def resolves(doc: Path, target: str) -> bool:
 def contributor_docs() -> list[Path]:
     return [
         REPO_ROOT / "AGENTS.md",
+        REPO_ROOT / "CHANGELOG.md",
         REPO_ROOT / "CONTEXT.md",
         REPO_ROOT / "README.md",
         REPO_ROOT / "CONTRIBUTING.md",

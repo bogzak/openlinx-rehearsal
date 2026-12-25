@@ -6,9 +6,9 @@ missing title and inspect the affected Page. The web server only listens on
 
 ## Get the CLI
 
-If you used the [Linux and macOS installer](../README.md#linux-and-macos),
-check `linx --version` and [start the local site](#start-a-local-site).
-You can skip environment activation.
+[Install the CLI from GitHub](../README.md#install) and check that
+`linx --version` prints `OpenLinx 0.1.0rc1`. If it does, you can
+[start the local site](#start-a-local-site) without activating an environment.
 
 To run the unpublished candidate from a checkout instead, start in the
 repository root. With [uv](https://docs.astral.sh/uv/) installed, run

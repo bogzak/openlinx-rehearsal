@@ -1,10 +1,12 @@
 # Install OpenLinx
 
-OpenLinx 0.1.0rc1 is an unpublished release candidate. On Linux and macOS,
-follow the [source installation steps](../README.md#linux-and-macos) to
-build a wheel, preview the plan and install the CLI now. Run
-`sh scripts/install.sh --help` from the checkout for the list of options.
-You can also [run the CLI from a checkout](../CONTRIBUTING.md#set-up).
+OpenLinx 0.1.0rc1 is an unpublished release candidate. To install the CLI
+now, [use uv with the GitHub archive](../README.md#install). This installs
+only the CLI. You can [install the Skill](skill.md) separately.
+
+To test the installer on Linux or macOS, [build a local wheel](../README.md#build-and-install-a-local-wheel).
+Run `sh scripts/install.sh --help` in the checkout for the list of options.
+You can also [run the CLI from a checkout](../README.md#development-quick-start).
 
 ## Linux and macOS
 
@@ -81,7 +83,7 @@ The other options shown in the usage line are reserved for later steps.
 Do not rely on this preview for package overrides, upgrades or Skill
 installation. A real install currently stops with exit code 1.
 
-### Download after publication
+### PowerShell download after publication
 
 Use the command below only after the v0.1.0rc1 release has been
 published and you trust its source.
@@ -92,6 +94,23 @@ leaves `$LASTEXITCODE` set to 1.
 ```powershell
 & { $global:LASTEXITCODE = 1; $s = Invoke-RestMethod -ErrorAction Stop https://github.com/openlinx/openlinx/releases/download/v0.1.0rc1/install.ps1; if ([string]::IsNullOrWhiteSpace($s)) { throw 'Empty installer' }; & ([scriptblock]::Create($s)) }
 ```
+
+## PyPI after publication
+
+Once `0.1.0rc1` is available on PyPI, use uv to install the OpenLinx CLI.
+
+```sh
+uv tool install --python 3.14 'openlinx==0.1.0rc1'
+```
+
+Alternatively, install Python 3.14 before running pipx.
+
+```sh
+pipx install --python 3.14 'openlinx==0.1.0rc1'
+```
+
+Use double quotes around the package specifier in Windows Command Prompt.
+Run `linx --version` to check the installation.
 
 ## What the installer changes on your machine
 
@@ -155,8 +174,11 @@ If `linx skill install` also fails, the installer returns 1.
 
 ## Uninstall
 
-Run `uv tool uninstall openlinx` to remove the CLI. To remove the Skill,
-delete its folders from your profile and any projects where you installed it.
+If you used uv or an OpenLinx installer, run `uv tool uninstall openlinx`.
+If you used pipx, run `pipx uninstall openlinx`.
+
+To remove the Skill, delete its folders from your profile and any projects
+where you installed it.
 
 | Item | After uninstall | Locations |
 |---|---|---|

@@ -191,3 +191,10 @@ from the build or a public release has incomplete assets.
 3. Record the release and workflow links, tag and peeled commit, both
    downloaded digests and the review verdict. Complete the release acceptance
    tasks after all comparisons pass.
+
+After verifying the published installers and the PyPI package, replace the
+temporary GitHub archive command in [README](../README.md#install) with the
+tagged [curl](installation.md#download-after-publication) and
+[PowerShell](installation.md#powershell-download-after-publication) commands.
+Update the README examples in [the guide tests](../tests/install/test_guide.py)
+in the same change.

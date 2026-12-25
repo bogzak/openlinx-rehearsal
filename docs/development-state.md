@@ -4,7 +4,7 @@
 
 **25 December 2026 · v0.1.0rc1 is unpublished.** On
 [main at 4e319a93](https://github.com/openlinx/openlinx/commit/4e319a93ecf6a53b10bc1899c9293a25faddfb01),
-you can [install a local wheel on Linux or macOS](../README.md#linux-and-macos),
+you can [install the CLI from a GitHub archive](../README.md#install),
 run a detached Crawl, read Issues and SQL while it runs, stop it and resume it.
 The PowerShell installer and the release checks for both installers are still open.
 For the current product scope see the [Roadmap](../ROADMAP.md#v01-first-public-pre-release).
@@ -24,8 +24,9 @@ source checkout and CI fixtures. The final candidate requires its own evidence.
 
 Start with [installer tasks](../openspec/changes/100-add-installers/tasks.md).
 Groups 1 and 2 have merged. At `4e319a93` that covered 41 of 91 tasks.
-This checkout includes tasks 3.1 through 3.5, including 3.3a, for a total of
-47 of 91. See [Installer architecture](installer-architecture.md) for the
+This checkout adds tasks 3.1 through 3.5 (including 3.3a) and the
+[developer install instructions](installation.md#pypi-after-publication)
+from 4.4, for a total of 48 of 91. See [Installer architecture](installer-architecture.md) for the
 boundaries between shell scripts, uv, the CLI and the release workflow.
 
 1. **Windows (100.3).** [Windows CI](https://github.com/openlinx/openlinx/actions/runs/51698593965)

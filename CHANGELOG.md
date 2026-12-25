@@ -7,7 +7,7 @@ the [6 December source baseline](https://github.com/openlinx/openlinx/tree/c0162
 
 ### Added
 
-- [Install from a local wheel](README.md#linux-and-macos) on Linux or
+- [Install from a local wheel](README.md#build-and-install-a-local-wheel) on Linux or
   macOS. Preview the changes with `--dry-run` and check the installed CLI
   with Doctor. The installer uses [`--require-missing`](docs/skill.md#protect-an-existing-skill)
   to preserve a Skill that appears while the CLI starts.
