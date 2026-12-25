@@ -52,7 +52,10 @@ boundaries between shell scripts, uv, the CLI and the release workflow.
    passed 28 cases and PSScriptAnalyzer. These include an offline update
    attempt with uv 0.8.0, redirected directories and the order of PATH changes.
    The [Windows matrix](https://github.com/openlinx/openlinx/actions/runs/51765816949)
-   covers 108 cases per uv version across both hosts. Linux passed 161 tests
+   passed 106 of 108 cases per uv version. Both hosts failed to verify an
+   explicitly pinned version after installing it. Reusing the checked tool
+   directory fixed the lookup. The [four affected cases](https://github.com/openlinx/openlinx/actions/runs/51766868809)
+   passed on both hosts and both uv versions. Linux passed 161 tests
    each with uv 0.12.24 and 0.13.4. The root warning and two live bootstrap
    checks require separate Linux runners.
 2. **Guide and Skill (100.4, 080.3.2).** Align both installer URLs, the
