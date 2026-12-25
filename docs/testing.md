@@ -173,15 +173,20 @@ with Python 3.14 and access to `https://example.com/` for Doctor. In Git Bash,
 set `RUNNER_TEMP` to an empty temporary directory and run
 `bash scripts/prepare_installer_wheels.sh` from the checkout. In PowerShell,
 use the Windows path to that same directory for `$env:RUNNER_TEMP`.
-Enable `OPENLINX_TEST_WINDOWS_PATH` only on a disposable account.
+Enable `OPENLINX_TEST_WINDOWS_PATH` and `OPENLINX_TEST_WINDOWS_BOOTSTRAP`
+only on a disposable account.
 The user PATH test writes to the actual user registry even with a
 temporary `USERPROFILE`. It checks that existing entries survive and
 the machine PATH stays unchanged in both hosts.
+The bootstrap test downloads uv from Astral in a fresh profile. With
+`-NoModifyPath` it compares the process and user PATH values and the
+startup files of both hosts before and after the install.
 
 ```powershell
 $env:OPENLINX_TEST_WHEELHOUSE = Join-Path $env:RUNNER_TEMP 'wheels'
 $env:OPENLINX_TEST_LIVE_DOCTOR = '1'
 $env:OPENLINX_TEST_WINDOWS_PATH = '1'
+$env:OPENLINX_TEST_WINDOWS_BOOTSTRAP = '1'
 uv run --locked --python 3.14 pytest tests/install/test_powershell.py --no-cov -v -rs
 ```
 
@@ -202,6 +207,11 @@ retention of `0.1.0rc2` and explicit replacements by wheel or exact pin.
 The later candidate includes a Python startup hook that must stay dormant
 during preview. A damaged uv receipt must block a default replacement
 before the installer attempts to install a package.
+
+For Skill preservation, each host starts with a real Codex Skill and a
+local edit. Check the entire destination tree after `-Yes`. With
+`-Yes -NoSkill`, verify that the edited tree also survives and a detected
+Claude Code with no Skill receives none.
 
 Check that `test_windows_doctor_failure` passes six times. In each host,
 an invalid Workspace makes Doctor fail. Skipping the Skill or installing

@@ -98,17 +98,24 @@ such as downloading uv and asking about Skills interactively.
 ### Install a local wheel in PowerShell
 
 For a first install without a checkout, [use the GitHub archive](../README.md#install).
-To test the Windows installer from a checkout, use uv 0.9.0 or later.
-An explicit wheel replaces any existing OpenLinx installation managed by uv.
-Run these commands as your regular user from the repository root.
+To build a wheel from a checkout, use uv 0.9.0 or later. Run these
+commands as your regular user from the repository root. An explicit
+wheel replaces any existing OpenLinx installation managed by uv.
 
 ```powershell
 uv build --wheel
 .\scripts\install.ps1 -NoSkill -NoModifyPath -Package '.\dist\openlinx-0.1.0rc1-py3-none-any.whl'
 ```
 
-Omit `-NoModifyPath` to let `uv tool update-shell` add the tool directory
-to your user PATH for future terminals if it is missing. To use `linx`
+If you already have the wheel, skip the build. When uv is missing, the
+script downloads and runs [Astral's installer](https://astral.sh/uv/install.ps1)
+in a separate PowerShell process. It checks the resulting executable
+before installing OpenLinx. If an existing uv is older than 0.9.0,
+update it with the package manager you used to install it.
+
+`-NoModifyPath` leaves your user PATH and shell startup files unchanged
+even when the script installs uv. Omit it to let `uv tool update-shell`
+add the tool directory to your user PATH for future terminals if missing. To use `linx`
 in the current terminal, copy the printed `$env:Path` command.
 Choose one of these Skill options.
 

@@ -5,7 +5,7 @@ wheel today. The [installation guide](installation.md) covers that route.
 The [PowerShell script](../scripts/install.ps1) can preview an install,
 [install a local wheel](installation.md#install-a-local-wheel-in-powershell)
 and [check for upgrades](installation.md#rerun-the-windows-installer)
-with an existing uv and either `-NoSkill` or `-Yes`. By default, uv adds a
+with either `-NoSkill` or `-Yes`. It installs uv when missing. By default, uv adds a
 missing tool directory to the user PATH. Use `-NoModifyPath` to opt out.
 It uses the executable from uv's tool bin folder even when that folder is
 off PATH. With `-Yes`, it asks the verified CLI to install missing Skills.
@@ -40,8 +40,8 @@ run. Separate observations that can change the profile. For example,
 `uv tool list --offline --no-cache` can start other tools' interpreters
 and run startup hooks. Both previews read the uv receipt and package
 metadata with `-I -B -S`. Both scripts use the installed tool's
-`packaging.version.Version` to order releases. A populated profile with a startup hook and an
-empty profile with no cache both need before-and-after checks.
+`packaging.version.Version` to order releases. Check both a populated profile
+with a startup hook and an empty profile with no cache before and after a preview.
 
 Check the OpenLinx name and basic argument form before showing a command.
 The preview can quote a future wheel path containing spaces. During
@@ -74,6 +74,11 @@ Start with Windows PowerShell 5.1 and PowerShell 7 under an ordinary user.
 Test both the downloaded script block and `-File`. A script block returns
 to the caller with `$LASTEXITCODE` set. A file invocation returns a process
 status. Restore any changed TLS, error or console settings even on failure.
+
+For a missing uv, preview and execution share a child PowerShell script
+block. The child sets `UV_NO_MODIFY_PATH=1` so that only the later
+`uv tool update-shell` step can change the user PATH. The parent checks
+the child's exit code, locates uv again and verifies its version before use.
 
 The script reads UTF-8 output and restores the caller's console encoding
 in `finally`. In PowerShell 7 a caller can turn a native program's nonzero
