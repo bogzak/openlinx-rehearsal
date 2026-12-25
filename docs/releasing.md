@@ -5,11 +5,10 @@ The [release workflow](../.github/workflows/release.yml) starts with a push of a
 Follow the [release acceptance tasks](../openspec/changes/085-add-release/tasks.md)
 for the required evidence.
 
-**Current limit.** The workflow below handles two distributions and three
-direct wheel checks. Before creating a production tag, complete the
-[installer and release tasks](../openspec/changes/100-add-installers/tasks.md)
-and update this procedure for five verified assets and four additional
-installer checks. See the [release checkpoint](development-state.md#release-checkpoint).
+**Current limit.** The workflow verifies five files and runs three direct
+wheel checks. Before creating a production tag, complete the four native
+installer checks and the remaining [installer and release tasks](../openspec/changes/100-add-installers/tasks.md).
+See the [release checkpoint](development-state.md#release-checkpoint).
 
 ## Pin and rehearse the candidate
 
@@ -45,21 +44,28 @@ uv run --locked python scripts/release.py build --tag "$TAG" --event-sha "$EVENT
 diff -r "$BUNDLE" "$REBUILD"
 ```
 
-Record the build source and both SHA-256 digests from the first `build.json`
-before handing off the bundle. Keep the two matching build records and their
+Retain the source SHA and all five SHA-256 digests from the first build
+before handing off the bundle. Keep `build.json` internal. The public
+`SHA256SUMS` covers the wheel, sdist and two scripts in filename order.
+It uses lowercase hex, two spaces, the basename and one LF per line.
+The fifth build output authenticates that file against the original build.
+
+Keep the two matching build records and their
 tool, platform and timestamp inputs. With the local origin and dependencies
 already cached, the rehearsal can run offline using `UV_OFFLINE=1` and
 `UV_PYTHON_DOWNLOADS=never`.
 
 Run the following on each native host using the pinned checkout and the
-original bundle. Set `BUILD_SOURCE_SHA`, `WHEEL_SHA256` and `SDIST_SHA256` from
-the retained build outputs.
+original bundle. Set `BUILD_SOURCE_SHA`, `WHEEL_SHA256`, `SDIST_SHA256`,
+`INSTALL_SH_SHA256`, `INSTALL_PS1_SHA256` and `CHECKSUMS_SHA256` from the
+retained build outputs independently of the downloaded files.
 
 ```sh
 uv run --locked python scripts/release.py verify-publication --tag "$TAG" \
   --event-sha "$EVENT_SHA" --build-source-sha "$BUILD_SOURCE_SHA" \
   --record "$BUNDLE/build.json" --wheel-sha256 "$WHEEL_SHA256" \
-  --sdist-sha256 "$SDIST_SHA256"
+  --sdist-sha256 "$SDIST_SHA256" --install-sh-sha256 "$INSTALL_SH_SHA256" \
+  --install-ps1-sha256 "$INSTALL_PS1_SHA256" --checksums-sha256 "$CHECKSUMS_SHA256"
 uv run --locked python scripts/smoke_release.py --tag "$TAG" \
   --python "$(cat .python-version)" --wheel "$BUNDLE/openlinx-${TAG#v}-py3-none-any.whl" \
   --wheel-sha256 "$WHEEL_SHA256"
@@ -106,7 +112,7 @@ git tag -a "$TAG" "$SOURCE_SHA" -m "OpenLinx ${TAG#v}" &&
 ## Approve the PyPI job
 
 - Match the tag-triggered run to the approved commit and record its ID,
-  attempt, bundle artifact ID and both digests. Check the tag and Skill gates,
+  attempt, bundle artifact ID and all five digests. Check the tag and Skill gates,
   passing tests, reproducible build and all three smoke jobs. Confirm that
   their installed version and wheel digest match the bundle for that run.
 - Confirm the active tag ruleset and bypass list again. Approve the `pypi`

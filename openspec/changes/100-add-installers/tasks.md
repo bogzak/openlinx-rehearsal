@@ -157,8 +157,8 @@ tag movement, OIDC and direct wheel checks in `scripts/release.py`,
 
 - [x] 5.1 Drive "Installer version differs" against each script in the verified source archive. Preserve the existing tag and Skill checks.
 - [x] 5.1a Drive the PyPI half of "Publication separates destinations" at seam 8 with five real input files. Restrict staging to the two exact distribution names before any call site can pass the larger bundle.
-- [ ] 5.2 Drive "Checksums cover exactly four payloads" through both clean builds. Compare all five files, the build record and independent outputs.
-- [ ] 5.3 Drive "A substituted installer or checksum file fails verification". Change each file independently and exercise missing files, extra files and symbolic links. Reject substitutions before install or upload.
+- [x] 5.2 Drive "Checksums cover exactly four payloads" through both clean builds. Compare all five files, the build record and independent outputs.
+- [x] 5.3 Drive "A substituted installer or checksum file fails verification". Change each file independently and exercise missing files, extra files and symbolic links. Reject substitutions before install or upload.
 - [ ] 5.4 Drive "Pre-release detection" through GitHub draft checks, covering a release candidate, alpha, beta, development and final versions.
 - [ ] 5.5 Complete "Publication separates destinations" through the publication entry points. Check the five GitHub files against the two PyPI files and prove a tag change still prevents handoff.
 - [ ] 5.6 Drive "Job order" through the existing `build`, `smoke`, `pypi` and `github-release` dependencies. Require every native check and preserve the tag-only trigger.

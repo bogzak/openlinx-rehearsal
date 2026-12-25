@@ -19,6 +19,7 @@ import yaml
 from openlinx import __version__
 from scripts import release, smoke_release
 from tests.support.cli import PROCESS_TIMEOUT, REPO_ROOT
+from tests.support.filesystem import file_symlink
 from tests.support.processes import python_command
 
 
@@ -91,10 +92,18 @@ def test_mismatched_tag_fails_verification(tmp_path: Path, version: str) -> None
 def _record(bundle: Path, source_sha: str) -> Path:
     bundle.mkdir()
     digests = {}
-    for filename in ["openlinx-0.1.0rc1-py3-none-any.whl", "openlinx-0.1.0rc1.tar.gz"]:
+    for filename in (
+        "openlinx-0.1.0rc1-py3-none-any.whl",
+        "openlinx-0.1.0rc1.tar.gz",
+        "install.sh",
+        "install.ps1",
+    ):
         contents = f"{filename} built from {source_sha}".encode()
         (bundle / filename).write_bytes(contents)
         digests[filename] = sha256(contents).hexdigest()
+    sums = "".join(f"{digest}  {name}\n" for name, digest in sorted(digests.items()))
+    (bundle / "SHA256SUMS").write_bytes(sums.encode())
+    digests["SHA256SUMS"] = sha256(sums.encode()).hexdigest()
     record = bundle / "build.json"
     record.write_text(json.dumps({"source_sha": source_sha, "sha256": digests}), encoding="utf-8")
     return record
@@ -299,7 +308,8 @@ def _build_checkout(path: Path, *, different_pin: str | None = None) -> tuple[Pa
         installer = (REPO_ROOT / "scripts" / name).read_bytes()
         pin = b"0.1.0rc2" if name == different_pin else b"0.1.0rc1"
         (repo / "scripts" / name).write_bytes(installer.replace(__version__.encode(), pin))
-    _git(repo, "add", "pyproject.toml", "src", "scripts")
+    shutil.copyfile(REPO_ROOT / ".gitattributes", repo / ".gitattributes")
+    _git(repo, "add", "pyproject.toml", "src", "scripts", ".gitattributes")
     _git(repo, "commit", "--no-gpg-sign", "-m", "source")
     source = _git(repo, "rev-parse", "HEAD")
     _git(repo, "tag", "v0.1.0rc1")
@@ -353,7 +363,10 @@ def test_release_artifacts_agree_with_the_tag(tmp_path: Path) -> None:
     assert json.loads((output / "build.json").read_text(encoding="utf-8")) == record
     assert record["source_sha"] == source
     assert sorted(path.name for path in output.iterdir()) == [
+        "SHA256SUMS",
         "build.json",
+        "install.ps1",
+        "install.sh",
         "openlinx-0.1.0rc1-py3-none-any.whl",
         "openlinx-0.1.0rc1.tar.gz",
     ]
@@ -372,6 +385,9 @@ def test_release_artifacts_agree_with_the_tag(tmp_path: Path) -> None:
     assert record["sha256"] == {
         wheel.name: sha256(wheel.read_bytes()).hexdigest(),
         sdist.name: sha256(sdist.read_bytes()).hexdigest(),
+        "install.sh": sha256((repo / "scripts/install.sh").read_bytes()).hexdigest(),
+        "install.ps1": sha256((repo / "scripts/install.ps1").read_bytes()).hexdigest(),
+        "SHA256SUMS": sha256((output / "SHA256SUMS").read_bytes()).hexdigest(),
     }
 
 
@@ -415,6 +431,8 @@ def test_clean_rebuild_reproduces_the_artifact_bytes(
 
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "946684800")
     first = _build(repo, source, first_dir)
+    (repo / "scripts/install.sh").write_bytes(b"edited outside the tag")
+    (repo / "scripts/install.ps1").unlink()
     (repo / "src" / "openlinx" / "payload.py").write_bytes(b"release_content = 85\n")
     (repo / ".git" / "info" / "attributes").write_text(
         "src/openlinx/payload.py export-ignore\n", encoding="utf-8"
@@ -433,7 +451,13 @@ def test_clean_rebuild_reproduces_the_artifact_bytes(
     assert inputs["python"] == platform.python_version()
     assert inputs["platform"] == platform.platform()
     assert inputs["uv"].startswith("uv ")
-    for filename in ("openlinx-0.1.0rc1-py3-none-any.whl", "openlinx-0.1.0rc1.tar.gz"):
+    for filename in (
+        "openlinx-0.1.0rc1-py3-none-any.whl",
+        "openlinx-0.1.0rc1.tar.gz",
+        "install.sh",
+        "install.ps1",
+        "SHA256SUMS",
+    ):
         expected = first_record["sha256"][filename]
         assert sha256((first_dir / filename).read_bytes()).hexdigest() == expected
         assert sha256((second_dir / filename).read_bytes()).hexdigest() == expected
@@ -468,6 +492,21 @@ def same_version_bundles(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path
     return original, other_bundle
 
 
+@pytest.mark.slow
+def test_checksums_cover_exactly_four_payloads(same_version_bundles: tuple[Path, Path]) -> None:
+    for bundle in same_version_bundles:
+        payloads = (
+            "install.ps1",
+            "install.sh",
+            "openlinx-0.1.0rc1-py3-none-any.whl",
+            "openlinx-0.1.0rc1.tar.gz",
+        )
+        expected = "".join(
+            f"{sha256((bundle / name).read_bytes()).hexdigest()}  {name}\n" for name in payloads
+        )
+        assert (bundle / "SHA256SUMS").read_bytes() == expected.encode("utf-8")
+
+
 def _bundle_args(
     record: Path,
     original: Path,
@@ -490,6 +529,12 @@ def _bundle_args(
         sha256(wheel.read_bytes()).hexdigest(),
         "--sdist-sha256",
         sha256(sdist.read_bytes()).hexdigest(),
+        "--install-sh-sha256",
+        sha256((original / "install.sh").read_bytes()).hexdigest(),
+        "--install-ps1-sha256",
+        sha256((original / "install.ps1").read_bytes()).hexdigest(),
+        "--checksums-sha256",
+        sha256((original / "SHA256SUMS").read_bytes()).hexdigest(),
         "--record",
         str(record),
     )
@@ -519,6 +564,68 @@ def test_a_substituted_artifact_fails_verification(
     assert rejected.stdout == ""
     assert filename in rejected.stderr
     assert record.read_bytes() == expected
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("filename", ["install.sh", "install.ps1", "SHA256SUMS"])
+def test_a_substituted_installer_or_checksum_file_fails_verification(
+    tmp_path: Path, filename: str
+) -> None:
+    repo, source = _build_checkout(tmp_path / "project")
+    original = tmp_path / "original"
+    built = _build(repo, source, original)
+    assert built.returncode == 0, built.stderr
+    downloaded = shutil.copytree(original, tmp_path / "downloaded")
+    record = downloaded / "build.json"
+    changed = downloaded / filename
+    data = bytearray(changed.read_bytes())
+    data[0] ^= 1
+    changed.write_bytes(data)
+    document = json.loads(record.read_text(encoding="utf-8"))
+    document["sha256"][filename] = sha256(data).hexdigest()
+    record.write_text(json.dumps(document), encoding="utf-8")
+    output = tmp_path / "to publish"
+    args = _bundle_args(record, original, command="verify-publication")
+
+    rejected = _release(repo, *args, "--out-dir", str(output))
+
+    assert rejected.returncode == 1, rejected.stderr
+    assert filename in rejected.stderr
+    assert not output.exists()
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("filename", ["install.sh", "install.ps1", "SHA256SUMS", "build.json"])
+@pytest.mark.parametrize("change", ["missing", "symlink"])
+def test_release_requires_regular_files(
+    tmp_path: Path, same_version_bundles: tuple[Path, Path], filename: str, change: str
+) -> None:
+    original, _ = same_version_bundles
+    downloaded = shutil.copytree(original, tmp_path / "downloaded")
+    path = downloaded / filename
+    path.unlink()
+    if change == "symlink":
+        file_symlink(path, str(original / filename))
+
+    refused = _release(tmp_path, *_bundle_args(downloaded / "build.json", original))
+
+    assert refused.returncode == 1, refused.stderr
+    assert filename in refused.stderr
+    assert "regular file" in refused.stderr
+
+
+@pytest.mark.slow
+def test_the_bundle_requires_the_original_record_filename(
+    tmp_path: Path, same_version_bundles: tuple[Path, Path]
+) -> None:
+    original, _ = same_version_bundles
+    downloaded = shutil.copytree(original, tmp_path / "downloaded")
+    record = (downloaded / "build.json").rename(downloaded / "other.json")
+
+    refused = _release(tmp_path, *_bundle_args(record, original))
+
+    assert refused.returncode == 1, refused.stderr
+    assert "build.json" in refused.stderr
 
 
 def test_matching_artifacts_cannot_authorize_the_wrong_build_source(
@@ -566,12 +673,7 @@ def test_pypi_stages_only_the_two_distributions(
     built = _build(repo, source, bundle)
     assert built.returncode == 0, built.stderr
     digests = json.loads(built.stdout)["sha256"]
-    for name in ("install.sh", "install.ps1"):
-        script = shutil.copyfile(repo / "scripts" / name, bundle / name)
-        digests[name] = sha256(script.read_bytes()).hexdigest()
-    sums = "".join(f"{digest}  {name}\n" for name, digest in sorted(digests.items()))
-    (bundle / "SHA256SUMS").write_bytes(sums.encode())
-    digests["SHA256SUMS"] = sha256(sums.encode()).hexdigest()
+    assert len(digests) == 5
     output = tmp_path / "to publish"
     monkeypatch.chdir(repo)
 
@@ -635,7 +737,11 @@ def test_a_bundle_rejects_an_extra_distribution(
 
 
 @pytest.mark.parametrize("tag_change", ["moved", "deleted"])
-@pytest.mark.parametrize("next_write", ["create", "wheel", "sdist", "edit", None])
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "next_write",
+    ["create", "wheel", "sdist", "install.sh", "install.ps1", "SHA256SUMS", "edit", None],
+)
 def test_github_rechecks_the_current_tag_before_each_release_write(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, next_write: str | None, tag_change: str
 ) -> None:
@@ -655,7 +761,7 @@ def test_github_rechecks_the_current_tag_before_each_release_write(
     assets: list[dict[str, str | int | None]] = []
     published = False
     interrupt_sdist = next_write is None
-    order = ["create", "wheel", "sdist", "edit"]
+    order = ["create", "wheel", "sdist", "install.sh", "install.ps1", "SHA256SUMS", "edit"]
     outcomes = {
         "moved": f"+{neighbour}:refs/tags/v0.1.0rc1",
         "deleted": ":refs/tags/v0.1.0rc1",
@@ -699,7 +805,7 @@ def test_github_rechecks_the_current_tag_before_each_release_write(
             assert "--prerelease" in argv
         if operation == "upload":
             asset = Path(argv[3])
-            if asset.suffix != ".whl" and interrupt_sdist:
+            if asset.name == "openlinx-0.1.0rc1.tar.gz" and interrupt_sdist:
                 interrupt_sdist = False
                 assets.append(
                     {"name": asset.name, "id": 91, "state": "starter", "size": 0, "digest": None}
@@ -712,7 +818,10 @@ def test_github_rechecks_the_current_tag_before_each_release_write(
                     "state": "uploaded",
                 }
             )
-            operation = "wheel" if asset.suffix == ".whl" else "sdist"
+            operation = {
+                "openlinx-0.1.0rc1-py3-none-any.whl": "wheel",
+                "openlinx-0.1.0rc1.tar.gz": "sdist",
+            }.get(asset.name, asset.name)
         writes.append(operation)
         if len(writes) < len(order) and next_write == order[len(writes)]:
             _git(repo, "push", "origin", outcomes[tag_change])
@@ -945,6 +1054,10 @@ def test_installed_doctor_checks_the_workspace_prepared_by_smoke(
         ("record-bytes", "original build record"),
         ("wheel", "openlinx-0.1.0rc1-py3-none-any.whl"),
         ("sdist", "openlinx-0.1.0rc1.tar.gz"),
+        ("install.sh", "install.sh"),
+        ("install.ps1", "install.ps1"),
+        ("SHA256SUMS", "SHA256SUMS"),
+        ("wrong-lines", "SHA256SUMS"),
         ("tag", "origin tag target"),
         ("checkout", "found checkout"),
         ("digest-line", "SHA-256 digest"),
@@ -988,6 +1101,10 @@ def test_build_job_hands_off_only_the_verified_bundle(
     build = json.loads(record.read_text(encoding="utf-8"))
     if changed == "digest-line":
         build["sha256"][wheel] += "\nsdist_sha256=unverified"
+    if changed == "wrong-lines":
+        sums = record.parent / "SHA256SUMS"
+        sums.write_bytes(sums.read_bytes().replace(b"\n", b"\r\n"))
+        build["sha256"]["SHA256SUMS"] = sha256(sums.read_bytes()).hexdigest()
     original_record = json.dumps(build)
     record.write_text(original_record + "\n", encoding="utf-8", newline="\n")
 
@@ -1002,6 +1119,8 @@ def test_build_job_hands_off_only_the_verified_bundle(
         record.write_text(original_record + " \n", encoding="utf-8")
     if changed in ("wheel", "sdist"):
         (record.parent / (wheel if changed == "wheel" else sdist)).write_bytes(b"different package")
+    if changed in ("install.sh", "install.ps1", "SHA256SUMS"):
+        (record.parent / changed).write_bytes(b"other content")
     if changed == "extra-file":
         (record.parent / "extra").write_bytes(b"unexpected upload input")
     if changed == "bundle-link":
@@ -1051,6 +1170,9 @@ def test_build_job_hands_off_only_the_verified_bundle(
             f"source_sha={source}",
             f"wheel_sha256={build['sha256'][wheel]}",
             f"sdist_sha256={build['sha256'][sdist]}",
+            f"install_sh_sha256={build['sha256']['install.sh']}",
+            f"install_ps1_sha256={build['sha256']['install.ps1']}",
+            f"checksums_sha256={build['sha256']['SHA256SUMS']}",
         ]
     else:
         assert result.returncode == 1, (result.stderr, outputs.read_text(encoding="utf-8"))
@@ -1062,8 +1184,12 @@ def test_build_job_hands_off_only_the_verified_bundle(
         assert not upload_marker.exists()
 
 
-@pytest.mark.parametrize("changed", [None, "event", "source", "wheel", "sdist"])
-def test_smoke_job_verifies_both_files_and_shas_before_install(
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "changed",
+    [None, "event", "source", "wheel", "sdist", "install.sh", "install.ps1", "SHA256SUMS"],
+)
+def test_smoke_job_verifies_all_files_and_shas_before_install(
     tmp_path: Path, changed: str | None
 ) -> None:
     workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/release.yml").read_text("utf-8"))
@@ -1100,9 +1226,15 @@ def test_smoke_job_verifies_both_files_and_shas_before_install(
         "$BUILD_SOURCE_SHA": neighbour if changed == "source" else source,
         "$BUILD_WHEEL_SHA256": digests[wheel],
         "$BUILD_SDIST_SHA256": digests[sdist],
+        "$BUILD_INSTALL_SH_SHA256": digests["install.sh"],
+        "$BUILD_INSTALL_PS1_SHA256": digests["install.ps1"],
+        "$BUILD_CHECKSUMS_SHA256": digests["SHA256SUMS"],
     }
     if changed in ("wheel", "sdist"):
         (record.parent / (wheel if changed == "wheel" else sdist)).write_bytes(b"other artifact")
+
+    if changed in ("install.sh", "install.ps1", "SHA256SUMS"):
+        (record.parent / changed).write_bytes(b"other content")
 
     result = _release(repo, *(inputs.get(argument, argument) for argument in verify))
 
@@ -1114,6 +1246,9 @@ def test_smoke_job_verifies_both_files_and_shas_before_install(
             "source": "build output expected source SHA",
             "wheel": wheel,
             "sdist": sdist,
+            "install.sh": "install.sh",
+            "install.ps1": "install.ps1",
+            "SHA256SUMS": "SHA256SUMS",
         }
         assert result.returncode == 1, result.stderr
         assert expected[changed] in result.stderr

@@ -125,7 +125,14 @@ def test_pypi_uses_trusted_publishing() -> None:
 def test_publication_uses_the_checked_artifacts() -> None:
     jobs = _workflow()["jobs"]
     build = jobs["build"]
-    expected = {"source_sha", "wheel_sha256", "sdist_sha256"}
+    expected = {
+        "source_sha",
+        "wheel_sha256",
+        "sdist_sha256",
+        "install_sh_sha256",
+        "install_ps1_sha256",
+        "checksums_sha256",
+    }
     assert build["outputs"] == {
         "artifact_id": "${{ steps.upload.outputs.artifact-id }}",
         **{name: f"${{{{ steps.bundle.outputs.{name} }}}}" for name in expected},
@@ -150,6 +157,12 @@ def test_publication_uses_the_checked_artifacts() -> None:
             assert (
                 job["env"][f"BUILD_{output.upper()}"] == f"${{{{ needs.build.outputs.{output} }}}}"
             )
+        [verify] = [
+            step["run"] for step in job["steps"] if "scripts/release.py" in step.get("run", "")
+        ]
+        for digest in expected - {"source_sha"}:
+            option = digest.replace("_", "-")
+            assert f'--{option} "$BUILD_{digest.upper()}"' in verify
         download = next(
             step for step in job["steps"] if "actions/download-artifact@" in step.get("uses", "")
         )
