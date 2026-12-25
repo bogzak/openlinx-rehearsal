@@ -23,6 +23,42 @@ function Find-Uv {
     }
 }
 
+function Test-AgentPresent([string]$Name) {
+    if ([IO.Directory]::Exists("$env:USERPROFILE\.$Name")) { return $true }
+    # Get-Command can stall on a missing command in a fresh Windows PowerShell profile.
+    $extensions = @('.ps1') + ($env:PATHEXT -split ';')
+    foreach ($directory in $env:PATH -split ';') {
+        if (-not $directory) { continue }
+        foreach ($extension in $extensions) {
+            if (-not $extension) { continue }
+            $file = [IO.Path]::Combine($directory.Trim('"'), "$Name$extension")
+            if ([IO.File]::Exists($file)) { return $true }
+        }
+    }
+    return $false
+}
+
+function Show-SkillPlan {
+    if ($NoSkill) { return }
+    $detected = $false
+    foreach ($target in 'claude', 'codex') {
+        if (-not (Test-AgentPresent $target)) { continue }
+        $detected = $true
+        $agent = if ($target -eq 'claude') { 'Claude Code' } else { 'Codex' }
+        $root = if ($target -eq 'claude') { '.claude' } else { '.agents' }
+        $destination = "$env:USERPROFILE\$root\skills\openlinx"
+        if ([IO.Directory]::Exists($destination) -or [IO.File]::Exists($destination)) { continue }
+        if ($Yes) {
+            "would run: linx skill install --target $target --require-missing"
+        } else {
+            "would ask: Install the OpenLinx Skill for ${agent}? [Y/n]"
+        }
+    }
+    if (-not $detected) {
+        "would run: Write-Output 'Install the Skill later with linx skill install --require-missing'"
+    }
+}
+
 # Keep TLS policy, uv settings and any exit in Astral's script in a child.
 $child = if ($PSVersionTable.PSVersion.Major -eq 5) { 'powershell.exe' } else { 'pwsh.exe' }
 $bootstrap = {
@@ -80,6 +116,7 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
         'would run: $env:Path = "' + $quoted + ';$env:Path"'
     }
     "would run: uv tool install --python $PythonVersion openlinx==$OpenLinxVersion"
+    Show-SkillPlan
     $status = 0
 } else {
     [Console]::Error.WriteLine('error: Windows installation is not available in this build')
