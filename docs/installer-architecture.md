@@ -4,10 +4,10 @@ The [POSIX script](../scripts/install.sh) installs OpenLinx from a local
 wheel today. The [installation guide](installation.md) covers that route.
 The [PowerShell script](../scripts/install.ps1) can preview a fresh install
 and [install a local wheel](installation.md#install-a-local-wheel-in-powershell)
-with an existing uv, `-NoSkill` and `-NoModifyPath`. It uses the executable
-from uv's tool bin folder even when that folder is off PATH. It restores
-the caller's console encoding after reading UTF-8 output. The complete Windows
-installation and release bundle below are targets for
+with an existing uv, `-NoModifyPath` and either `-NoSkill` or `-Yes`.
+It uses the executable from uv's tool bin folder even when that folder is
+off PATH. With `-Yes`, it asks the verified CLI to install missing Skills.
+The complete Windows installation and release bundle below are targets for
 [change 100](../openspec/changes/100-add-installers/tasks.md).
 The [design](../openspec/changes/100-add-installers/design.md) and
 [scenarios](../openspec/changes/100-add-installers/specs/installation/spec.md)
@@ -71,6 +71,12 @@ Start with Windows PowerShell 5.1 and PowerShell 7 under an ordinary user.
 Test both the downloaded script block and `-File`. A script block returns
 to the caller with `$LASTEXITCODE` set. A file invocation returns a process
 status. Restore any changed TLS, error or console settings even on failure.
+
+The script reads UTF-8 output and restores the caller's console encoding
+in `finally`. In PowerShell 7 a caller can turn a native program's nonzero
+exit into a terminating error. The installer handles native exit codes in
+its own scope so that Doctor can fail without cancelling the Skill step.
+It saves Doctor's result before the next CLI call changes `$LASTEXITCODE`.
 
 - From a fresh profile with a space in its name, install the same local
   wheel in both hosts. Check the exact executable, Doctor, six Skill files

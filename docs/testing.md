@@ -165,7 +165,7 @@ override. By default, the following command skips real installs.
 uv run --locked pytest tests/install/test_powershell.py --no-cov -v
 ```
 
-For the four real installation scenarios, use a disposable Windows runner
+For the real installation scenarios, use a disposable Windows runner
 with Python 3.14 and access to `https://example.com/` for Doctor. In Git Bash,
 set `RUNNER_TEMP` to an empty temporary directory and run
 `bash scripts/prepare_installer_wheels.sh` from the checkout. In PowerShell,
@@ -182,6 +182,13 @@ each combination of host and invocation form. The tests install local wheels
 offline, verify the CLI in a separate process and check the Workspace,
 network and TLS rows in Doctor's table. The script block also checks that
 the caller's console encoding and user PATH are unchanged.
+
+Check that `test_windows_doctor_failure` passes six times. In each host,
+an invalid Workspace makes Doctor fail. Skipping the Skill or installing
+a missing Skill must preserve exit code 10. A file blocking the requested
+Skill must remain intact and the installer must return 1. The caller treats
+errors as terminating and checks its error preferences, console encoding,
+process PATH and user PATH after the script block returns.
 
 The default POSIX installer tests build local wheels with the locked backend
 and run offline. To repeat the version checks on Linux or macOS, prepare real uv

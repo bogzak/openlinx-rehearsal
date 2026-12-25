@@ -92,7 +92,7 @@ With `-DryRun`, these switches change the plan.
 
 If a wheel path starts with a dash, prefix it with `./` so uv treats it as a path.
 The preview does not yet compare installed versions. It includes planned
-features such as downloading uv and installing Skills.
+steps such as downloading uv and asking about Skills interactively.
 
 ### Install a local wheel in PowerShell
 
@@ -106,13 +106,19 @@ uv build --wheel
 .\scripts\install.ps1 -NoSkill -NoModifyPath -Package '.\dist\openlinx-0.1.0rc1-py3-none-any.whl'
 ```
 
-This build requires both switches. It leaves Skills and the user PATH
-unchanged. If needed, copy the printed `$env:Path` command into the
-current terminal. The script checks the installed version against the
-wheel and runs `linx doctor --format table` from uv's tool bin folder.
+Keep `-NoModifyPath` in this build. If needed, copy the printed `$env:Path`
+command into the current terminal. Choose one of these Skill options.
+
+- `-NoSkill` leaves Skills unchanged, even if you also pass `-Yes`.
+- `-Yes` installs missing [Skills](skill.md) for detected agents in your
+  user profile without prompting. Existing Skills are left in place.
+
+The script checks the installed version against the wheel and runs
+`linx doctor --format table` from uv's tool bin folder.
 Doctor checks the current Workspace and connects to `https://example.com/`.
-An exit code of 10 means the CLI was installed but a Doctor check failed.
-Other installation modes are still under development.
+If Doctor fails, the script still runs the requested Skill step. An
+[exit code](#exit-codes) of 10 means only Doctor failed and the CLI is
+installed. If the requested Skill also fails to install, the script returns 1.
 
 ### PowerShell download after publication
 
