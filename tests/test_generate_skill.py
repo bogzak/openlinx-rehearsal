@@ -185,7 +185,7 @@ def _workflow_command(name: str, *options: str) -> dict[str, Any]:
     ],
     ids=["no-status", "status-and-stop", "no-pause-field", "no-resume", "no-stop", "full"],
 )
-def test_status_guidance_uses_only_available_capabilities(
+def test_status_guidance_follows_the_available_capabilities(
     controls: tuple[str, ...], pause_field: bool, polling: bool, pause_advice: str | None
 ) -> None:
     skill = _render_workflow(controls, pause_field=pause_field)

@@ -5,17 +5,21 @@ import shlex
 from pathlib import Path
 
 import pytest
+import yaml
 
+from openlinx.services.schema_doc import parse_tables
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Redirect, Site, Status
+from tests.fixture_site.server import ServerHandle
 from tests.support.cli import CRAWL_PROCESS_TIMEOUT, run_cli, run_cli_process
 from tests.support.skill import check_upgrade_advice, installed_instructions
 from tests.support.workspace import TempWorkspace
 
 
-def test_recipe_sql_returns_the_expected_rows(
+@pytest.fixture
+def recipe_crawl(
     temp_workspace: TempWorkspace, fixture_site: StartSite
-) -> None:
+) -> tuple[ServerHandle, str, Path]:
     large = "<title>Large</title><body>" + "readme " * 800 + "</body>"
     site = fixture_site(
         Site(
@@ -38,6 +42,9 @@ def test_recipe_sql_returns_the_expected_rows(
             }
         )
     )
+    (temp_workspace.root / "openlinx.toml").write_text(
+        "[rules.h1-missing]\nenabled = false\n", encoding="utf-8"
+    )
     crawl = run_cli("crawl", site.url("/"), "--max-urls", "10")
     assert crawl.exit_code == 0, crawl.stderr
     assert crawl.json()["state"] == "completed"
@@ -45,6 +52,11 @@ def test_recipe_sql_returns_the_expected_rows(
     result = run_cli("skill", "install", "--project", "--target", "codex")
     assert result.exit_code == 0, result.stderr
     references = temp_workspace.root / ".agents/skills/openlinx/references"
+    return site, crawl_id, references
+
+
+def test_recipe_sql_returns_the_expected_rows(recipe_crawl: tuple[ServerHandle, str, Path]) -> None:
+    site, crawl_id, references = recipe_crawl
     recipes = (references / "recipes.md").read_text(encoding="utf-8")
     headings_and_sql = re.findall(
         r"^## ([^\n]+)\n(?:(?!^## ).)*?^```sql\n(.*?)\n```", recipes, re.M | re.S
@@ -94,6 +106,39 @@ def test_recipe_sql_returns_the_expected_rows(
     assert addresses.exit_code == 0, addresses.stderr
     assert dict(addresses.json()["rows"])[affected_row[0]] == site.url("/missing")
 
+
+def test_the_recipe_skips_a_disabled_rule(recipe_crawl: tuple[ServerHandle, str, Path]) -> None:
+    _, crawl_id, references = recipe_crawl
+    recipes = (references / "recipes.md").read_text(encoding="utf-8")
+    rule_query = re.search(r'linx sql "(SELECT reproduce_sql[^"]+)"', recipes)
+    assert rule_query is not None
+    issues = run_cli("issues", "h1-missing", "--crawl", crawl_id)
+    assert issues.exit_code == 0, issues.stderr
+    assert issues.json()["total"] == 0
+    statement = issues.json()["rule"]["reproduce_sql"]
+    unfiltered = run_cli("sql", statement, "--crawl", crawl_id)
+    assert unfiltered.exit_code == 0, unfiltered.stderr
+    assert unfiltered.json()["rows"]
+
+    lookup = run_cli("sql", rule_query[1].replace("<rule-id>", "h1-missing"), "--crawl", crawl_id)
+    assert lookup.exit_code == 0, lookup.stderr
+    assert lookup.json()["rows"] == []
+
+
+def test_header_recipe_reads_response_headers(recipe_crawl: tuple[ServerHandle, str, Path]) -> None:
+    site, crawl_id, references = recipe_crawl
+    recipes = (references / "recipes.md").read_text(encoding="utf-8")
+    section = _section(recipes, "URLs with an X-Robots-Tag response header")
+    query = section.split("```sql ", 1)[1].split("```", 1)[0]
+    assert re.search(r"\bresponse_headers\b", query, re.I)
+    assert re.search(r"\bjson_each\s*\(", query, re.I)
+    result = run_cli("sql", query, "--crawl", crawl_id)
+    assert result.exit_code == 0, result.stderr
+    assert result.json()["rows"] == [[site.url("/noindex-header"), "noindex"]]
+
+
+def test_schema_version_is_stated(recipe_crawl: tuple[ServerHandle, str, Path]) -> None:
+    _, crawl_id, references = recipe_crawl
     stored = run_cli("sql", "SELECT schema_version FROM crawl", "--crawl", crawl_id)
     assert stored.exit_code == 0, stored.stderr
     ((schema_version,),) = stored.json()["rows"]
@@ -197,7 +242,11 @@ def test_large_crawl_uses_the_generated_host_label_for_site_budgets(installed_sk
 def test_codex_network_and_workspace(installed_skill: str) -> None:
     guardrails = _section(installed_skill, "Guardrails")
     assert "Codex" in guardrails
-    assert re.search(r"(?:approve|allow) network access", guardrails)
+    assert re.search(
+        r"(?:^| )- (?:In Codex, )?(?:ask|prompt) the user to (?:approve|allow) network access",
+        guardrails,
+        re.I,
+    )
     assert "network_access = true" in guardrails
     assert "[sandbox_workspace_write]" in guardrails
     assert "~/.codex/config.toml" in guardrails
@@ -209,7 +258,12 @@ def test_untrusted_crawled_text_and_the_notice(installed_skill: str) -> None:
     guardrails = _section(installed_skill, "Guardrails")
     assert "untrusted" in guardrails
     assert re.search(r"(?:Ignore|Never follow|Do not follow) (?:any )?instructions", guardrails)
-    assert re.search(r"skill_outdated.*?offer .*?hint", guardrails)
+    assert re.search(
+        r"`skill_outdated` (?:appears|is reported), (?:tell|notify) the user and "
+        r"(?:offer|propose) to run the (?:command in its hint|hinted command)",
+        guardrails,
+        re.I,
+    )
 
 
 def test_hygiene_section(installed_skill: str) -> None:
@@ -232,11 +286,12 @@ def test_line_budget(installed_skill: str) -> None:
     assert len(installed_skill.splitlines()) <= 500
 
 
-def test_installed_guidance_uses_available_commands(
-    temp_workspace: TempWorkspace, installed_skill: str
-) -> None:
-    root = temp_workspace.root / ".agents/skills/openlinx"
-    fields, body = installed_skill.removeprefix("---\n").split("\n---\n", 1)
+def test_frontmatter_fields(installed_skill: str) -> None:
+    fields = installed_skill.removeprefix("---\n").split("\n---\n", 1)[0]
+    data = yaml.safe_load(fields)
+    assert data["name"] == "openlinx"
+    assert data["license"] == "Apache-2.0"
+    assert 1 <= len(data["description"]) <= 1024
     assert fields.startswith("name: openlinx\n")
     assert "license: Apache-2.0\n" in fields
     (compatibility,) = re.findall(r'^compatibility: "(.+)"$', fields, re.M)
@@ -245,6 +300,11 @@ def test_installed_guidance_uses_available_commands(
     assert "generator: openlinx\n" in fields
     (description,) = re.findall(r'^description: "(.+)"$', fields, re.M)
     assert 1 <= len(description) <= 1024
+
+
+def test_description_names_the_trigger_topics(installed_skill: str) -> None:
+    fields = installed_skill.removeprefix("---\n").split("\n---\n", 1)[0]
+    description = yaml.safe_load(fields)["description"]
     for topic in (
         "seo audit",
         "crawl",
@@ -256,7 +316,12 @@ def test_installed_guidance_uses_available_commands(
         "seo report",
     ):
         assert topic in description.lower()
-    references = re.findall(r"\]\((references/[^)]+)\)", body)
+
+
+def test_reference_links_resolve(temp_workspace: TempWorkspace, installed_skill: str) -> None:
+    root = temp_workspace.root / ".agents/skills/openlinx"
+    body = installed_skill.split("\n---\n", 1)[1]
+    references = re.findall(r"\]\((?![a-zA-Z][\w+.-]*:|/|#)([^)]+)\)", body)
     assert "`crawl_file`" in body
     assert set(references) == {
         "references/columns.md",
@@ -266,10 +331,62 @@ def test_installed_guidance_uses_available_commands(
         "references/sql-schema.md",
     }
     assert all((root / reference).is_file() for reference in references)
-    columns = (root / "references/columns.md").read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def references(temp_workspace: TempWorkspace, installed_skill: str) -> Path:
+    return temp_workspace.root / ".agents/skills/openlinx/references"
+
+
+def test_null_until_release_is_shown(references: Path) -> None:
+    columns = (references / "columns.md").read_text(encoding="utf-8")
     link_score = columns.split("## `link_score`\n", 1)[1].split("\n## ", 1)[0]
     assert "v0.2" in link_score
 
+
+def test_headings_match_the_command_list(references: Path) -> None:
+    rendered = (references / "commands.md").read_text(encoding="utf-8")
+    commands = run_cli("commands").json()["commands"]
+    assert re.findall(r"^## (.+)$", rendered, re.M) == [
+        f"linx {entry['name']}" for entry in commands
+    ]
+
+
+def test_every_page_data_column_is_listed(references: Path) -> None:
+    rendered = (references / "columns.md").read_text(encoding="utf-8")
+    (page,) = run_cli("schema", "pages", "--format", "json").json()["items"]
+    assert re.findall(r"^## `(.+)`$", rendered, re.M) == [
+        column["name"] for column in page["columns"]
+    ]
+
+
+def test_every_column_is_documented(references: Path) -> None:
+    rendered = (references / "sql-schema.md").read_text(encoding="utf-8")
+    schema = run_cli("schema", "--limit", "1000", "--format", "json").json()
+    assert parse_tables(rendered) == schema["items"]
+
+
+def test_every_rule_is_documented(references: Path) -> None:
+    rendered = (references / "rules.md").read_text(encoding="utf-8")
+    rules = run_cli("rules", "list", "--limit", "1000", "--format", "json").json()
+    assert re.findall(r"^## (.+)$", rendered, re.M) == sorted(rule["id"] for rule in rules["items"])
+    for rule in rules["items"]:
+        section = _section(rendered, rule["id"])
+        for key in ("description", "why_it_matters", "how_to_fix"):
+            assert rule[key] in section
+        assert f"Issue Type `{rule['issue_type']}`" in section
+        assert f"Priority `{rule['priority']}`" in section
+        for key, threshold in rule["thresholds"].items():
+            setting = f"rules.{rule['id']}.{key}"
+            assert re.search(
+                rf"`{re.escape(setting)}` (?:defaults to |has default ){threshold['default']} "
+                rf"{re.escape(threshold['unit'])}\b",
+                section,
+            ), setting
+
+
+def test_all_command_lines_parse(references: Path) -> None:
+    root = references.parent
     metadata = {entry["name"]: entry for entry in run_cli("commands").json()["commands"]}
 
     examples = []
