@@ -308,6 +308,18 @@ def test_detection_signals_change_nothing() -> None:
     assert (signalled.stdout == plain.stdout, plain.exit_code, signalled.exit_code) == (True, 0, 0)
 
 
+def test_terminal_signals_leave_agent_output_alone() -> None:
+    without = {k: v for k, v in os.environ.items() if k not in ("TERM", "NO_COLOR")}
+    plain = run_cli_process("commands", env=without)
+    signalled = run_cli_process("commands", env={**without, "TERM": "dumb", "NO_COLOR": "1"})
+
+    assert (plain.exit_code, signalled.exit_code) == (0, 0)
+    assert plain.stdout == signalled.stdout
+    assert [entry["names"] for entry in plain.json()["environment"]] == [
+        ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"]
+    ]
+
+
 @pytest.mark.parametrize("name", ["init", "commands"])
 def test_same_description_on_every_os(name: str) -> None:
     expected = json.loads((CONTRACT / f"{name}.json").read_text(encoding="utf-8"))

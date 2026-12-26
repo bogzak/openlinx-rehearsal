@@ -75,6 +75,37 @@ def test_usage_names_the_script_that_ran() -> None:
     ) == (0, b"Usage: openlinx ", 0, b"Usage: linx ")
 
 
+@pytest.mark.parametrize("name", ["linx", "openlinx"])
+def test_redirected_help_is_complete(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("COLUMNS", "80")
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    command = [console_script(name), "--help"]
+    pipe = subprocess.run(command, capture_output=True, timeout=PROCESS_TIMEOUT)
+    monkeypatch.setenv("TERM", "dumb")
+    monkeypatch.setenv("NO_COLOR", "1")
+    path = tmp_path / "help.txt"
+    with path.open("wb") as file:
+        saved = subprocess.run(
+            command, stdout=file, stderr=subprocess.PIPE, timeout=PROCESS_TIMEOUT
+        )
+
+    assert (pipe.returncode, pipe.stderr, saved.returncode, saved.stderr) == (0, b"", 0, b"")
+    assert path.read_bytes() == pipe.stdout
+    assert pipe.stdout.startswith(f"Usage: {name} ".encode())
+    assert pipe.stdout.endswith(b"\n")
+    assert b"First Crawl" not in pipe.stdout
+    assert b"\x1b" not in pipe.stdout
+    commands = pipe.stdout.decode().split("\nCommands:\n")[1]
+    names = " ".join(sorted(line.split()[0] for line in commands.splitlines()))
+    assert names == (
+        "commands crawl doctor init issues page pages resume rules schema skill sql status stop "
+        "summary"
+    )
+
+
 def test_a_hint_names_linx_whichever_script_ran(temp_workspace: TempWorkspace) -> None:
     missing = temp_workspace.root / "missing"
 

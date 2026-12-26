@@ -26,6 +26,7 @@ from openlinx.output.codes import (
     ExitCode,
 )
 from openlinx.output.diagnostics import OpenLinxError
+from openlinx.output.guide import GUIDE_COMMANDS, render_guide
 from openlinx.output.reporter import CliReporter, Reporter
 from openlinx.output.writer import Document, Output, Rows
 from openlinx.query.sql import SQL_LIMIT_HINT, SQL_TIMEOUT_HINT
@@ -61,8 +62,17 @@ def utf8_help_option(option: TyperOption | None) -> TyperOption | None:
 def _write_help(ctx: ClickContext, _param: Parameter, value: bool) -> None:
     if value and not ctx.resilient_parsing:
         invocation: Invocation = ctx.obj
+        if (
+            isinstance(ctx.command, OpenLinxGroup)
+            and (style := invocation.output.guide_style()) is not None
+            and {name for name, cmd in ctx.command.commands.items() if not cmd.hidden}
+            == GUIDE_COMMANDS
+        ):
+            text = render_guide(invocation.command, ctx.get_usage(), style)
+        else:
+            text = ctx.get_help()
         # Flush while Click can still handle a closed output pipe.
-        invocation.output.text(ctx.get_help() + "\n", flush=True)
+        invocation.output.text(text + "\n", flush=True)
         ctx.exit()
 
 

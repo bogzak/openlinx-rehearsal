@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.cli.terminal import run_on_terminal
 from tests.support.cli import PROCESS_TIMEOUT, REPO_ROOT
 
 # Each loaded module and where it came from: built-in, frozen, a file, or None.
@@ -116,8 +117,29 @@ def _child_modules(code: str, *args: str) -> dict[str, str | None]:
         check=True,
         text=True,
     )
-    lines = (line.partition("\t") for line in completed.stderr.splitlines() if line)
+    return _module_origins(completed.stderr)
+
+
+def _module_origins(stderr: str) -> dict[str, str | None]:
+    lines = (line.partition("\t") for line in stderr.splitlines() if line)
     return {name: None if origin == "None" else origin for name, _, origin in lines}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX terminal")
+def test_help_starts_light(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in list(os.environ):
+        if key.startswith("COVERAGE_PROCESS_"):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    code = LIST_MODULES_AFTER_RUN.format(module="openlinx.cli.app", factory="build_app")
+    result = run_on_terminal(sys.executable, "-c", code, "--help")
+    assert result.exit_code == 0
+    assert b"First Crawl" in result.stdout
+    startup = interpreter_startup_modules()
+    loaded = _module_origins(result.stderr.decode())
+    extra = {name: origin for name, origin in loaded.items() if name not in startup}
+    assert outside_the_standard_library(extra, this_standard_library()) <= STARTUP_ALLOWLIST
 
 
 def test_settings_tables_load_with_the_settings() -> None:
