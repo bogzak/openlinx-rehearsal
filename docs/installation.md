@@ -112,6 +112,8 @@ sh -s -- --dry-run --no-modify-path --package "./openlinx-0.1.0rc1-py3-none-any.
 | `--no-modify-path` | Keep startup files unchanged. Use the printed PATH command in the current terminal. |
 | `--help` | Show usage and removal instructions. |
 
+Pass `--package` (PowerShell `-Package`) only once. If repeated, the installer
+exits with code 2 before it changes anything.
 The preview checks that the package names OpenLinx. For another package,
 it shows the refusal and stops before planning any download. You can preview
 a wheel path before building the wheel. The actual installation requires

@@ -865,12 +865,24 @@ def test_supported_uv_plan_rejects_destination_outside_home(
 
 @pytest.mark.parametrize(
     "args",
-    [("--package",), ("--package", ""), ("--package", "--bogus")],
-    ids=["missing", "empty", "option"],
+    [
+        ("--package",),
+        ("--package", ""),
+        ("--package", "--bogus"),
+        ("--package", "openlinx==1", "--package", "openlinx==2"),
+    ],
+    ids=["missing", "empty", "option", "duplicate"],
 )
 def test_package_requires_a_value(with_uv: dict[str, str], args: tuple[str, ...]) -> None:
     result = run_sh(with_uv, "--dry-run", *args)
     assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    error = result.stderr.splitlines()[0]
+    assert "--package" in error
+    if args.count("--package") > 1:
+        assert re.search(r"\b(?:duplicate|repeated|more than once)\b", error, re.I)
+    else:
+        assert re.search(r"\b(?:missing|requires|needs|expected)\b", error, re.I)
     assert "usage:" in result.stderr
 
 

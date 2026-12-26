@@ -24,6 +24,7 @@ show_help=no
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --package)
+            [ -z "$package" ] || invalid_option 'duplicate option: --package'
             [ "$#" -ge 2 ] && [ -n "$2" ] || invalid_option '--package requires a value'
             case "$2" in -*) invalid_option '--package requires a value' ;; esac
             package=$2
