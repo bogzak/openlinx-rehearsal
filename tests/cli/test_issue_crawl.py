@@ -5,11 +5,16 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import pytest
+
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Robots, Site, Status
 from tests.support.cli import CRAWL_PROCESS_TIMEOUT, run_cli, run_cli_process
 from tests.support.crawls import query
 from tests.support.workspace import TempWorkspace
+
+# Even a Crawl invoked through run_cli starts the default Page workers.
+pytestmark = pytest.mark.slow
 
 
 def test_issues_of_a_fixture_crawl_on_every_os(

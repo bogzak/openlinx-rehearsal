@@ -1,5 +1,6 @@
 """Keep a hot rollback journal untouched during public Command selection."""
 
+import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -14,6 +15,8 @@ from tests.support.crawls import create_any_crawl, query, sha256_of
 from tests.support.sqlite_crash import leave_hot_journal
 from tests.support.workspace import TempWorkspace
 
+pytestmark = pytest.mark.slow
+
 
 def _assert_journal_diagnostic(result: CliResult, path: Path) -> None:
     assert result.exit_code == 6, result.stderr
@@ -21,8 +24,18 @@ def _assert_journal_diagnostic(result: CliResult, path: Path) -> None:
     [error] = result.errors()
     assert error["code"] == "crawl_file_invalid"
     assert error["details"]["file"] == str(path)
-    assert "rollback journal" in error["message"]
-    assert "copy" in error["hint"]
+    message = error["message"].replace(str(path), "").casefold()
+    assert "no rollback journal" not in message
+    assert re.search(
+        r"\brollback journal (?:that )?(?:requires recovery|needs recovery|must be recovered)\b",
+        message,
+    ), message
+    hint = (error["hint"] or "").casefold()
+    instruction = r"(?:^|[.;] |and )"
+    keep_pair = rf"{instruction}(?:keep|preserve) [^.]*\b(?:together|intact|pair)\b"
+    recover_copy = rf"{instruction}(?:recover|restore) (?:only )?a (?:verified|trusted) copy\b"
+    assert re.search(keep_pair, hint), hint
+    assert re.search(recover_copy, hint), hint
 
 
 @pytest.mark.parametrize(
