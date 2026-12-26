@@ -90,25 +90,21 @@ async def _recorded(
     if skip_reason is None:
         # A verdict already requested decides the URL before the limit, which guards only a
         # new request.
-        if not robots.requested(queued.url) and not await run.limits.reserve_url(queued.url):
-            return None
-        # Before the URL's own host slot, which the robots.txt request of its origin takes.
-        origin_robots = await robots.robots_of(queued.url)
-        while (
-            not isinstance(origin_robots, NotStarted)
-            and origin_robots.origin_error is not None
-            and run.pause.paused
-        ):
+        while True:
+            if not await run.limits.reserve_url(queued.url, already_requested=robots.requested):
+                return None
+            # Before the URL's own host slot, which the robots.txt request of its origin takes.
+            origin_robots = await robots.robots_of(queued.url)
+            if isinstance(origin_robots, NotStarted):
+                return None
+            if origin_robots.origin_error is None or not run.pause.paused:
+                break
             # Held with its task slot, as a request at the pause's gate is, so the pause's
             # count stays bounded; an outage drops the verdict, so it is read again then.
             await run.pause.ended()
             if context.stop.is_set:
                 # A stop ended the pause: the URL was never requested, so it stays queued.
                 return None
-            origin_robots = await robots.robots_of(queued.url)
-        if isinstance(origin_robots, NotStarted):
-            # A stop kept its origin's robots.txt request from starting: it stays queued.
-            return None
         origin_error = origin_robots.origin_error
         run.pause.update_from_robots_txt(queued, origin_error, internal=decision.is_internal)
         if origin_error is not None:

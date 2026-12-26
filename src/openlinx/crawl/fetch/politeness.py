@@ -1,6 +1,7 @@
 """Apply host timing, concurrency and URL limits before requests start."""
 
 import asyncio
+from collections.abc import Callable
 
 from openlinx.clock import Clock
 from openlinx.crawl.urls import NormalizedUrl, host_key
@@ -86,7 +87,12 @@ class RequestLimits:
             or self._started + len(self._reserved) < self._max_urls
         )
 
-    async def reserve_url(self, url: NormalizedUrl) -> bool:
+    async def reserve_url(
+        self,
+        url: NormalizedUrl,
+        *,
+        already_requested: Callable[[NormalizedUrl], bool] | None = None,
+    ) -> bool:
         """Hold room for a URL before fetching a new robots.txt.
 
         A pending verdict can still skip the URL. Only actual starts can refuse another
@@ -94,14 +100,17 @@ class RequestLimits:
         """
         if self._max_urls is None or url in self._reserved:
             return True
-        while not self._has_room(url):
+        while already_requested is None or not already_requested(url):
+            if self._has_room(url):
+                self._reserved.add(url)
+                return True
             if self._started >= self._max_urls:
                 self._refused = self._max_urls
                 self._refusal.set()
                 return False
             self._changed.clear()
             await self._changed.wait()
-        self._reserved.add(url)
+        # Another URL of this origin requested the verdict while we waited.
         return True
 
     def release_url(self, url: NormalizedUrl) -> None:
