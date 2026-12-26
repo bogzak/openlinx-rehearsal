@@ -288,6 +288,12 @@ session with the generated startup file and checks that `command -v linx`
 selects the installed executable and that it reports the wheel's version.
 uv uses the local wheelhouse with its index and Python downloads disabled.
 
+The [direct release smoke tests](../tests/install/test_direct_smoke.py)
+use the same wheelhouse. They run the release script in a subprocess, check
+the version, package and executable locations, Workspace and loopback Doctor
+result, and reject a real 0.0.1 installation for the candidate tag.
+The Ubuntu and macOS installer jobs require both cases to pass.
+
 The upgrade plan and upgrade report tests build OpenLinx 0.0.1 from a
 temporary source copy and verify that `linx --version` reports it after
 installation with uv.

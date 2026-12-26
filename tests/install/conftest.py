@@ -171,15 +171,23 @@ def offline_install(with_uv: dict[str, str], tmp_path: Path) -> dict[str, str]:
     if wheels is None:
         pytest.skip("prepare the locked Python 3.14 wheels as described in docs/testing.md")
     assert sys.version_info[:2] == (3, 14)
-    tools = tmp_path / "bin"
-    (tools / "python3.14").symlink_to(Path(sys.executable).resolve())
-    for name in ("find", "readlink"):
-        utility = shutil.which(name)
-        assert utility is not None
-        (tools / name).symlink_to(utility)
+    if sys.platform == "win32":
+        with_uv.update(
+            PATH=os.pathsep.join((with_uv["PATH"], sys.base_prefix)),
+            SystemRoot=os.environ["SYSTEMROOT"],
+            PATHEXT=os.environ["PATHEXT"],
+            TEMP=str(tmp_path),
+            TMP=str(tmp_path),
+        )
+    else:
+        tools = tmp_path / "bin"
+        (tools / "python3.14").symlink_to(Path(sys.executable).resolve())
+        for name in ("find", "readlink"):
+            utility = shutil.which(name)
+            assert utility is not None
+            (tools / name).symlink_to(utility)
+        with_uv.update(SHELL="/bin/bash", TMPDIR=str(tmp_path))
     with_uv.update(
-        SHELL="/bin/bash",
-        TMPDIR=str(tmp_path),
         UV_FIND_LINKS=str(Path(wheels).resolve(strict=True)),
         UV_NO_INDEX="1",
         UV_PYTHON_DOWNLOADS="never",
