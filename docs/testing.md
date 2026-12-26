@@ -508,6 +508,9 @@ including a partly deleted backup and an empty staging directory.
 [Installed content](../tests/cli/test_skill_content.py) checks Command
 examples and consent, executes the SQL recipes against a fixture Crawl and
 checks budget recovery in the selected Workspace.
+[SQL reference checks](../tests/cli/test_skill_references.py) compare the
+installed Joins with the schema and check the guidance on Issue freshness
+and the cost of paging.
 [Skill installation commands](../tests/install/test_skill_commands.py) compare
 the release URLs and options with the guide. A separate CLI process loads a
 different wheel to check that the package pin and both URLs follow its stamp.

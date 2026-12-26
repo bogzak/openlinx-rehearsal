@@ -48,6 +48,7 @@ def _command_items(*args: str) -> list[dict[str, Any]]:
     return list(result.json()["items"])
 
 
+@pytest.mark.slow
 def test_generation_uses_current_metadata_and_is_deterministic(tmp_path: Path) -> None:
     left, right = (tmp_path / name for name in ("home-alice", "home-bob"))
     left.mkdir()
@@ -104,6 +105,7 @@ def test_generation_uses_current_metadata_and_is_deterministic(tmp_path: Path) -
     ]
 
 
+@pytest.mark.slow
 def test_recipe_finds_an_exact_query_parameter(
     temp_workspace: TempWorkspace, fixture_site: StartSite
 ) -> None:
@@ -244,6 +246,7 @@ def test_large_crawl_guidance_preserves_the_full_workflow() -> None:
     assert "with a null stop reason means the Crawl exhausted its frontier." in large
 
 
+@pytest.mark.slow
 def test_script_output_equals_the_installed_skill(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -265,6 +268,7 @@ def test_script_output_equals_the_installed_skill(
         assert not content.endswith(b"\n\n"), name
 
 
+@pytest.mark.slow
 def test_regeneration_replaces_generated_copy_and_keeps_foreign_folder(tmp_path: Path) -> None:
     target = tmp_path / "openlinx"
     result = _generate(target, tmp_path)
@@ -298,6 +302,7 @@ def test_regeneration_replaces_generated_copy_and_keeps_foreign_folder(tmp_path:
     ],
     ids=["generator-continuation", "version-continuation", "numeric-version"],
 )
+@pytest.mark.slow
 def test_generation_refuses_ambiguous_owner(tmp_path: Path, metadata: bytes) -> None:
     foreign = tmp_path / "existing"
     foreign.mkdir()
