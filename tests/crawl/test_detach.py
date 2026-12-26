@@ -57,6 +57,8 @@ def test_unconfirmed_admission_reports_child_exit_or_deadline(
         assert [payload["crawl_id"]] == list(args[-1:])
         assert datetime.fromisoformat(payload["reserved_at"]) == reserved_at
         assert log.writable()
+        if exit_code is None:
+            clock.advance(3.0)
         return PendingChild(pid=31337, exit_code=exit_code), False
 
     if exit_code is None:

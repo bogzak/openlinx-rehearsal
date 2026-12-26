@@ -231,6 +231,7 @@ class _HandOff:
     admission: dict[str, Any]
     first_status: dict[str, Any]
     admission_seconds: float
+    resume_seconds: float
     sql: dict[str, Any]
     issues: dict[str, Any]
     stop: dict[str, Any]
@@ -281,7 +282,9 @@ def background_handover(detached_workspace: Path, module_fixture_site: StartSite
             pass_barrier(site, "/release-first")
         await_end(file, "stopped")
 
+        resumed_at = time.monotonic()
         second = _result(run_cli_process("resume", "--crawl", crawl_id, "--detach"))
+        resume_seconds = time.monotonic() - resumed_at
         try:
             pass_barrier(site, "/ready-second")
             resumed_status = _result(run_cli_process("status", "--crawl", crawl_id))
@@ -294,6 +297,7 @@ def background_handover(detached_workspace: Path, module_fixture_site: StartSite
             admission=initial,
             first_status=first_status,
             admission_seconds=admission_seconds,
+            resume_seconds=resume_seconds,
             sql=sql,
             issues=issues,
             stop=stop,
@@ -333,6 +337,7 @@ def test_a_running_crawl_hints_how_to_stop_it(background_handover: _HandOff) -> 
 
 
 def test_resume_can_run_in_the_background(background_handover: _HandOff) -> None:
+    assert background_handover.resume_seconds < 10
     initial, resumed = background_handover.admission, background_handover.resumed
     assert (resumed["state"], resumed["run"], resumed["log_file"]) == (
         "running",

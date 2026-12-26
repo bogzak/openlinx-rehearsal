@@ -124,10 +124,10 @@ Seams (docs/testing.md):
 - [ ] 5.12 [Subprocess, Windows in CI] Drive "No console window appears (Windows)".
 - [ ] 5.13 [Subprocess, Windows in CI] Drive "A job that would end the Crawl is reported (Windows)": `CREATE_BREAKAWAY_FROM_JOB` with its fallback, and the job-object query.
 - [ ] 5.14 [Subprocess, POSIX in CI] Drive "Hanging up the terminal does not end the Crawl (macOS and Linux)": `start_new_session`, stdin from `/dev/null`.
-- [ ] 5.15 [Subprocess] Drive "Resume can run in the background": `resume --detach`, after task 4.1.
+- [x] 5.15 [Subprocess] Drive "Resume can run in the background": `resume --detach`, after task 4.1.
 - [ ] 5.16 [Subprocess] Drive "A resumed Crawl is running again".
 - [ ] 5.17 [Subprocess] Drive "A Crawl that reaches its end is completed".
-- [ ] 5.18 Docs: document background Crawls, log files, agent sandboxes and Windows job objects, and the Hand-off flow, in `docs/crawl-control.md`.
+- [x] 5.18 Docs: document background Crawls, log files, agent sandboxes and Windows job objects, and a manual alternative pending Hand-off in `docs/crawl-control.md`.
 - [ ] 5.19 Review: run the code-review skill on group 5's commits, then refactor with affected checks green.
 
 ## 6. Change check (v0.1)

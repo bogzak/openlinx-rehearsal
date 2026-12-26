@@ -106,6 +106,7 @@ def detach_new_crawl(
     workspace_explicit: bool = False,
     spawn: Spawn = spawn_detached,
 ) -> DetachedResult:
+    deadline = clock.monotonic() + _START_WINDOW
     reserved_at = clock.now()
     with reserve_crawl_log(request, reserved_at, secrets.choice) as (selected, log, stream):
         if workspace_explicit:
@@ -119,6 +120,7 @@ def detach_new_crawl(
             request.cwd,
             clock,
             spawn,
+            deadline=deadline,
             leaf="crawl",
             previous_run=0,
             control_args=control_args,
@@ -135,6 +137,7 @@ def detach_resume(
     *,
     spawn: Spawn = spawn_detached,
 ) -> DetachedResult:
+    deadline = clock.monotonic() + _START_WINDOW
     control_args = crawl_control_arguments(selected)
     log = selected.log_path
     with _resume_log(selected, log) as stream:
@@ -146,6 +149,7 @@ def detach_resume(
             cwd,
             clock,
             spawn,
+            deadline=deadline,
             leaf="resume",
             previous_run=previous_run,
             control_args=control_args,
@@ -204,6 +208,7 @@ def _launch(
     clock: Clock,
     spawn: Spawn,
     *,
+    deadline: float,
     leaf: DetachedLeaf,
     previous_run: int,
     control_args: str,
@@ -226,7 +231,8 @@ def _launch(
     except OSError as error:
         raise _detach_failed(selected, log) from error
     admitted = asyncio.run(
-        _await_admission(selected, previous_run, process, clock, log), loop_factory=loop_factory
+        _await_admission(selected, previous_run, process, clock, log, deadline),
+        loop_factory=loop_factory,
     )
     warnings = []
     if admitted is None:
@@ -261,9 +267,13 @@ def _launch(
 
 
 async def _await_admission(
-    selected: CrawlFile, previous_run: int, process: Process, clock: Clock, log: Path
+    selected: CrawlFile,
+    previous_run: int,
+    process: Process,
+    clock: Clock,
+    log: Path,
+    deadline: float,
 ) -> tuple[int, int] | None:
-    deadline = clock.monotonic() + _START_WINDOW
     while True:
         # Observe exit before opening the snapshot. A child that commits and immediately
         # exits must still be confirmed by its persisted run.

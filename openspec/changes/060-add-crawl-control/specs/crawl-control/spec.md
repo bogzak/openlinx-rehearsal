@@ -40,6 +40,9 @@ A Crawl's Crawl State is `crawl.state` from `015-add-crawl-store`: `running`, `s
 - **THEN** `linx status --crawl <id>` prints `"state": "running"`
 
 ### Requirement: Background Crawls
+
+**In short:** The parent reports admission or uncertainty within the launch window.
+
 `linx crawl … --detach` SHALL validate its arguments exactly like a foreground `linx crawl`, with the same error codes and exit codes. It SHALL then start a separate background process that creates the Crawl, with an id that the detaching Command reserved by creating `<crawl id>.log` (see `crawl-store`'s "Crawl ids"), and runs it to its end. Within 10 seconds, the Command SHALL:
 1. print on stdout `{"crawl_id", "state", "run", "pid", "crawl_file", "log_file", "warnings", "hint"}`
 2. exit with code 0
@@ -49,6 +52,10 @@ The fields are:
 - `run`: 1.
 - `pid`: the background process id.
 - `hint`: names `linx status --crawl <crawl id>` and `linx stop --crawl <crawl id>`.
+
+The launch window SHALL include time spent starting the child for both
+`crawl --detach` and `resume --detach`. The Commands in `hint` SHALL keep the
+selected file and explicit Workspace as described for Status.
 
 Other rules:
 - **Paths:** they SHALL be absolute.
@@ -217,7 +224,12 @@ Where `urls` and `status_classes` come from depends on the Crawl State:
 
 Time between runs SHALL be excluded. `elapsed_is_approximate` and `average_rate_is_approximate` SHALL both be `true` if any run was interrupted, including after a resume and when `average_rate` is null, and SHALL both be `false` otherwise.
 
-`hint` SHALL be a next-step command:
+The next-step Command in `hint` SHALL select the same Crawl. The examples
+below use a Crawl id. After selection by path, the Command SHALL use the
+absolute path instead, including for a copy with the original id. If given
+an explicit Workspace, the Command SHALL include `--workspace` with its
+absolute root. Paths SHALL be quoted as needed for a POSIX shell or for
+PowerShell on Windows.
 - `running`: `linx stop --crawl <crawl id>`
 - `stopped` by `max_urls`: `linx resume --crawl <crawl id> --max-urls <higher>`
 - `stopped` otherwise, `interrupted` or `failed`: `linx resume --crawl <crawl id>`

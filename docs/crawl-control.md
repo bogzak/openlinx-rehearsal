@@ -261,7 +261,8 @@ returns `detach_failed` before starting a child. Resume in the foreground
 or give the closed database a separate filename.
 
 If the process exits before recording its run, `detach_failed` gives the log
-path. If the start is still unconfirmed after 10 seconds, `detach_unconfirmed`
+path. For both Crawl and Resume, the 10-second wait includes time spent starting
+the child. If the start is still unconfirmed, `detach_unconfirmed`
 accompanies null values for `state` and `pid`. Check Status and the log before
 trying again. The crawl file may still be getting created.
 
@@ -279,3 +280,20 @@ in a new process group with a hidden console.
 process when it closes. For a Crawl that must survive the launching session,
 use a normal terminal if you receive this warning or your environment ends
 background processes.
+
+### Working from an agent sandbox
+
+A sandbox can deny network access or end a child when the session closes.
+Ask for network access before starting a Crawl. If the background process
+must outlive the session, give the user a command to run from a normal
+terminal in the same Workspace. Agree on the site and budget first. Keep
+credentials out of shared commands.
+
+```sh
+linx crawl https://example.com/ --max-urls 10 --workspace-name example --detach
+```
+
+Ask for the returned `crawl_file` or the Workspace and `crawl_id`. With
+access to the same files, check Status before reading the summary or
+Issues. If the launch result was lost, check for the Crawl before starting
+another one. The automated [Hand-off](skill.md) is planned for v0.2.

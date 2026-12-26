@@ -63,7 +63,7 @@ The OS releases the claim when a process dies, so "`running` and nobody holds th
 4. **The parent spawns the child** with `sys.executable -m openlinx crawl --_run-detached <id>`. The child's stdout and stderr go to the log file, and stdin comes from the null device.
 5. **The parent passes the rest through the environment:** the original argv (for `crawl.command_argv`) and the secret values, in a single JSON variable that the child removes from its own environment after reading it. This is an internal hand-over, not a settings source.
 6. **The child creates the Crawl with the reserved id,** holding the writer claim from the first moment, through `020`'s Crawl Service: `plan_crawl` again from the handed-over argv, then the start operation with the chosen id, so a detached Crawl builds its `CrawlContext` in the same place as a foreground one (`020` D15), and its `StopSignal` is the one the control check sets (D6). It writes `seeds` from the hand-over file (v0.2, List mode) and deletes that file, then writes its `crawl_runs` row, whose `pid` is its own `os.getpid()`.
-7. **The parent polls** every 100 ms, for up to 10 seconds, for that row, and prints the `pid` the row records, never the one `Popen` returned (D4). Then:
+7. **The parent polls** every 100 ms for that row with the time left in the 10-second launch window, and prints the `pid` the row records, never the one `Popen` returned (D4). Then:
    - a row appears: `state: "running"`
    - the child exits first: `detach_failed`
    - 10 seconds pass: `state: null` with `detach_unconfirmed`
