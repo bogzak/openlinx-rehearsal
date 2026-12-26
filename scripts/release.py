@@ -305,9 +305,17 @@ def _verify_installer_versions(checkout: Path, version: str) -> None:
         path = scripts / name
         if scripts.is_symlink() or path.is_symlink() or not path.is_file():
             raise ValueError(f"{name}: expected a regular installer file")
-        pins = re.findall(assignment, path.read_text(encoding="utf-8"), re.MULTILINE)
+        source = path.read_text(encoding="utf-8")
+        pins = re.findall(assignment, source, re.MULTILINE)
         if pins != [expected]:
             raise ValueError(f"{name}: expected one version pin for {version}, found {pins!r}")
+        # A literal requirement can override the default even with a correct assignment.
+        for line in source.splitlines():
+            if line.lstrip().startswith("#"):
+                continue
+            for pin in re.findall(r"(?i)\bopenlinx\s*==\s*(v?[0-9][a-z0-9.!+_-]*)", line):
+                if pin != version:
+                    raise ValueError(f"{name}: expected openlinx=={version}, found openlinx=={pin}")
 
 
 def _verify_build_backend(checkout: Path, requested_version: str) -> str:

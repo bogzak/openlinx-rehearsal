@@ -25,7 +25,9 @@ uv lock --check
 
 Set `OPENLINX_VERSION` in [install.sh](../scripts/install.sh) and
 `$OpenLinxVersion` in [install.ps1](../scripts/install.ps1) to the same package
-version. Check that the installer URLs in the guide use the corresponding tag.
+version. Use these variables in the install commands. The build rejects
+conflicting literal requirements such as `openlinx==0.1.0rc2` in a
+`0.1.0rc1` installer. Check that the installer URLs in the guide use the corresponding tag.
 Regenerate the repository Skill from this checkout and verify it.
 
 ```sh

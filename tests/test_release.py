@@ -294,7 +294,9 @@ def test_a_deletion_event_cannot_release_a_recreated_tag(tmp_path: Path) -> None
     assert deleted.stdout == ""
 
 
-def _build_checkout(path: Path, *, different_pin: str | None = None) -> tuple[Path, str]:
+def _build_checkout(
+    path: Path, *, different_pin: str | None = None, inline: bool = False
+) -> tuple[Path, str]:
     repo = _repository(path)
     package = repo / "src" / "openlinx"
     package.mkdir(parents=True)
@@ -308,8 +310,14 @@ def _build_checkout(path: Path, *, different_pin: str | None = None) -> tuple[Pa
     (repo / "scripts").mkdir()
     for name in ("install.sh", "install.ps1"):
         installer = (REPO_ROOT / "scripts" / name).read_bytes()
-        pin = b"0.1.0rc2" if name == different_pin else b"0.1.0rc1"
-        (repo / "scripts" / name).write_bytes(installer.replace(__version__.encode(), pin))
+        installer = installer.replace(__version__.encode(), b"0.1.0rc1")
+        if name == different_pin:
+            if inline:
+                argument = b"$expected" if name == "install.ps1" else b"$OPENLINX_VERSION"
+                installer = installer.replace(b"openlinx==" + argument, b"openlinx==0.1.0rc2")
+            else:
+                installer = installer.replace(b"0.1.0rc1", b"0.1.0rc2")
+        (repo / "scripts" / name).write_bytes(installer)
     shutil.copyfile(REPO_ROOT / ".gitattributes", repo / ".gitattributes")
     _git(repo, "add", "pyproject.toml", "src", "scripts", ".gitattributes")
     _git(repo, "commit", "--no-gpg-sign", "-m", "source")
@@ -395,8 +403,9 @@ def test_release_artifacts_agree_with_the_tag(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 @pytest.mark.parametrize("name", ["install.sh", "install.ps1"])
-def test_installer_version_differs(tmp_path: Path, name: str) -> None:
-    repo, source = _build_checkout(tmp_path / "project", different_pin=name)
+@pytest.mark.parametrize("inline", [False, True], ids=["constant", "command"])
+def test_installer_version_differs(tmp_path: Path, name: str, inline: bool) -> None:
+    repo, source = _build_checkout(tmp_path / "project", different_pin=name, inline=inline)
     output = tmp_path / "bundle"
     # A local correction cannot repair the script in the tagged commit.
     script = repo / "scripts" / name
