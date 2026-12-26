@@ -195,10 +195,13 @@ unreachable, and fetches robots.txt again for each origin it requests. URLs with
 a recorded response keep their results. Proxy environment variables are read
 again from the resuming process.
 
-If Resume reports `secrets_required` (exit 2), set the indicated credential
-in the Workspace settings file named by the hint. Start a new Crawl of the same
-Seed with `linx crawl <url>`. Use `--workspace` to select that Workspace when
-running from elsewhere. The previous Crawl remains available for queries.
+If Resume reports `secrets_required` (exit 2), start a new Crawl with the
+same Seed. Set the indicated credential in the site's own settings file.
+For a legacy or copied file with no site Workspace, run `linx init` in a
+separate folder and store the setting there. Avoid global credentials as
+other sites can inherit them. Editing settings cannot restore the redacted
+values in the old Crawl. The CLI does not accept `--auth`, `--header` or
+`--proxy` on Resume in v0.1.
 
 If the Crawl reached its URL limit, follow the hint from Status or
 `limit_reached` and pass a higher `--max-urls`. Use `--concurrency` or `--rate`

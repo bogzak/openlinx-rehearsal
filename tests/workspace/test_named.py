@@ -8,7 +8,7 @@ from openlinx.output.reporter import Collected
 from openlinx.services.settings import default_tables
 from openlinx.services.workspace import InitRequest, init_workspace
 from openlinx.workspace.creation import create_data_folder
-from openlinx.workspace.discovery import named_workspace, resolve_workspace
+from openlinx.workspace.discovery import crawl_folders, named_workspace, resolve_workspace
 from openlinx.workspace.settings import load_settings
 from tests.support.filesystem import before_open, file_symlink
 from tests.support.workspace import TempWorkspace
@@ -118,18 +118,22 @@ def test_named_workspace_refuses_managed_links(
     assert raised.value.diagnostic.details["path"] == str(link)
 
 
-@pytest.mark.parametrize("linked_home", [False, True])
+@pytest.mark.parametrize("alias_of", ["none", "home", "prefix", "sites"])
 def test_init_by_path_cannot_resolve_away_a_linked_site(
-    temp_workspace: TempWorkspace, linked_home: bool
+    temp_workspace: TempWorkspace, alias_of: str
 ) -> None:
     home = temp_workspace.home
-    if linked_home:
+    sites = home / ".openlinx" / "workspaces"
+    sites.mkdir(parents=True)
+    file_symlink(sites / "shop", str(temp_workspace.root))
+    shop = sites / "shop"
+    if alias_of != "none":
         alias = home.with_name("alias")
-        file_symlink(alias, str(home))
-        home = alias
-    shop = home / ".openlinx" / "workspaces" / "shop"
-    shop.parent.mkdir(parents=True)
-    file_symlink(shop, str(temp_workspace.root))
+        prefix = sites if alias_of == "sites" else home
+        file_symlink(alias, str(prefix))
+        shop = alias / shop.relative_to(prefix)
+        if alias_of == "home":
+            home = alias
     request = InitRequest(cwd=temp_workspace.root, home=home, workspace=shop)
 
     with pytest.raises(OpenLinxError) as raised:
@@ -206,3 +210,20 @@ def test_a_link_inserted_while_creating_the_global_folder_cannot_receive_a_site(
 
     assert raised.value.code == "workspace_not_writable"
     assert list(temp_workspace.root.iterdir()) == []
+
+
+def test_a_linked_sibling_does_not_hide_existing_crawls(temp_workspace: TempWorkspace) -> None:
+    home = temp_workspace.home
+    sites = home / ".openlinx" / "workspaces"
+    (sites / "shop" / "crawls").mkdir(parents=True)
+    (sites / "other").mkdir()
+    file_symlink(sites / "other" / "crawls", str(temp_workspace.root))
+    workspace = resolve_workspace(cwd=home, home=home, flag=None)
+
+    assert list(crawl_folders(workspace)) == [
+        home / ".openlinx" / "crawls",
+        sites / "shop" / "crawls",
+    ]
+    with pytest.raises(OpenLinxError) as error:
+        named_workspace(home, "other")
+    assert error.value.code == "workspace_not_writable"

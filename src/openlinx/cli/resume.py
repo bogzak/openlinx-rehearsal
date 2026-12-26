@@ -66,7 +66,7 @@ def resume(
     from openlinx.store.identity import check_crawl_id, verify_file_identity
     from openlinx.store.records import CrawlFileIdentity
     from openlinx.store.selection import resolve_crawl
-    from openlinx.workspace.discovery import resolve_workspace
+    from openlinx.workspace.discovery import recovery_workspace, resolve_workspace
 
     invocation: Invocation = ctx.obj
     workspace_dir = workspace_path(workspace_dir, workspace_name)
@@ -115,11 +115,17 @@ def resume(
             raise
         diagnostic = error.diagnostic
         key = diagnostic.details["key"]
+        recovery = recovery_workspace(workspace, selected.path)
+        where = (
+            f"the Workspace settings file {recovery.settings_file}"
+            if recovery is not None
+            else f"a local Workspace's settings file (run {COMMAND_NAME} init in an empty folder)"
+        )
         raise OpenLinxError(
             SECRETS_REQUIRED,
             diagnostic.message,
             hint=(
-                f"Set {key} in the Workspace settings file {workspace.settings_file}. "
+                f"Set {key} in {where}. "
                 f"Start a new Crawl from the same Seed with {COMMAND_NAME} crawl <url> "
                 "in that Workspace. Use --workspace when running from elsewhere."
             ),

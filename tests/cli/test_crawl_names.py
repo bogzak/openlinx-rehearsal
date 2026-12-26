@@ -96,3 +96,22 @@ def test_a_linked_site_cannot_redirect_a_write(temp_workspace: TempWorkspace) ->
     result = run_cli("crawl", "https://shop.example.com/", "--crawl-name", "spring")
     assert (result.exit_code, result.errors()[0]["code"]) == (7, "workspace_not_writable")
     assert list(temp_workspace.root.iterdir()) == []
+
+
+def test_an_invalid_label_is_reported_before_settings(temp_workspace: TempWorkspace) -> None:
+    settings = temp_workspace.root / "openlinx.toml"
+    settings.write_text("[crawl]\nmax_urls = -2\n", encoding="utf-8")
+    result = run_cli("crawl", "https://example.com/", "--crawl-name", "../copy")
+    [error] = result.errors()
+    assert (result.exit_code, error["code"]) == (2, "invalid_value")
+    assert "--crawl-name" in error["message"]
+    assert not (temp_workspace.root / ".openlinx").exists()
+
+
+def test_an_invalid_ipv6_prefix_is_not_a_crawl(temp_workspace: TempWorkspace) -> None:
+    folder = temp_workspace.home / ".openlinx" / "crawls"
+    folder.mkdir(parents=True)
+    (folder / "ipv6~ab-20260927-110000-bbbb.sqlite").write_bytes(b"other file")
+    result = run_cli("status")
+    [error] = result.errors()
+    assert (result.exit_code, error["code"]) == (4, "no_crawls")

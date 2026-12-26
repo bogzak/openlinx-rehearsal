@@ -220,6 +220,43 @@ def test_resume_requires_fresh_secrets_before_launch(
     assert file.read_bytes() == before
 
 
+def test_global_resume_points_to_the_site_settings(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    site = fixture_site(Site({"/": Page(body='<a href="/sale">Sale</a>')}))
+    assert run_cli("init", "--workspace-name", "shop").exit_code == 0
+    started = run_cli(
+        "crawl",
+        site.url("/"),
+        "--workspace-name",
+        "shop",
+        "--max-urls",
+        "1",
+        "--auth",
+        "alice:fixture",
+        "--in-process",
+    )
+    assert started.exit_code == 0, started.stderr
+    crawl_id = started.json()["crawl_id"]
+    result = run_cli("resume", "--crawl", crawl_id, "--max-urls", "2")
+    [error] = result.errors()
+    assert (result.exit_code, error["code"]) == (2, "secrets_required")
+    data = temp_workspace.home / ".openlinx"
+    settings = data / "workspaces" / "shop" / "openlinx.toml"
+    _assert_recovery_hint(error["message"], error["hint"], "auth", settings)
+    assert str(data / "openlinx.toml") not in error["hint"]
+
+    # A legacy file has no site directory. Do not send credentials to
+    # every site that inherits global settings.
+    legacy = data / "crawls" / f"{crawl_id}.sqlite"
+    Path(started.json()["crawl_file"]).rename(legacy)
+    retry = run_cli("resume", "--crawl", crawl_id, "--max-urls", "2")
+    [legacy_error] = retry.errors()
+    assert legacy_error["code"] == "secrets_required"
+    assert "linx init" in legacy_error["hint"]
+    assert str(data / "openlinx.toml") not in legacy_error["hint"]
+
+
 def _assert_recovery_hint(message: str, hint: str, key: str, settings: Path) -> None:
     credential = {
         "auth": r"Basic Auth(?: credentials)?",

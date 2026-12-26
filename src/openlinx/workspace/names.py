@@ -2,6 +2,7 @@
 
 import re
 from hashlib import sha256
+from ipaddress import IPv6Address
 from urllib.parse import urlsplit
 
 from openlinx.crawl.urls import InvalidUrl, parse_seed
@@ -33,7 +34,15 @@ def supplied_name(name: str, flag: str) -> str:
 
 
 def storage_label(name: str) -> bool:
-    return portable_name(name) or _GENERATED.fullmatch(name) is not None
+    if _GENERATED.fullmatch(name) is None:
+        return portable_name(name)
+    if not name.startswith("ipv6~"):
+        return True
+    address = name.removeprefix("ipv6~").replace("-", ":")
+    try:
+        return str(IPv6Address(address)) == address
+    except ValueError:
+        return False
 
 
 def seed_label(seed: str) -> str:

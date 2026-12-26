@@ -47,7 +47,11 @@ def crawl_folders(workspace: Workspace, *, shared: bool = False) -> Iterator[Pat
             if not storage_label(entry.name) or not entry.is_dir(follow_symlinks=False):
                 continue
             root = Path(entry.path)
-            if S_ISDIR(managed_mode(root)) and S_ISDIR(managed_mode(root / "crawls")):
+            # A linked sibling is outside the search. An explicit selection
+            # still diagnoses the same link instead of following it.
+            if S_ISDIR(managed_mode(root, skip_link=True)) and S_ISDIR(
+                managed_mode(root / "crawls", skip_link=True)
+            ):
                 yield root / "crawls"
 
 
@@ -101,12 +105,14 @@ def _check_data_dir(folder: Path) -> None:
     managed_mode(folder / SETTINGS_FILE_NAME)
 
 
-def managed_mode(path: Path) -> int:
+def managed_mode(path: Path, *, skip_link: bool = False) -> int:
     """Return zero for a missing component and refuse redirects, even dangling ones."""
     try:
         info = path.lstat()
         attributes = getattr(info, "st_file_attributes", 0)
         if S_ISLNK(info.st_mode) or attributes & FILE_ATTRIBUTE_REPARSE_POINT:
+            if skip_link:
+                return 0
             raise OSError(errno.ELOOP, "Unexpected link or reparse point", path)
     except FileNotFoundError:
         return 0
@@ -163,19 +169,36 @@ def _marker_mode(path: Path) -> int:
 
 
 def _resolve_paths(path: Path, home: Path) -> tuple[Path, Path]:
-    # Resolving first would erase a link that redirects a managed path outside the tree.
-    absolute = Path(os.path.normpath(path.absolute()))
-    resolved_home = home.resolve()
-    data = home.absolute() / DATA_DIR_NAME
-    if not absolute.is_relative_to(data):
-        data = resolved_home / DATA_DIR_NAME
-    if absolute.is_relative_to(data):
-        managed_mode(data)
-        for component in absolute.relative_to(data).parts:
-            data /= component
-            managed_mode(data)
-        path = absolute
-    return path.resolve(), resolved_home
+    # Resolve external aliases before inspecting their children. Resolving
+    # the whole path first could hide a second link inside a managed folder.
+    home = home.resolve()
+    data = home / DATA_DIR_NAME
+    absolute = path.absolute()
+    current = Path(absolute.anchor)
+    for name in absolute.parts[1:]:
+        if name == "..":
+            current = current.parent
+            continue
+        current /= name
+        if current.is_relative_to(data):
+            managed_mode(current)
+        elif current.is_symlink() or current.is_junction():
+            current = current.resolve()
+    return current.resolve(), home
+
+
+def recovery_workspace(workspace: Workspace, file: Path) -> Workspace | None:
+    """Never suggest sharing a Crawl's credentials across unrelated sites."""
+    if not workspace.is_global:
+        return workspace
+    root = file.parent.parent
+    if (
+        root.parent == workspace.data_dir / "workspaces"
+        and file.parent.name == "crawls"
+        and storage_label(root.name)
+    ):
+        return named_workspace(workspace.root, root.name)
+    return None
 
 
 def target_workspace(*, cwd: Path, flag: Path | None, home: Path) -> Workspace:

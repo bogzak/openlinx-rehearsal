@@ -60,6 +60,7 @@ from openlinx.workspace.discovery import (
     resolve_workspace,
     workspace_for_seed,
 )
+from openlinx.workspace.names import supplied_name
 from openlinx.workspace.settings import Settings, load_settings, refused_given_value
 from openlinx.workspace.tables import SecretPolicy, SettingsTables
 
@@ -154,6 +155,8 @@ def plan_crawl(request: CrawlRequest, tables: SettingsTables | None = None) -> C
     # The call's own input first: the Seed, stripped once the settings are read, and the
     # flags that conflict.
     initial_seed = _seed(request.seed, None)
+    if request.crawl_name is not None:
+        supplied_name(request.crawl_name, "--crawl-name")
     flags = _with_subdomains(request.flags) if request.subdomains else request.flags
     workspace = (
         requested_workspace(request.home, request.workspace, request.workspace_name)
