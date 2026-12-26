@@ -126,6 +126,7 @@ def _module_origins(stderr: str) -> dict[str, str | None]:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX terminal")
+@pytest.mark.slow
 def test_help_starts_light(monkeypatch: pytest.MonkeyPatch) -> None:
     for key in list(os.environ):
         if key.startswith("COVERAGE_PROCESS_"):

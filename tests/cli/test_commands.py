@@ -308,6 +308,7 @@ def test_detection_signals_change_nothing() -> None:
     assert (signalled.stdout == plain.stdout, plain.exit_code, signalled.exit_code) == (True, 0, 0)
 
 
+@pytest.mark.slow
 def test_terminal_signals_leave_agent_output_alone() -> None:
     without = {k: v for k, v in os.environ.items() if k not in ("TERM", "NO_COLOR")}
     plain = run_cli_process("commands", env=without)

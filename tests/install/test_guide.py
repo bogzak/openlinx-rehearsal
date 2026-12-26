@@ -63,8 +63,9 @@ def test_guide_explains_the_pipx_prerequisite_before_the_command() -> None:
     before, separator, _ = examples.partition("pipx install ")
     assert separator
     assert re.search(
-        r"\b(?:install|set up) Python 3\.14 before (?:running|using) pipx\b",
-        " ".join(before.split()),
+        r"(?:^|\n\n|[.!?] )(?:Alternatively, )?(?:install|set up) Python 3\.14 "
+        r"before (?:running|using) pipx\b",
+        re.sub(r"(?<!\n)\n(?!\n)", " ", before),
         re.I,
     )
 

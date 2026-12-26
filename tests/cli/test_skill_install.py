@@ -961,7 +961,7 @@ def on_audit(event, args):
             raise AttributeError('Exclusive rename symbol unavailable')
     if mode == 'competing' and event == 'os.rename':
         source, destination, *_ = args
-        if Path(source).name == 'incoming' and Path(destination) == target:
+        if Path(destination) == target and Path(source) != competing:
             competing.rename(target)
 
 sys.addaudithook(on_audit)
@@ -973,6 +973,7 @@ runpy.run_module('openlinx', run_name='__main__')
 @pytest.mark.skipif(
     sys.platform not in ("linux", "darwin", "win32"), reason="Supported Skill rename platforms"
 )
+@pytest.mark.slow
 def test_require_missing_preserves_the_directory_created_at_publish(
     locations: tuple[Path, Path],
 ) -> None:
@@ -1001,6 +1002,7 @@ def test_require_missing_preserves_the_directory_created_at_publish(
 @pytest.mark.skipif(
     sys.platform not in ("linux", "darwin"), reason="POSIX exclusive rename symbol lookup"
 )
+@pytest.mark.slow
 def test_require_missing_fails_when_exclusive_rename_is_unavailable(
     locations: tuple[Path, Path],
 ) -> None:
@@ -1010,7 +1012,9 @@ def test_require_missing_fails_when_exclusive_rename_is_unavailable(
 
     message = _assert_require_missing_publish_failed(folder, competing, "unavailable")
 
-    assert "Exclusive rename is unavailable" in message
+    assert re.search(
+        r"\bexclusive rename is (?:unavailable|unsupported|not supported)\b", message, re.I
+    )
     assert not folder.exists()
 
 

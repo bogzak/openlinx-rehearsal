@@ -38,6 +38,7 @@ sys.exit(result.returncode)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Native Windows console")
+@pytest.mark.slow
 def test_windows_console(tmp_path: Path) -> None:
     result = subprocess.run(
         [sys.executable, "-c", _READ_GUIDE],

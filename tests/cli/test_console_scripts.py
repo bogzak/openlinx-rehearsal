@@ -76,6 +76,7 @@ def test_usage_names_the_script_that_ran() -> None:
 
 
 @pytest.mark.parametrize("name", ["linx", "openlinx"])
+@pytest.mark.slow
 def test_redirected_help_is_complete(
     name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

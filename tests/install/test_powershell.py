@@ -1056,7 +1056,20 @@ def test_windows_user_path(
     lines = result.stdout.splitlines()
     assert f'$env:Path = "{tools};$env:Path"' in lines
     assert lines.count(f"added: {tools}") == 1
-    _check_installed_cli(env, "OpenLinx 0.1.0rc1")
+
+    # A child inherits our stale PATH. Resolve linx against the persisted PATH in a fresh shell.
+    fresh = _run(
+        powershell,
+        env,
+        "-Command",
+        "$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + "
+        "[Environment]::GetEnvironmentVariable('Path', 'User'); "
+        "$command = Get-Command linx -ErrorAction Stop; "
+        r"if ($command.Path -ne ($env:UV_TOOL_BIN_DIR + '\linx.exe')) { exit 94 }; "
+        "linx --version; exit $LASTEXITCODE",
+    )
+    assert fresh.returncode == 0, (fresh.stdout, fresh.stderr)
+    assert fresh.stdout.splitlines() == ["OpenLinx 0.1.0rc1"]
 
 
 def _check_installed_cli(env: dict[str, str], expected: str) -> None:

@@ -11,7 +11,10 @@ from tests.cli.terminal import run_on_terminal
 from tests.support.cli import REPO_ROOT, RUN_EXAMPLE_APP
 from tests.support.project import project_version
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX terminal")
+pytestmark = [
+    pytest.mark.slow,
+    pytest.mark.skipif(sys.platform == "win32", reason="POSIX terminal"),
+]
 
 
 @pytest.fixture(autouse=True)
