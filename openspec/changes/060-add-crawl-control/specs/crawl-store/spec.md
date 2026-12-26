@@ -8,9 +8,9 @@ A crawl id SHALL consist of:
 - a hyphen
 - 4 random characters from `0123456789abcdefghjkmnpqrstvwxyz`
 
-An id SHALL count as taken in a Workspace when `<id>.sqlite`, the writer claim's file `<id>.lock` or the log file `<id>.log` exists in its `crawls/` folder. A new id SHALL never be a taken one: new random characters SHALL be drawn until it is not, and the crawl file SHALL be created exclusively, so two processes can never create the same id.
+An id SHALL count as taken in a Workspace when a database for that id, the writer claim's file `<id>.lock` or the log file `<id>.log` exists in its `crawls/` folder. A new id SHALL never be a taken one: new random characters SHALL be drawn until it is not, and the crawl file SHALL be created exclusively, so two processes can never create the same id.
 
-A process MAY reserve a new id by creating `<id>.log` exclusively, and then create the Crawl with that chosen id (`060-add-crawl-control`'s background Crawls). Creating a Crawl with a chosen id SHALL fail with the error code `crawl_id_taken` (exit code 5, because another process made that Crawl), and create nothing, when `<id>.sqlite` exists.
+A process MAY reserve a new id by creating `<id>.log` exclusively, and then create the Crawl with that chosen id (`060-add-crawl-control`'s background Crawls). Creating a Crawl with a chosen id SHALL fail with the error code `crawl_id_taken` (exit code 5, because another process made that Crawl), and create nothing, when a database for that id exists.
 
 #### Scenario: Id from the start time
 - **WHEN** a Crawl is created at `2026-09-27T14:03:12.345Z`, and the random source yields `k3f9`
@@ -39,7 +39,7 @@ A process MAY reserve a new id by creating `<id>.log` exclusively, and then crea
 ## ADDED Requirements
 
 ### Requirement: A Crawl being created is not latest
-While a process creates a Crawl, its file `<id>.sqlite` exists before its schema is written. The schema is complete when `PRAGMA user_version` holds the schema version, which the creating process writes in the same transaction as the schema, the `crawl` row and the Seeds, so a reader sees either no schema or all of it.
+While a process creates a Crawl, its crawl file exists before its schema is written. The schema is complete when `PRAGMA user_version` holds the schema version, which the creating process writes in the same transaction as the schema, the `crawl` row and the Seeds, so a reader sees either no schema or all of it.
 
 `latest` (see "Selecting a Crawl with --crawl") SHALL skip a file whose schema is not complete while its writer claim `<id>.lock` is held (`crawl-control`'s "One writer per Crawl"), and SHALL select the most recent of the other Crawls, or fail with `no_crawls` when none is left. A file whose schema is not complete while no process holds its claim is broken, and SHALL still be reported as `crawl_file_invalid`, as the scenario "A broken newest file is reported, not skipped" says.
 

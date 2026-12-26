@@ -337,7 +337,7 @@ src/openlinx/
   services/     Workspace, Crawl and Query Services, hook composition and Doctor
   diagnostics/ Doctor checks for a standalone installation
   workspace/    Workspace discovery, settings (openlinx.toml)
-  output/       JSON/table/CSV serialisation, the Reporter, paging, diagnostic codes, exit codes
+  output/       JSON/JSONL/table serialisation, the Reporter, paging, diagnostic codes, exit codes
   store/        public schema, Writer, Query and Issue SQL, read-only access
   crawl/        engine, requester, fetcher, robots and its loader, scope, pages, hooks
   extract/      built-in Page data and Link extractors and handlers

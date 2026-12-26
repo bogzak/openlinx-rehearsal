@@ -138,7 +138,7 @@ If a change needs something another change owns, it depends on that change inste
   - Schema versioning. No migrations before v0.1; the first schema change after v0.1 brings them, with a migration test from every published schema version.
   - `linx schema [TABLE]`, with table order fixed by change number.
   - The `--crawl latest|<id>|<path>` option used by every query Command.
-  - Redaction of secrets in recorded commands and config: whole values (`***`) and URL passwords (`user:***@proxy`). 022 adds the header shape (`Cookie: ***`) in v0.2.
+  - Redaction of secrets in recorded commands and config: whole values (`***`) and URL passwords (`user:***@proxy`). 022 adds redaction for sensitive headers (`Cookie: ***`).
   - Table conventions, and `docs/schema.md` as the contract: the public schema reference of [ADR-0002](docs/adr/0002-sqlite-crawl-store-public-schema.md), in v0.1. It is checked against the declared schema, and a new crawl file against both through `PRAGMA table_info`.
 - **017-speed-up-crawl-writer** (v0.1, from the writer prototype; the store layer only; done):
   - It modifies `crawl-store` and builds on 015's `CrawlWriter` as built. It comes after 015 and before 020, whose per-URL unit uses it.
@@ -179,17 +179,19 @@ If a change needs something another change owns, it depends on that change inste
   - **Unreachable Seed:** the Crawl becomes `failed` and resumable, and the command exits 8.
   - **Robustness and backstops:** one URL never stops the Crawl (counted `parse_failed` and `handler_failed` warnings), parsers tested with hypothesis, hostile fixtures, a network pause (decided 2026-10-14: 10 Internal requests in a row without a response pause the Crawl, which probes the Seed at 5, 10, 20 and 40 seconds and then every 60; an answer resumes it, re-queueing the streak once after an outage; nothing within `--network-wait`, default 1800 seconds, fails it with `site_unreachable`, exit 8, resumable), a per-request watchdog, and a stop that waits 10 seconds and then cancels.
   - Parsing runs in-process.
-- **022-add-fetch-policy** (min in v0.1):
+- **022-add-fetch-policy** (groups 1–14 in the v0.1 candidate):
   - Timeouts, retries with backoff, and redirects followed hop by hop, with every hop recorded.
   - Limits: `--max-redirects`, loop detection, body and URL caps.
   - `--user-agent`.
-  - Compression: gzip, deflate and br. **(v0.2)** zstd.
+  - The Fetcher decodes gzip, deflate, br and zstd. Task 14.8 verified bounded zstd decoding on Python 3.12–3.14 on Windows, macOS and Linux.
   - **TLS trust:** truststore with a certifi fallback, including a speed test.
   - Status and size checks for Resources.
-  - The `response_headers` table, where cookie values are always stored as `***`. No cookies are sent.
+  - The `response_headers` table stores cookie values as `***`. The Crawl never sends cookies set by a response.
   - The standard proxy variables `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` are honoured, the one exception 022 adds to the no-environment-variables rule, and listed under `environment` in `linx commands`, with proxy passwords redacted.
   - HTTPS, virtual hosts and gzip on the fixture site (trustme).
-  - **(v0.2, groups 11–14 complete and archived in PR #42)** Custom headers and basic auth for Internal URLs, safe secret recording and fresh continue inputs, the `--proxy` flag (and `[crawl] proxy`), bounded offered HTTP capability per origin via ALPN (`http_1_1` / `http_2`) while requests stay HTTP/1.1, and bounded zstd decoding. Task 14.8 verified all three Python versions on Windows, macOS and Linux.
+  - `linx crawl` accepts `--header` and `--auth` (Basic Auth) for Internal URLs and their robots.txt, and `--proxy` for all requests. The matching `[crawl]` settings are `header`, `auth` and `proxy`.
+  - The Crawl Service accepts fresh secrets through `CrawlOverrides` when [continuing a Crawl](docs/crawling.md#continuing-a-crawl).
+  - A bounded ALPN probe checks which HTTP version an HTTPS origin offers (`http_1_1` or `http_2`). Requests use HTTP/1.1.
   - **(v0.2)** Bot-challenge detection, with the hostile-site work: a bot-protection or WAF challenge page, recognised by the headers, cookies and body markers of the common CDNs and WAFs, marks its URL `blocked`, never a Page with a missing title or H1. It detects and classifies; it never evades.
   - **(v0.2)** With that detection, an External URL that answers 403 or a challenge is checked again with a browser-like request before it counts as broken. External URLs are already checked with GET, never HEAD.
   - **(v0.2)** Web Bot Auth, opt-in: requests are signed per RFC 9421 (Ed25519, with the public key served from a key directory), so a site owner behind a bot gatekeeper can verify the crawler and allow it. With no key configured, requests go out unsigned.
@@ -248,8 +250,10 @@ If a change needs something another change owns, it depends on that change inste
   - The recorded runs and control requests behind them. **(v0.1.1)** The command recorded for Crawls started through MCP.
   - The **end-to-end CI test** on Windows, macOS and Linux: `crawl --detach` → `status` → `issues`, with a `sql` query while the Crawl is still running, then `stop`.
   - Moved from 015 on 2026-10-05: the writer claim (`crawl_locked`) and liveness, recording a dead Crawl `interrupted`, control writes by processes without the claim, and reserved crawl ids (`<id>.log`, `crawl_id_taken`).
+  - `linx resume` continues a `stopped`, `interrupted` or `failed` Crawl. It accepts a higher `--max-urls` and changes to `--concurrency` and `--rate`.
+  - If the recorded settings need fresh secrets, [Resume](docs/crawl-control.md#resume-a-crawl) reports `secrets_required` (exit 2). Set the indicated credential in the Workspace settings file and start a new Crawl from the same Seed.
+  - **(v0.2)** The [060 draft](openspec/changes/060-add-crawl-control/tasks.md) would let `linx resume` accept `--auth`, `--header` and `--proxy` and reread credentials from `openlinx.toml`.
   - **(v0.2)** Detached List mode, where the parent stores the Seeds before spawning the Crawl.
-  - `resume`. Resume works for `stopped`, `interrupted` and `failed` Crawls, asks again for secrets, and accepts a higher `--max-urls`.
   - **(v0.2)** `crawl --dry-run`: the checked config, the equivalent command, and a URL estimate that may be `null`.
   - **(v0.2)** `crawls list|show|rm`, where `rm` also deletes that Crawl's reports and notes.
 - **070-add-html-report** (v0.2):
@@ -311,8 +315,9 @@ The first release after v0.1. MCP was moved here on 2026-10-01. It builds on the
 
 - **090-add-mcp-server**:
   - `linx mcp --workspace <path>`.
-  - **Tools:** the foreground and the detached crawl, `status` and `stop`, and the v0.1 queries `summary`, `pages`, `page`, `issues`, `sql` and `rules`, plus `schema` and `doctor`.
-  - `resume`. **(v0.2)** the tools of the v0.2 Commands: the dry run, `crawls list`, List and Sitemap modes, and the `report` and `report_brief` tools with inline Report Notes, which come with 070.
+  - **Tools** include `crawl_start` (detached, Follow links mode), `crawl_status`, `crawl_stop` and `crawl_resume`. The server also exposes the v0.1 queries, `schema` and `doctor`.
+  - [090](openspec/changes/090-add-mcp-server/proposal.md) uses the same service as `linx resume --detach`.
+  - **(v0.2)** the tools of the v0.2 Commands: the dry run, `crawls list`, List and Sitemap modes, and the `report` and `report_brief` tools with inline Report Notes, which come with 070.
   - Errors use 010's full diagnostic shape.
   - The `.mcpb` bundle: `scripts/build_mcpb.py`, added to 085's release workflow, so it is attached to every GitHub release from v0.1.1.
   - A `.mcp.json` example and the client config snippets, shipped as docs in `docs/mcp.md`.
@@ -323,8 +328,8 @@ The first release after v0.1. MCP was moved here on 2026-10-01. It builds on the
   - Offer the CLI as a deterministic crawler backend for popular SEO skill packs.
 
 **Re-grounding checklist** (what each change still has to fix or design when it is re-grounded):
-- 090: its `design.md`, `specs/installation/` and `tasks.md` still name 100's `release.yml`, its pin test and 080's plugin. They move to 085's release workflow and to `docs/mcp.md`.
-- 060: `crawls rm` deletes a crawl file together with its SQLite companions (`<id>.sqlite-wal`, `<id>.sqlite-shm`), because reading a crawl file in WAL mode may leave them behind ([docs/crawl-store.md](docs/crawl-store.md)).
+- 090: once 085 and 100 are archived, move the bundle asset scenarios into the `release` delta. Keep the installer pin in `installation`. Check the v0.1.1 tools separately from the v0.2 catalogue.
+- 060: `crawls rm` deletes a crawl file together with its SQLite companions (`-wal` and `-shm` appended to the actual filename), because reading a crawl file in WAL mode may leave them behind ([docs/crawl-store.md](docs/crawl-store.md)).
 - 024 (v0.2): decide whether 020's apex-to-www Scope rule applies to each Seed of List and Sitemap mode.
 - 030 to 050: before v0.1 a change adds no Alembic revision; its tables join the declared schema and `docs/schema.md` in the same slice (015 design D5, D6).
 
@@ -355,7 +360,7 @@ The changes deferred by the 2026-10-05 scope cut come first, then the link-graph
 | # | Change | Capabilities (specs) | Commands | Status |
 |---|---|---|---|---|
 | 024 | `024-add-list-and-sitemap-modes` | `crawl-modes` | `crawl --list`, `crawl --sitemap` | [Draft for v0.2](openspec/changes/024-add-list-and-sitemap-modes/tasks.md). Foreground Follow links mode is available in main. |
-| 060 | `060-add-crawl-control` | `crawl-control` | `crawl --dry-run`, `crawls`, detached List mode | planned, rest after v0.1 |
+| 060 | `060-add-crawl-control` | `crawl-control` | `resume` credential overrides, `crawl --dry-run`, `crawls`, detached List mode | planned, rest after v0.1 |
 | 070 | `070-add-html-report` | `reporting` | `report`, `report brief` | planned |
 | 110 | `110-add-ci-gate` | decided when it is drafted | `diff A B`, `--fail-on`; a GitHub Action | planned, not drafted yet |
 

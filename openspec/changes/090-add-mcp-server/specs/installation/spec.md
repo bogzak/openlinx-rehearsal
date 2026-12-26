@@ -1,29 +1,11 @@
-## MODIFIED Requirements
+## ADDED Requirements
 
-### Requirement: Release workflow
-`.github/workflows/release.yml` SHALL run on pushes of tags that match `v*`, with jobs in this order:
+### Requirement: MCP bundle in the release
 
-| Job | What it does |
-|---|---|
-| `verify` | `scripts/release_check.py` and the test suite |
-| `build` | `uv build` (wheel and sdist), `scripts/build_mcpb.py` from `090-add-mcp-server`, and a `SHA256SUMS` file |
-| `smoke` | the installer smoke tests with the built wheel |
-| `publish` | PyPI trusted publishing, in the `pypi` environment with `id-token: write` and no stored API token |
-| `release` | a GitHub release with the wheel, the sdist, `openlinx-<version>.mcpb`, `install.sh`, `install.ps1` and `SHA256SUMS`, marked as a pre-release when `release_check.py` reports `prerelease: true` |
-
-A failure before `publish` SHALL leave nothing published.
-
-#### Scenario: Tag trigger
-- **WHEN** `.github/workflows/release.yml` is parsed
-- **THEN** `on.push.tags` is `["v*"]`
-
-#### Scenario: Job order
-- **WHEN** the workflow is parsed
-- **THEN** `publish` needs `verify`, `build` and `smoke`, and `release` needs `publish`
-
-#### Scenario: Trusted publishing only
-- **WHEN** the workflow is parsed
-- **THEN** the `publish` job has `permissions.id-token` `write` and `environment` `pypi`, and no step of any job references a secret whose name contains `PYPI`
+Starting in v0.1.1, the release workflow of `085-add-release` SHALL build and
+verify the MCP bundle with the other assets, cover it in `SHA256SUMS` and
+attach it to the GitHub release. Only the wheel and sdist go to PyPI. The
+existing checks and publication order of 085 SHALL still apply.
 
 #### Scenario: Bundle built in the release
 - **WHEN** the workflow is parsed
@@ -31,18 +13,23 @@ A failure before `publish` SHALL leave nothing published.
 
 #### Scenario: Bundle is a release asset
 - **WHEN** the workflow is parsed
-- **THEN** the `release` job uploads `openlinx-<version>.mcpb` together with the wheel, the sdist, both scripts and `SHA256SUMS`
+- **THEN** the `github-release` job uploads `openlinx-<version>.mcpb` together with the wheel, the sdist, both scripts and `SHA256SUMS`
+
+## MODIFIED Requirements
 
 ### Requirement: Supported Python range
-The package SHALL declare `requires-python = ">=3.12,<3.15"` and classifiers for Python 3.12, 3.13 and 3.14. Both install scripts SHALL declare the Python version they pass to `--python` as `3.14`. That version SHALL satisfy `requires-python`, and SHALL equal the `.python-version` of the `090-add-mcp-server` bundle. `docs/installation.md` SHALL explain two reasons for the pin:
-- uv issue #14110
-- the missing Python 3.15 wheels for aiohttp, selectolax, msgspec and zstandard
 
-It SHALL also say that the pin will be raised when those wheels ship.
+**In short:** The selected interpreter must be within the package's tested range.
+
+The package SHALL declare `requires-python = ">=3.12,<3.15"` and classifiers
+for Python 3.12, 3.13 and 3.14. Both scripts SHALL pass the Python line
+from `.python-version`, currently `3.14`. The file
+`packaging/mcpb/.python-version` SHALL select the same line. The guide SHALL explain the pin
+using the supported range and the interpreter exercised in release checks.
 
 #### Scenario: Pins agree
-- **WHEN** `requires-python` from `pyproject.toml`, the Python version declared in both install scripts, and `packaging/mcpb/.python-version` are read
-- **THEN** `requires-python` is `>=3.12,<3.15`, both scripts and `.python-version` say `3.14`, and `3.14` satisfies `requires-python`
+- **WHEN** `requires-python` from `pyproject.toml` and the Python versions declared by both installers and the bundle are read
+- **THEN** `requires-python` is `>=3.12,<3.15`, both scripts and the bundle say `3.14`, and `3.14` satisfies `requires-python`
 
 #### Scenario: Wheel metadata
 - **WHEN** the `Requires-Python` field in the `METADATA` of the wheel built by `uv build` is parsed as a specifier set
@@ -50,4 +37,4 @@ It SHALL also say that the pin will be raised when those wheels ship.
 
 #### Scenario: Pin explained
 - **WHEN** `docs/installation.md` is read
-- **THEN** it contains `#14110` and the names aiohttp, selectolax, msgspec and zstandard
+- **THEN** it names Python 3.14 as the release check interpreter within `>=3.12,<3.15`

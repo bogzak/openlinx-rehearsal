@@ -1,6 +1,6 @@
 > Group 0 covers writer ownership in the existing Crawl Service. Groups 1–11 are Draft. `Green:` names are hints.
 
-Each task below is one vertical TDD slice and one commit. It is done when:
+Drive each scenario from red to green. Related tasks may share a [commit for one outcome](../../../CONTRIBUTING.md#commits-and-pull-requests). A task is done when:
 1. the test for the named scenario, or trivial pair of scenarios, written first at the named seam, fails for the right reason
 2. only enough code is written to make it pass
 3. the [quick checks](../../../CONTRIBUTING.md#checks) and the affected tests pass
@@ -8,7 +8,7 @@ Each task below is one vertical TDD slice and one commit. It is done when:
 
 A slice that needs a new table or column adds it through `018`'s `public_table()`, with its description, and updates `docs/schema.md` in the same commit, so the contract test never goes red. "The slow fixture site" is the one defined in the spec, built with the fixture site's `delay` option.
 
-**Releases:** groups 0–6 are 060-min and `resume`, in v0.1 (ROADMAP). Group 7 is v0.1.1, and groups 8–11 are v0.2; each is marked in its heading, as the spec marks each requirement.
+**Releases:** groups 0–6 are 060-min and `resume`, in v0.1 (ROADMAP). Group 7 is v0.1.1, and groups 8–11 are v0.2 except 8.4. The background command line check in 8.4 belongs with group 5 because new Crawls already accept secrets.
 
 **Order against `020`:** this change starts once `020`'s first pull request (its groups 1–6) is on main, and needs only `015` and `020` (`022` only for task 4.11). A task that needs a later part of `020` says "after `020` task N", and waits until that task is on main. The claim, the control table, dead-process detection and detaching a Crawl that completes need nothing later.
 
@@ -144,7 +144,7 @@ Seams (docs/testing.md):
 - [ ] 8.1 [CLI] Drive "Redacted credentials must be given again": `secrets_required` for secrets that came from flags.
 - [ ] 8.2 [HTTP] Drive "Credentials given again are used".
 - [ ] 8.3 [HTTP] Drive "Credentials from openlinx.toml are read again".
-- [ ] 8.4 [Subprocess] Drive "A secret is not on the background command line": secrets handed over in one environment variable, which the child removes after reading.
+- [ ] 8.4 **v0.1, with group 5** [Subprocess] Drive "A secret is not on the background command line": secrets handed over in one environment variable, which the child removes after reading.
 - [ ] 8.5 Docs: document the credential overrides of `resume` and secrets in `docs/crawl-control.md`.
 - [ ] 8.6 Review: run the code-review skill on group 8's commits, then refactor with the whole suite green.
 

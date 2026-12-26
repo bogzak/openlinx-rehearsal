@@ -49,8 +49,8 @@ The v0.1 writer ownership slice takes the OS claim before creating a crawl file 
 - **`linx stop [--crawl] [--wait <s>]`:** it writes a stop request row, and the Crawl stops gracefully and stays resumable.
 - **`linx resume [--crawl] [--detach]`:**
   - It continues a `stopped`, `interrupted` or `failed` Crawl with its recorded config, and refuses a `completed` one.
-  - The only overrides are `--max-urls`, `--concurrency`, `--rate`, `--auth`, `--header` and `--proxy`.
-  - Secrets given as flags must be given again (`secrets_required`). Secrets from `openlinx.toml` are read again from it.
+  - In v0.1, raise `--max-urls` or change `--concurrency` and `--rate`. A Crawl that needs fresh secrets returns `secrets_required`. Start a new Crawl with the indicated settings.
+  - In v0.2, Resume will also accept `--auth`, `--header` and `--proxy`. Secrets from flags will need fresh values and secrets from `openlinx.toml` will be read again.
 - **`linx crawls list [--state]`, `crawls show <id|latest>`, `crawls rm <id>…`:**
   - `show` includes the recorded command, every run and a re-run command.
   - `rm` also deletes the Crawl's reports folder and its Report Notes, and lists the removed paths.
@@ -93,7 +93,7 @@ The v0.1 writer ownership slice takes the OS claim before creating a crawl file 
   - `020-add-crawl-core`:
     - from its first pull request: the Crawl Service's `plan_crawl` and `start_crawl`, the context builder, `StopSignal`, `TRANSITIONS` and `set_state`, `url_counts()`, the settings registry and the post-crawl passes
     - from its later groups: the `stopped` end and `--max-urls`, robots.txt, `--rate`, the progress counters and events, the failed ends, the network pause, interrupts with the stop's grace period, and the continue operation
-  - `022-add-fetch-policy`: the proxy variables in v0.1, and `--auth`, `--header` and `--proxy` in v0.2.
+  - `022-add-fetch-policy`: the proxy variables and the new Crawl options `--auth`, `--header` and `--proxy` in v0.1. Credential overrides on Resume are a separate part of 060 in v0.2.
   - `024-add-list-and-sitemap-modes`: List mode, and the list and sitemap readers used by the estimate.
   - `050-add-query-and-segments`: the shared Store reader `reading_selected` for reading the selected Crawl in one verified snapshot.
 - **Edits this change makes to others' areas:**
