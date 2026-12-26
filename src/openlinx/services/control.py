@@ -99,6 +99,8 @@ async def _wait_for_stop(
 ) -> tuple[CrawlState, StopReason | None]:
     from openlinx.store.control import observe_stop
 
+    # When one poll would consume the whole wait, leave time to observe a stop before expiry.
+    interval = seconds / 2 if seconds <= _POLL_SECONDS else _POLL_SECONDS
     started = clock.monotonic()
     # A timer can wake late. Only a snapshot observed within the wait budget counts.
     while clock.monotonic() - started <= seconds:
@@ -113,6 +115,6 @@ async def _wait_for_stop(
         elapsed = clock.monotonic() - started
         if elapsed >= seconds:
             break
-        delay = _POLL_SECONDS if elapsed + _POLL_SECONDS <= seconds else seconds - elapsed
+        delay = interval if elapsed + interval <= seconds else seconds - elapsed
         await clock.sleep(delay)
     return "running", None
