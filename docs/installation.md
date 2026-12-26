@@ -49,6 +49,8 @@ or deferred installation. If the script found neither agent, it says
 `No agent detected`. A sample request for your agent appears only when
 this run installed a Skill.
 
+> Crawl https://example.com/ (up to 10 URLs). Show the summary and any Issues.
+
 The scripts print these examples and leave the first Crawl to you. Replace
 `https://example.com/` with a site you have permission to crawl. Run the
 Commands in the same folder to read the summary and Issues from that Crawl.

@@ -248,7 +248,7 @@ print_final_message() {
         '' 'More commands' '  linx --help'
     if [ "$skills" = yes ] && { [ "$claude_skill" = Installed ] || [ "$codex_skill" = Installed ]; }; then
         printf '%s\n' '' 'Ask your agent' \
-            '  Crawl https://example.com/ with a 10-URL limit and summarise the Issues.'
+            '  Crawl https://example.com/ (up to 10 URLs). Show the summary and any Issues.'
     fi
 }
 

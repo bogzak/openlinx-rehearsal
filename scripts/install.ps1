@@ -311,7 +311,7 @@ function Show-InstallResult([string]$Version, [object[]]$Agents) {
     if ($Agents -and $Agents.Outcome -contains 'Installed') {
         ''
         'Ask your agent'
-        '  Crawl https://example.com/ with a 10-URL limit and summarise the Issues.'
+        '  Crawl https://example.com/ (up to 10 URLs). Show the summary and any Issues.'
     }
 }
 

@@ -65,7 +65,8 @@ remain available.
 
 Exactly when this run installed at least one Skill, the message SHALL
 include `Ask your agent` and a single sample request to Crawl
-`https://example.com/` with a 10-URL limit and summarise the Issues.
+`https://example.com/` with a 10-URL limit, show the Crawl summary and list
+any Issues found.
 
 #### Scenario: One Skill installed and another preserved
 - **WHEN** `--yes` or `-Yes` preserves an edited Claude Code destination and successfully writes the missing Codex Skill
