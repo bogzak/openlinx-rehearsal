@@ -12,7 +12,7 @@ with `value`, `default` and `unit`. A Rule without thresholds, such as `title-mi
 `"thresholds": {}`.
 Each threshold's `value` comes from the Workspace settings or falls back to the catalogue
 `default`, which is 60 characters for `title-too-long`'s `max_chars`. Both Commands accept
-`--workspace <dir>`. Each Rule has an `enabled` boolean, which defaults to `true`.
+`--workspace <dir>` or `--workspace-name <name>`. Each Rule has an `enabled` boolean, which defaults to `true`.
 Disabled Rules stay in the list. [Rule settings](rules.md#override-a-threshold)
 Both Commands include the Rule's read-only query as `reproduce_sql`. [Reproducing queries](rules.md#reproducing-queries)
 An unknown id returns `rule_not_found` and directs you to `linx rules list`.
@@ -256,9 +256,26 @@ Each row follows the order of `columns`. `--limit` accepts 1 to 100,000 rows
 and defaults to 1,000. `truncated` indicates that more rows were available.
 Use `urls` for URL outcomes and `links` for individual Links. [Crawl file schema](schema.md)
 
+## Selecting a Workspace
+
+Commands that use a Workspace accept `--workspace <dir>` or
+`--workspace-name <name>`. Supply only one. `linx init` and `linx crawl`
+can create a named Workspace. Other Commands require an existing name.
+With neither flag, the nearest local Workspace takes precedence. Outside
+one, new global Crawls are grouped by Seed host. A global read includes
+the legacy folder and all named sites. [Workspace layout](workspace.md)
+
+Only `linx crawl` takes `--crawl-name <label>`. It replaces the host prefix
+of a new filename and leaves the Workspace and Crawl ID unchanged.
+Neither naming option is a setting in `openlinx.toml`.
+
 ## Selecting a Crawl
 
 Every Command that reads a Crawl takes the global flag `--crawl latest|<id>|<path>`, with the default `latest`. `linx commands` describes it with `"global":true` and `"default":"latest"`. What each value selects, and its errors (`no_crawls`, `crawl_not_found`, `crawl_file_invalid` and `invalid_value`), are in [crawl-store.md](crawl-store.md).
+
+Use the returned `crawl_id` to follow one Crawl or `crawl_file` for its
+absolute path. An ID shared by two files requires an explicit path. This
+also applies if `latest` would select that ID.
 
 If the file becomes unreadable during selection, the diagnostic is
 `crawl_file_invalid` (exit 6), with the selected path in `details.file`. A schema
@@ -459,7 +476,7 @@ Every code is declared once, with its level, its exit code and a description.
 | `invalid_cursor` | error | 2 | a `--cursor` made by a different request, altered, or invalidated by a change to the [Issue list](#listing-issues) or [inlink sort keys](#sorting-pages) |
 | `doctor_checks_failed` | error | 1 | one or more Doctor checks failed. The report is still on stdout |
 | `settings_invalid` | error | 3 | `openlinx.toml` cannot be read or breaks the settings rules |
-| `workspace_not_found` | error | 4 | the `--workspace` folder does not exist |
+| `workspace_not_found` | error | 4 | the selected Workspace does not exist |
 | `rule_not_found` | error | 4 | no Rule has the requested id. Use `linx rules list` to find Rule ids |
 | `workspace_not_writable` | error | 7 | the Workspace folder or its data folder cannot be created or written |
 | `internal_error` | error | 70 | an unexpected failure, which is a bug |

@@ -64,7 +64,9 @@ linx crawl http://127.0.0.1:8000/ --max-urls 10
 
 `init` creates `openlinx.toml` and `.openlinx/` in this Workspace. Save
 the `crawl_id` from the Crawl result and use it in place of `CRAWL_ID`
-throughout this example.
+throughout this example. The `crawl_file` field gives the full path to
+the SQLite file. The pinned archive uses `<id>.sqlite`. In this checkout,
+the same example creates `127.0.0.1-<id>.sqlite` under `.openlinx/crawls/`.
 
 ```sh
 linx summary --crawl CRAWL_ID --top 3

@@ -178,6 +178,11 @@ def test_installed_guidance_uses_available_commands(temp_workspace: TempWorkspac
         assert topic in description.lower()
     references = re.findall(r"\]\((references/[^)]+)\)", body)
     assert len(body.splitlines()) <= 500
+    large = body.split("## Large Crawl\n", 1)[1].split("\n## ", 1)[0]
+    assert "`~/.openlinx/workspaces/<name>/openlinx.toml`" in large
+    assert "`~/.openlinx/openlinx.toml`" in large
+    assert "`--workspace-name`" in large
+    assert "`crawl_file`" in body
     assert set(references) == {
         "references/columns.md",
         "references/commands.md",

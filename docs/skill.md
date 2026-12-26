@@ -129,8 +129,10 @@ linx crawl http://127.0.0.1:8000/ --max-urls 10
 ```
 
 Replace `CRAWL_ID` in both Commands with the `crawl_id` from the JSON result.
-Run them from the same Workspace or pass the same `--workspace` you used to
-start the Crawl.
+Run them from the same Workspace or repeat the original `--workspace` or
+`--workspace-name`. Use the reported `crawl_file` if you need the exact path.
+Older versions may only offer `--workspace`. Check `linx commands` for the
+installed version.
 
 ```sh
 linx summary --crawl CRAWL_ID
@@ -148,8 +150,10 @@ For a large Crawl, pass a user-specified URL request budget as
 starting. Use the final Crawl State and stop reason to describe coverage.
 The Skill includes detached-workflow instructions when the CLI supports
 them. It recommends Status for committed counters during a running Crawl.
-Pass the same `--workspace` to Status, Issues, SQL, Stop and Resume if the
-Crawl selected a Workspace explicitly. When Status reports `max_urls` as
+Keep the Workspace selector for Status, Issues, SQL, Stop and Resume.
+A new global Crawl in this checkout looks for site settings first, then
+uses the global file only if the site file is missing. See
+[Workspace selection](workspace.md). When Status reports `max_urls` as
 the stop reason, agree on a higher URL request budget before continuing
 with `linx resume --crawl <id> --max-urls <higher>` in that Workspace.
 When Status includes `max_urls`, the value records the effective budget for

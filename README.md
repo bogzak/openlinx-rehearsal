@@ -62,7 +62,7 @@ linx issues title-missing --fields address --limit 10
 linx page http://127.0.0.1:8000/sale.html
 ```
 
-Save the `crawl_id` from the Crawl result. In the Summary, expect `crawl.state`
+Save the `crawl_id` and `crawl_file` from the result. In the Summary, expect `crawl.state`
 to be `completed` and `totals.pages` to be 2. `linx rules show title-missing`
 explains the Rule and how to fix a missing title. `linx issues` lists the Issues
 found in this Crawl, one per Rule that fired. `linx issues title-missing`
@@ -73,6 +73,22 @@ and run a new Crawl to verify the change. Use `--crawl` with the saved ID to rea
 the original results. Only crawl sites you own or have permission to crawl.
 Review [how requests are counted](docs/crawling.md#the-url-limit) and
 [how to limit the crawler](docs/crawler.md).
+
+### Where the Crawl is saved
+
+Each Crawl has its own SQLite file. The result gives you the exact path in
+`crawl_file`. In the local Workspace above, this checkout saves the file as
+`.openlinx/crawls/127.0.0.1-<id>.sqlite`.
+
+Without a local Workspace, this checkout groups new Crawls by the Seed host.
+For example, a Crawl of `https://shop.example.org/` goes to
+`~/.openlinx/workspaces/shop.example.org/crawls/shop.example.org-<id>.sqlite`.
+Use `--workspace-name` to group related sites and `--crawl-name` to choose
+the filename prefix. Each new Crawl still gets its own ID.
+
+The pinned GitHub archive above uses `<id>.sqlite` and keeps global Crawls in
+`~/.openlinx/crawls/`. This checkout reads both layouts in place.
+[Workspaces and settings](docs/workspace.md) · [Selecting a Crawl](docs/cli.md#selecting-a-crawl)
 
 ## Work with an agent
 

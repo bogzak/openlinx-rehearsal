@@ -67,6 +67,7 @@ Continue only if it reports {{ product }} {{ version }}.
    `{{ command }} crawl <url> --workspace "<workspace>" --max-urls <requests>`.
    Save `crawl_id` from the JSON result as `<id>`. If no ID was returned, report the error in
    chat and stop. From the selected Workspace, you can omit `--workspace` throughout.
+   For a file path, use the returned `crawl_file`. Do not build it from the ID.
 {% if "summary" in options %}
 2. Read the Summary with `{{ command }} summary --crawl <id> --workspace "<workspace>"`.
 {% endif %}
@@ -85,13 +86,24 @@ Continue only if it reports {{ product }} {{ version }}.
 - For the whole Scope without an explicit budget, check `[crawl].max_urls` in the selected
   Workspace before running `{{ launch }}`. Use the Workspace given by `--workspace` or the
   nearest directory with `{{ settings_file }}` or `{{ data_dir }}/`. Stop the search at the home directory.
+{% if "--workspace-name" in options["crawl"] %}
+- With `--workspace-name`, check `~/{{ data_dir }}/workspaces/<name>/{{ settings_file }}`.
+  Outside a local Workspace, or with the home directory as the Workspace, the default name
+  comes from the Seed host. For example, `shop.example.org` uses that name without a port.
+  Only if the site file is absent, use `~/{{ data_dir }}/{{ settings_file }}`. Never merge the files.
+  Read only the budget you need and keep credentials out of chat.
+{% else %}
   Use the global settings in `~/{{ data_dir }}/{{ settings_file }}` when no local Workspace is
   found or `--workspace` points to the home directory.
+{% endif %}
 - Before launch, tell the user about any configured limit. For example, with `max_urls = 100`,
   the Crawl may stop after 100 URL requests. Omit `--max-urls` to use that Workspace budget.
   With no configured limit, omit `--max-urls` and the Crawl has no URL request limit.
 - Keep the same Workspace for every follow-up Command. Pass the same `--workspace` value
   if you supplied one, and resolve relative paths from the same directory.
+{% if "--workspace-name" in options["crawl"] %}
+  If you selected a name, repeat `--workspace-name` instead. Use one selector at a time.
+{% endif %}
 {% if detached %}
 - Take the returned `crawl_id` and poll `{{ command }} status --crawl <id>`.
 {% endif %}

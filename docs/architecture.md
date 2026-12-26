@@ -53,6 +53,22 @@ the POSIX implementation from the planned Windows and release checks.
 - **Typer's vendored Click** (`typer._click`) is imported only in `openlinx.cli.click_compat`, and `typer` is pinned below the next minor version, so an upgrade touches one module and one pin.
 - **The names:** every name-derived string in `src/` comes from `openlinx.naming`: `COMMAND_NAME` (`linx`), `PACKAGE_NAME` (`openlinx`) and `PRODUCT_NAME` (`OpenLinx`), with the settings file and the data folder made from them.
 
+## Workspace selection
+
+Resolve the Workspace before loading any settings. A path or a name selects
+one explicitly. Otherwise, use the nearest local Workspace and fall back to
+the global Workspace. The home directory itself always means global. For a
+new global Crawl, derive the site directory from the first Seed. Doctor
+makes the same choice for an explicit URL. A named Workspace owns its
+settings as a whole. Only a missing file allows the global file to supply
+settings, so a site file never inherits individual credentials.
+
+Global reads search both the legacy folder and the named sites. A local or
+named read stays in its own folder. The same ID identifies a Crawl and its Resumes
+across these layouts. A detached child checks the path reserved
+by its parent before writing. See [Workspaces](workspace.md) and
+[Crawl selection](cli.md#selecting-a-crawl).
+
 ## Settings
 
 Explicit settings take priority over implicit or default values. Among explicit inputs,
@@ -212,7 +228,10 @@ Frontier ──► Engine ──► Requester ──► Fetcher ──► Page e
 
 ## Crawl store
 
-- **Files:** one SQLite file per Crawl, `<data folder>/crawls/<crawl-id>.sqlite` ([crawl-store.md](crawl-store.md)).
+- **Files.** New Crawls use `<data folder>/crawls/<label>-<id>.sqlite`.
+  Readers also recognise legacy `<id>.sqlite` files. The label is for people.
+  The Store checks the ID in the selected database and leaves existing files
+  in place. [Crawl store](crawl-store.md)
   - WAL lets agents read committed data while the writer works. At creation,
     `store.journal_mode = "auto"` chooses rollback journaling for a UNC path
     and warns with `store_wal_unavailable`. Choose `delete` for other
