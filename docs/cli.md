@@ -84,7 +84,10 @@ Use `linx commands` or the Command's `--help` to see which formats it offers. CS
   {"n":1}
   {"n":2}
   ```
-- **`table`:** a table for people to read. Its layout is not a contract, so agents should never parse it. On a terminal it fits the terminal's width; otherwise it is 120 columns wide, so it looks the same everywhere.
+- **`table`** is for people. Its layout can change, so agents should never parse it.
+  The table fits the terminal width and uses 120 columns when redirected.
+  When the selected fields cannot fit side by side, each item gets a key-value
+  table in field order.
 
 ## Lists: paging, fields and cursors
 

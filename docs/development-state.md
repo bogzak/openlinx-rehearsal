@@ -11,11 +11,13 @@ and [next steps after installation](installation.md#after-installation).
 Both installers still need native results for the final candidate.
 For the current product scope see the [Roadmap](../ROADMAP.md#v01-first-public-pre-release).
 
-The local `fix/crawl-recovery` branch builds on `105-add-first-run`
-at `8e28d2b7`. The [review fixes](../CHANGELOG.md#fixed) cover Seed
-redirects after an outage, request timing, the URL limit and probe memory
-use. The focused Linux cases use the Crawl Service with a virtual clock.
-They have separate coverage from the historical CI results below.
+The local `fix/v01-review` branch builds on `fix/crawl-recovery` at
+`a3aeb0c6` and `105-add-first-run` at `8e28d2b7`. The [review fixes](../CHANGELOG.md#fixed)
+cover package selection, [installer version checks](releasing.md),
+query output, request timing and Crawl recovery. A focused Linux case runs
+the Resume hint on a copy and checks that only that file advances.
+These changes still need review and qualification on the final candidate.
+The historical CI results below cover earlier revisions.
 
 [Main CI](https://github.com/openlinx/openlinx/actions/runs/51395914061)
 passed all nine OS/Python jobs and the Linux installer job. The

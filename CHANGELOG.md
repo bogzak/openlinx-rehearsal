@@ -41,7 +41,16 @@ the [6 December source baseline](https://github.com/openlinx/openlinx/tree/c0162
 - Both installers show how to put the verified `linx` first when another
   copy takes precedence on PATH. An existing user Skill cannot be the
   destination for the CLI. PowerShell reports missing `-Package` values
-  with exit code 2.
+  with exit code 2. The shell installer rejects a second `--package`
+  before it changes the installation.
+- Resume hints keep the selected file and an explicit `--workspace` when
+  a recovered copy shares a Crawl ID with the original.
+- `linx stop --wait 1` checks for a stop during that second. A detached
+  Crawl logs `crawl_started` before a SQLite journal warning.
+- `linx issues <rule-id> --format table` shows the recorded Rule even when
+  filters exclude every Affected URL. Wide tables show each item's fields
+  in order. With `--limit 0`, table and JSON Lines output report a count
+  even for an empty list.
 - A recovered Seed can still redirect from `www` to the main site after
   a robots.txt outage. Long network waits now schedule probes as needed.
 - Slow writes no longer bunch request starts together under `--rate`.
