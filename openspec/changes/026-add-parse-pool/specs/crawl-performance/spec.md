@@ -1,6 +1,6 @@
 ## Purpose
 
-Keep page preparation off the crawl process, so a large Crawl uses several CPU cores while fetching goes on. It also keeps that safe: memory stays bounded, a crashing worker and a Page that takes too long are contained, workers end with their Crawl, and no console windows appear on Windows.
+By default, worker processes prepare Pages while the Crawl fetches more URLs. The pool bounds memory, contains crashes and slow Pages, and shuts down with the Crawl. Its Windows children open no console windows. `--in-process` provides a reference run.
 
 Scenario conventions:
 - `{site}` is the origin of the local fixture site, for example `http://127.0.0.1:8765`.
@@ -11,7 +11,11 @@ Scenario conventions:
 ## ADDED Requirements
 
 ### Requirement: Page preparation in worker processes
-The Crawl SHALL run page preparation (parsing, the link extractor and every registered extractor) in worker processes separate from the crawl process, started with the `spawn` method on every OS. There SHALL be one worker per physical core available to the crawl process minus 2, and at least 1. The `data` of the `crawl_started` event SHALL add `parse_workers`, the number of workers. Extractors and per-response handlers SHALL keep the interface of `020-add-crawl-core`.
+By default, the Crawl SHALL run Page preparation (parsing, the Link extractor and every registered extractor) in separate worker processes started with `spawn` on every OS. With `linx crawl --in-process`, the Crawl SHALL run the same preparation in the Crawl process. Both modes SHALL keep the extractor and per-response handler interfaces of `020-add-crawl-core`.
+
+The default pool SHALL use the physical core count, falling back to half the logical count rounded down if needed. On Python 3.13 and later, the process's available CPU count SHALL cap that count when known. The default pool size SHALL be the resulting count minus two, with a minimum of one worker. If both physical and logical counts are unknown, the pool SHALL use one worker. On Windows before Python 3.13, the pool size SHALL be capped at 62 workers.
+
+The `crawl_started` event SHALL report the number of Page preparation workers in `data.parse_workers`, with `0` for `--in-process`.
 
 #### Scenario: Pages are parsed outside the crawl process
 - **WHEN** an extractor added for the test records the process id it runs in, `/` links to `/about`, and a Crawl of `{site}/` runs
@@ -19,7 +23,11 @@ The Crawl SHALL run page preparation (parsing, the link extractor and every regi
 
 #### Scenario: The number of parse workers is reported
 - **WHEN** `linx crawl {site}/` runs
-- **THEN** `data.parse_workers` of the `crawl_started` event is the number of physical cores available to the crawl process minus 2, and at least 1
+- **THEN** `data.parse_workers` of the `crawl_started` event equals the default pool size calculated above and matches the number of initial workers started
+
+#### Scenario: In-process Crawl reports no parse workers
+- **WHEN** `linx crawl {site}/ --in-process` runs and `/` links to `/a` and `/b`
+- **THEN** `crawl_started` reports `data.parse_workers` = `0` and the Store contains Pages for `/`, `/a` and `/b`
 
 #### Scenario: Pages are parsed in worker processes on Windows (Windows)
 - **WHEN** `linx crawl {site}/` runs as a subprocess on Windows, and `/` links to `/about`
