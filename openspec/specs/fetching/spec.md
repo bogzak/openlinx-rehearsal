@@ -20,7 +20,7 @@ Scenario conventions:
 ### Requirement: User agent
 **In short:** every request identifies OpenLinx by default, with configurable overrides.
 
-Every request, including robots.txt, SHALL carry the `User-Agent` header `OpenLinx/<version> (+https://github.com/openlinx/openlinx/blob/main/docs/crawler.md)` by default, where `<version>` is the tool's version and the URL is the page that tells a site owner what the crawler does and how to limit or block it. `--user-agent <string>` (setting `crawl.user_agent`) SHALL supply its global replacement. From v0.2, an Internal request's custom `User-Agent` SHALL participate in the source precedence below. A value that is empty or only spaces, or holds a character other than visible ASCII, space and tab (RFC 9110's VCHAR, SP and HTAB), SHALL be rejected with exit code 2 and error code `invalid_value` when given by a flag or service input, or `settings_invalid` (exit 3) when given in Workspace settings. The same value validation SHALL apply to a custom `User-Agent`.
+Every request, including robots.txt, SHALL carry the `User-Agent` header `OpenLinx/<version> (+https://github.com/openlinx/openlinx/blob/main/docs/crawler.md)` by default, where `<version>` is the tool's version and the URL is the page that tells a site owner what the crawler does and how to limit or block it. `--user-agent <string>` (setting `crawl.user_agent`) SHALL supply its global replacement. An Internal request's custom `User-Agent` SHALL participate in the source precedence below. A value that is empty or only spaces, or holds a character other than visible ASCII, space and tab (RFC 9110's VCHAR, SP and HTAB), SHALL be rejected with exit code 2 and error code `invalid_value` when given by a flag or service input, or `settings_invalid` (exit 3) when given in Workspace settings. The same value validation SHALL apply to a custom `User-Agent`.
 
 #### Scenario: The default user agent identifies the tool
 - **WHEN** `linx crawl {site}/` runs
@@ -37,7 +37,7 @@ Every request, including robots.txt, SHALL carry the `User-Agent` header `OpenLi
 ### Requirement: Custom headers
 **In short:** custom headers reach each Internal request, while stored metadata hides sensitive values and keeps harmless entries.
 
-**(v0.2)** `--header "Name: Value"` SHALL add a request header. It SHALL be accepted more than once, and its setting `crawl.header` SHALL be a list of `Name: Value` strings. A value without `:` SHALL be rejected with exit code 2 and error code `invalid_value`. Custom headers SHALL be sent only with requests for Internal URLs and their robots.txt, never with requests for External URLs.
+`--header "Name: Value"` SHALL add a request header. It SHALL be accepted more than once, and its setting `crawl.header` SHALL be a list of `Name: Value` strings. A value without `:` SHALL be rejected with exit code 2 and error code `invalid_value`. Custom headers SHALL be sent only with requests for Internal URLs and their robots.txt, never with requests for External URLs.
 
 Header input SHALL split at the first `:`; `Name:Value` and `Name: Value` SHALL both be accepted. Names SHALL be nonempty HTTP tokens, compared without case. Values SHALL reject CR, LF and other characters outside visible ASCII, space and tab before dispatch. Invalid flag/service values SHALL raise `invalid_value` (exit 2); invalid Workspace values SHALL raise `settings_invalid` (exit 3). The effective custom list SHALL contain at most one `User-Agent` entry, even when entries have equal values or a dedicated input would override them; duplicates SHALL be rejected before network access with the same source-specific error. Other accepted repeated custom entries SHALL retain their order and repetitions; no generic comma-joining or last-entry-wins rule SHALL be applied. Repeated `Accept-Encoding` lines have list semantics as specified under Compression. There SHALL be no managed-header denylist that rejects `User-Agent` or `Accept-Encoding` merely by name.
 
@@ -56,7 +56,7 @@ Header input SHALL split at the first `:`; `Name:Value` and `Name: Value` SHALL 
 ### Requirement: Request header precedence
 **In short:** explicit source priority chooses one User-Agent per request without widening custom headers beyond Internal URLs.
 
-**(v0.2)** Every attempt and redirect hop SHALL resolve its final headers from applicable inputs before transport dispatch. An explicitly supplied input SHALL take priority over an implicit/generated default. Among explicit inputs, CLI inputs (or the service's explicit flag-equivalent inputs) SHALL take priority over Workspace inputs; within the same source level, a dedicated input SHALL take priority over a generic header for the same field. An absent CLI option or its parser default SHALL NOT override an explicit Workspace input. Explicitness SHALL follow input presence, not inequality with the default value. These precedence rules SHALL NOT bypass the separately specified auth/Authorization conflict rejection or widen an input's request scope. A CLI `--header` list SHALL replace the entire Workspace `crawl.header` list, not merge individual names into it. Repeated entries in the selected list SHALL preserve their order.
+Every attempt and redirect hop SHALL resolve its final headers from applicable inputs before transport dispatch. An explicitly supplied input SHALL take priority over an implicit/generated default. Among explicit inputs, CLI inputs (or the service's explicit flag-equivalent inputs) SHALL take priority over Workspace inputs; within the same source level, a dedicated input SHALL take priority over a generic header for the same field. An absent CLI option or its parser default SHALL NOT override an explicit Workspace input. Explicitness SHALL follow input presence, not inequality with the default value. These precedence rules SHALL NOT bypass the separately specified auth/Authorization conflict rejection or widen an input's request scope. A CLI `--header` list SHALL replace the entire Workspace `crawl.header` list, not merge individual names into it. Repeated entries in the selected list SHALL preserve their order.
 
 For `User-Agent`, both the selected custom entry and the dedicated `user_agent` input SHALL contribute candidates with their original source priority. At the same source level an explicitly supplied, non-null dedicated `user_agent` SHALL win. An absent/null dedicated setting or its generated default SHALL NOT have that tie-breaking priority. A lower-priority candidate SHALL NOT survive as an additional User-Agent field. The dedicated input applies globally; the custom candidate applies only to Internal URLs. CLI argument order SHALL NOT affect the winner. An explicit dedicated value equal to the generated default is still explicit. Transport defaults SHALL NOT change these outcomes.
 
@@ -148,7 +148,7 @@ A Seed Redirect Chain Page and the robots requests made to check that Page SHALL
 ### Requirement: HTTP basic authentication
 **In short:** basic auth is Internal-only and conflicting custom Authorization is rejected before network access.
 
-**(v0.2)** `--auth <user:password>` (setting `crawl.auth`, marked secret) SHALL send HTTP basic authentication preemptively with every request for an Internal URL and its robots.txt, never with requests for External URLs. The setting SHALL also be accepted from `openlinx.toml`. Recorded config and argv hide it as `***`, in both split and joined argv forms; diagnostics SHALL also hide credentials. Nonempty resolved `crawl.auth` together with a custom `Authorization` header, matched without case, SHALL be rejected with error code `invalid_value` and exit code 2 before any network access, regardless of whether either value came from flags or Workspace settings.
+`--auth <user:password>` (setting `crawl.auth`, marked secret) SHALL send HTTP basic authentication preemptively with every request for an Internal URL and its robots.txt, never with requests for External URLs. The setting SHALL also be accepted from `openlinx.toml`. Recorded config and argv hide it as `***`, in both split and joined argv forms; diagnostics SHALL also hide credentials. Nonempty resolved `crawl.auth` together with a custom `Authorization` header, matched without case, SHALL be rejected with error code `invalid_value` and exit code 2 before any network access, regardless of whether either value came from flags or Workspace settings.
 
 A missing or empty `auth` SHALL disable Basic Auth. An explicit empty input SHALL override lower-priority auth. After source precedence is resolved, disabled auth SHALL be recorded as null in config; its supplied argv value SHALL remain redacted. Continuing a Crawl with disabled auth SHALL NOT require fresh auth. A nonempty value SHALL contain a colon and SHALL split at the first colon; either part MAY be empty and subsequent colons SHALL remain in the password. ASCII control characters (U+0000–U+001F and U+007F) and strings that cannot be strictly encoded as UTF-8 SHALL be rejected before writer or network access: `invalid_value` (exit 2) for flag/service input, `settings_invalid` (exit 3) for Workspace input. Validation diagnostics SHALL NOT quote credentials.
 
@@ -255,7 +255,7 @@ At continue service entry, including direct callers, recorded `request_policy` S
 - **THEN** Internal requests use `User-Agent: Header/1` and External requests use `User-Agent: File/1`; the diagnostic argv does not change the winner
 
 #### Scenario: Continue preserves an Internal Accept-Encoding override
-- **GIVEN** a stopped v0.2 Crawl recorded `header = ["Accept-Encoding: identity", "X-Token: ***"]`
+- **GIVEN** a stopped Crawl recorded `header = ["Accept-Encoding: identity", "X-Token: ***"]`
 - **WHEN** the continue service receives fresh `X-Token: new123`
 - **THEN** Internal requests send `Accept-Encoding: identity` and External requests send `Accept-Encoding: gzip, deflate, br, zstd`
 
@@ -274,7 +274,7 @@ At continue service entry, including direct callers, recorded `request_policy` S
 ### Requirement: Proxy
 **In short:** an explicit HTTP proxy overrides the environment and keeps proxy credentials out of origin requests and recorded secrets.
 
-**(v0.2)** A nonempty resolved `--proxy <url>` (setting `crawl.proxy`) SHALL send every request, robots.txt included, through the given HTTP proxy, with credentials when the URL contains them. An explicit proxy given as `host:port` without a scheme SHALL be used as `http://host:port`.
+A nonempty resolved `--proxy <url>` (setting `crawl.proxy`) SHALL send every request, robots.txt included, through the given HTTP proxy, with credentials when the URL contains them. An explicit proxy given as `host:port` without a scheme SHALL be used as `http://host:port`.
 
 Proxy inputs SHALL resolve source precedence before empty-value handling. A resolved empty proxy value SHALL select environment proxy handling. An explicit empty `--proxy` SHALL override a Workspace proxy and return to environment handling; it SHALL NOT disable the proxy variables or their `NO_PROXY` rules.
 
@@ -284,7 +284,7 @@ Without a nonempty resolved `--proxy` or `[crawl] proxy`, the Crawl SHALL honour
 - **Letter case:** each variable is read under its lower-case and its upper-case name, as curl reads them. When both are set, the lower-case one wins. An empty variable counts as unset.
 - **Scheme:** a proxy given without a scheme, such as `proxy.corp:3128`, SHALL be used as the http proxy `http://proxy.corp:3128`.
 
-The proxy variables are honoured from v0.1. This is the exception to the no-environment-variables rule of `010-add-workspace-and-cli-contract`. From v0.2, a nonempty resolved `--proxy` or `[crawl] proxy` SHALL override all proxy variables, including `NO_PROXY`, and the scenarios that pass `--proxy` apply. A resumed Crawl SHALL read the variables again.
+The proxy variables are honoured from v0.1. This is the exception to the no-environment-variables rule of `010-add-workspace-and-cli-contract`. A nonempty resolved `--proxy` or `[crawl] proxy` SHALL override all proxy variables, including `NO_PROXY`. A resumed Crawl SHALL read the variables again.
 
 The password in a proxy URL SHALL be marked partly secret, whether it comes from `--proxy`, Workspace settings or a variable, and `015-add-crawl-store` records it as `http://<user>:***@<host>:<port>`; a proxy URL from a variable without a password is recorded as `***`. The proxy variables in use SHALL be recorded, set ones only, in the `environment` table of `crawl.config` under the lower-case keys `http_proxy`, `https_proxy` and `no_proxy`.
 
@@ -600,9 +600,9 @@ URLs longer than 2,000 characters SHALL NOT be requested, and SHALL be recorded 
 ### Requirement: Compression
 **In short:** request preferences are configurable; supported response codings decode incrementally under unchanged body and memory bounds.
 
-Every request SHALL default to `Accept-Encoding: gzip, deflate, br`, and from v0.2 `Accept-Encoding: gzip, deflate, br, zstd`. From v0.2, an explicit custom Accept-Encoding SHALL replace this entire default for Internal requests only, including robots.txt and retries; External requests SHALL retain the default. Header names SHALL be matched without case. An explicit empty field value SHALL be sent as an empty field, not omitted or replaced by a transport default. Values SHALL follow RFC 9110 section 12.5.3, including coding tokens, `identity`, `*`, and qvalues from 0 to 1 with at most three fractional digits. A syntactically valid unsupported coding name SHALL be accepted. Repeated custom Accept-Encoding entries SHALL replace the default as one ordered field-value list while preserving the recorded entries. Malformed values SHALL fail before dispatch using the header input's source-specific error.
+Every request SHALL default to `Accept-Encoding: gzip, deflate, br, zstd`. An explicit custom Accept-Encoding SHALL replace this entire default for Internal requests only, including robots.txt and retries; External requests SHALL retain the default. Header names SHALL be matched without case. An explicit empty field value SHALL be sent as an empty field, not omitted or replaced by a transport default. Values SHALL follow RFC 9110 section 12.5.3, including coding tokens, `identity`, `*`, and qvalues from 0 to 1 with at most three fractional digits. A syntactically valid unsupported coding name SHALL be accepted. Repeated custom Accept-Encoding entries SHALL replace the default as one ordered field-value list while preserving the recorded entries. Malformed values SHALL fail before dispatch using the header input's source-specific error.
 
-Decoder support SHALL be independent of the advertised Accept-Encoding: the Crawl SHALL decode supported response codings (gzip, deflate, br, and zstd from v0.2) even if not advertised or assigned `q=0`. Several supported codings SHALL be decoded in the reverse order of the Content-Encoding header. Advertising a coding SHALL NOT add decoder support. A body that fails to decode SHALL be recorded with `fetch_state` = `error` and `fetch_error` = `invalid_response`. A body with any unsupported Content-Encoding SHALL be recorded as `fetched`, with `size_bytes` NULL and `parsed` = 0; if it would otherwise have been parsed, it SHALL have `parse_error` = `unsupported_encoding`, whether or not the request advertised that coding. No new negotiation-mismatch outcome is introduced. For zstd, a stream SHALL support concatenated frames, reject corrupt or incomplete frames as `invalid_response`, and reject windows larger than 8,388,608 bytes, the HTTP content-coding limit. The 20 MiB body cap SHALL apply during decompression, including every intermediate stage of stacked encodings; neither a frame content-size field nor a small compressed body may cause unbounded allocation. These behaviours SHALL agree on Python 3.12, 3.13 and 3.14 on Windows, macOS and Linux. This change adds these columns to `urls`:
+Decoder support SHALL be independent of the advertised Accept-Encoding: the Crawl SHALL decode supported response codings (gzip, deflate, br, and zstd) even if not advertised or assigned `q=0`. Several supported codings SHALL be decoded in the reverse order of the Content-Encoding header. Advertising a coding SHALL NOT add decoder support. A body that fails to decode SHALL be recorded with `fetch_state` = `error` and `fetch_error` = `invalid_response`. A body with any unsupported Content-Encoding SHALL be recorded as `fetched`, with `size_bytes` NULL and `parsed` = 0; if it would otherwise have been parsed, it SHALL have `parse_error` = `unsupported_encoding`, whether or not the request advertised that coding. No new negotiation-mismatch outcome is introduced. For zstd, a stream SHALL support concatenated frames, reject corrupt or incomplete frames as `invalid_response`, and reject windows larger than 8,388,608 bytes, the HTTP content-coding limit. The 20 MiB body cap SHALL apply during decompression, including every intermediate stage of stacked encodings; neither a frame content-size field nor a small compressed body may cause unbounded allocation. These behaviours SHALL agree on Python 3.12, 3.13 and 3.14 on Windows, macOS and Linux. This change adds these columns to `urls`:
 
 | Column | Type | Null | Format / values | Description |
 |---|---|---|---|---|
@@ -612,10 +612,10 @@ Decoder support SHALL be independent of the advertised Accept-Encoding: the Craw
 
 #### Scenario: Requests accept compressed bodies
 - **WHEN** `linx crawl {site}/` runs
-- **THEN** the request for `/` has `Accept-Encoding` = `gzip, deflate, br, zstd` from v0.2 (`gzip, deflate, br` in v0.1)
+- **THEN** the request for `/` has `Accept-Encoding` = `gzip, deflate, br, zstd`
 
 #### Scenario: Accept-Encoding overrides have literal Internal and External outcomes
-- **GIVEN** a v0.2 Crawl from `http://site.test/` linking to `http://other.test/page`
+- **GIVEN** a Crawl from `http://site.test/` linking to `http://other.test/page`
 - **WHEN** a separate Crawl runs for each row below
 - **THEN** every Internal request, including robots.txt, has the listed combined Accept-Encoding value, while every External request has `gzip, deflate, br, zstd`
 
@@ -660,7 +660,7 @@ Decoder support SHALL be independent of the advertised Accept-Encoding: the Craw
 - **WHEN** `/` links to `/unknown.html`, an HTML page that returns an unsupported body with `Content-Encoding: x-unknown`, and no custom Accept-Encoding is given
 - **THEN** `{site}/unknown.html` has `fetch_state` = `fetched`, `parsed` = 0, `parse_error` = `unsupported_encoding` and `size_bytes` NULL
 
-This retained v0.1 scenario exercises an unsupported coding. From v0.2, an unadvertised but supported coding follows "A supported response is decoded despite the request preference" instead.
+An unadvertised but supported coding follows "A supported response is decoded despite the request preference" instead.
 
 #### Scenario: A zstd Resource records both sizes
 - **WHEN** `/app.js` returns the 14-byte zstd frame `28b52ffd200529000068656c6c6f` decoding to `hello`, and `/` holds `<script src="/app.js">`
@@ -711,19 +711,13 @@ HTTPS requests SHALL verify the server certificate and its host name against the
 ### Requirement: HTTP version per origin
 **In short:** a dedicated ALPN probe records the origin's offered capability while crawler requests use HTTP/1.1.
 
-In v0.1, before capability measurement, `origins.http_version` SHALL be NULL in every row and its description SHALL start with `Filled from v0.2. `.
-
 | Column | Type | Null | Format / values | Description |
 |---|---|---|---|---|
-| `http_version` | TEXT | yes | `http_2`, `http_1_1` | Filled from v0.2. The HTTP capability selected by a dedicated ALPN probe; crawler requests use HTTP/1.1 |
+| `http_version` | TEXT | yes | `http_2`, `http_1_1` | The origin's offered HTTP capability, selected by a dedicated ALPN probe for HTTPS. Plain HTTP origins use http_1_1. Crawler requests use HTTP/1.1. |
 
-From v0.2, for every https origin it requests, the Crawl SHALL make one TLS handshake that offers the ALPN protocols `h2` and `http/1.1`. It SHALL record `origins.http_version` as `http_2` when `h2` is selected, and `http_1_1` otherwise. For http origins it SHALL record `http_1_1`. When measurement fails or is cancelled, `http_version` SHALL be NULL for that run and the Crawl SHALL go on according to its URL results. The measuring version SHALL remove the `Filled from v0.2. ` description prefix and describe offered capability.
+For every HTTPS origin it requests, the Crawl SHALL make one TLS handshake that offers the ALPN protocols `h2` and `http/1.1`. It SHALL record `origins.http_version` as `http_2` when `h2` is selected, and `http_1_1` otherwise. For http origins it SHALL record `http_1_1`. When measurement fails or is cancelled, `http_version` SHALL be NULL for that run and the Crawl SHALL go on according to its URL results. The measuring version SHALL remove the `Filled from v0.2. ` description prefix and describe offered capability.
 
 The probe SHALL use the same DNS routing, TLS trust and effective proxy as requests, but send no origin HTTP request. Each requested origin SHALL be measured once per run, including External origins, failed probes and runs ignoring robots.txt. One total `--timeout` deadline SHALL bound admission, DNS, connection, CONNECT and TLS. Probe concurrency SHALL respect the run's connection and host limits without waiting for a probe permit while holding a URL/robots.txt permit. CONNECT headers SHALL be limited to 65,536 bytes. Probe failure SHALL NOT change a URL outcome, attempt count, URL limit or network pause. Stop SHALL cancel probes, close their connections and join them before the run returns; normal completion SHALL join them before closing the writer.
-
-#### Scenario: The HTTP version is a later column
-- **WHEN** `linx schema origins` runs in v0.1, before capability measurement is implemented
-- **THEN** the column `http_version` has `nullable` `true`, `values` `["http_2","http_1_1"]`, and a `description` that starts with `Filled from v0.2. `
 
 #### Scenario: An origin that selects HTTP/2
 - **WHEN** `https://site.test` is served by a TLS listener that selects `h2`, and `linx crawl https://site.test/` runs
@@ -770,8 +764,8 @@ The probe SHALL use the same DNS routing, TLS trust and effective proxy as reque
 - **THEN** it returns with that connection closed, no probe task running and `http_version` NULL
 
 #### Scenario: The measured column describes capability
-- **WHEN** `linx schema origins` runs in the version that measures ALPN
-- **THEN** `http_version` describes offered capability, says crawler requests use HTTP/1.1, and has no `Filled from v0.2. ` prefix
+- **WHEN** `linx schema origins` runs
+- **THEN** `http_version` has `nullable` `true`, values `["http_2","http_1_1"]`, describes offered capability, says crawler requests use HTTP/1.1, and has no `Filled from v0.2. ` prefix
 
 ### Requirement: The response_headers table
 **In short:** the last attempt’s response headers retain their received order and case, with cookie values masked.
