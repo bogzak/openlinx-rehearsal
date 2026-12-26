@@ -6,7 +6,7 @@ from typing import Annotated
 import typer
 
 from openlinx.cli.meta import Example, command_meta
-from openlinx.cli.options import CrawlOpt, FormatOpt, WorkspaceOpt
+from openlinx.cli.options import CrawlOpt, FormatOpt, WorkspaceNameOpt, WorkspaceOpt, workspace_path
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.codes import INVALID_VALUE, USAGE_ERROR, WORKSPACE_NOT_FOUND
 from openlinx.output.diagnostics import OpenLinxError
@@ -32,6 +32,7 @@ def sql(
         Path | None, typer.Option("--file", help="Read the query from a UTF-8 file.")
     ] = None,
     workspace_dir: WorkspaceOpt = None,
+    workspace_name: WorkspaceNameOpt = None,
     crawl: CrawlOpt = LATEST,
     output_format: FormatOpt = Format.JSON,
     limit: Annotated[
@@ -43,7 +44,12 @@ def sql(
 ) -> dict[str, object]:
     """Run one read-only SELECT or WITH statement."""
     statement = _query_text(query, query_file)
-    request = QueryRequest(cwd=Path.cwd(), home=Path.home(), workspace=workspace_dir, crawl=crawl)
+    request = QueryRequest(
+        cwd=Path.cwd(),
+        home=Path.home(),
+        workspace=workspace_path(workspace_dir, workspace_name),
+        crawl=crawl,
+    )
     try:
         result = sql_query(request, statement, limit=limit, timeout=timeout)
     except OpenLinxError as error:

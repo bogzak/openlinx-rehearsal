@@ -6,7 +6,7 @@ from typing import Annotated, Any
 import typer
 
 from openlinx.cli.meta import Example, command_meta
-from openlinx.cli.options import GLOBAL, WorkspaceOpt
+from openlinx.cli.options import GLOBAL, WorkspaceNameOpt, WorkspaceOpt, workspace_path
 from openlinx.cli.runner import Invocation
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.diagnostics import Outcome
@@ -29,6 +29,7 @@ def _check_rows(report: dict[str, Any]) -> list[dict[str, Any]]:
 def doctor(
     ctx: typer.Context,
     workspace_dir: WorkspaceOpt = None,
+    workspace_name: WorkspaceNameOpt = None,
     url: Annotated[str, typer.Option("--url", help="HTTP or HTTPS target for network checks.")] = (
         "https://example.com/"
     ),
@@ -44,6 +45,6 @@ def doctor(
         url,
         cwd=Path.cwd(),
         home=Path.home(),
-        workspace=workspace_dir,
+        workspace=workspace_path(workspace_dir, workspace_name),
         tables=invocation.settings_tables,
     )

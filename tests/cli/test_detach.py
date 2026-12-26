@@ -164,6 +164,19 @@ def completed_background(detached_workspace: Path, module_fixture_site: StartSit
         )
 
 
+def test_a_detached_crawl_uses_its_reserved_file(
+    completed_background: _Completed, detached_workspace: Path
+) -> None:
+    home = detached_workspace / "completed" / "home"
+    folder = home / ".openlinx" / "workspaces" / "127.0.0.1" / "crawls"
+    crawl_id = completed_background.admission["crawl_id"]
+    file = folder / f"127.0.0.1-{crawl_id}.sqlite"
+    assert Path(completed_background.admission["crawl_file"]) == file
+    assert Path(completed_background.admission["log_file"]) == folder / f"{crawl_id}.log"
+    assert completed_background.status["crawl_id"] == crawl_id
+    assert query(file, "SELECT id, state FROM crawl") == [(crawl_id, "completed")]
+
+
 def test_a_crawl_that_reaches_its_end_is_completed(completed_background: _Completed) -> None:
     result = completed_background.status
     assert (result["state"], result["stop_reason"]) == ("completed", None)

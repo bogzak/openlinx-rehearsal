@@ -247,13 +247,11 @@ def test_first_crawl_in_the_global_workspace(temp_workspace: TempWorkspace) -> N
         pass
 
     data = temp_workspace.home / ".openlinx"
-    assert (
-        (data / "crawls" / "example.com-20260927-140312-k3f9.sqlite").is_file(),
-        (data / ".gitignore").is_file(),
-    ) == (
-        True,
-        True,
-    )
+    site = data / "workspaces" / "example.com"
+    assert (site / "crawls" / "example.com-20260927-140312-k3f9.sqlite").is_file()
+    assert (data / ".gitignore").is_file()
+    assert (site / ".gitignore").is_file()
+    assert not (site / "openlinx.toml").exists()
 
 
 def test_no_settings_file_is_created_by_storing_a_crawl(temp_workspace: TempWorkspace) -> None:
@@ -332,6 +330,34 @@ def test_a_reserved_id_is_drawn_again(temp_workspace: TempWorkspace) -> None:
         assert crawl.id == "20260927-140312-m2p7"
 
     assert not (workspace.crawls_dir / "20260927-140312-k3f9.sqlite").exists()
+
+
+def test_two_sites_draw_the_same_id(temp_workspace: TempWorkspace) -> None:
+    workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
+    first = replace(new_crawl(workspace), seeds=["https://one.example/"])
+    second = replace(new_crawl(workspace), seeds=["https://two.example/"])
+    clock = FakeClock(start=STARTED_AT)
+    with (
+        create_crawl(first, clock, Collected(), scripted_choice("k3f9")) as one,
+        create_crawl(second, clock, Collected(), scripted_choice("k3f9m2p7")) as two,
+    ):
+        assert one.id == "20260927-140312-k3f9"
+        assert two.id == "20260927-140312-m2p7"
+        assert one.path.parent != two.path.parent
+
+
+def test_a_site_reservation_precedes_the_file(temp_workspace: TempWorkspace) -> None:
+    workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
+    request = new_crawl(workspace)
+    other = replace(request, seeds=["https://two.example/"])
+    with (
+        reserve_crawl_log(request, STARTED_AT, scripted_choice("k3f9")) as (reserved, log, _),
+        reserve_crawl_log(other, STARTED_AT, scripted_choice("k3f9m2p7")) as (second, _, _),
+    ):
+        assert log.is_file()
+        assert reserved.id == "20260927-140312-k3f9"
+        assert not reserved.path.exists()
+        assert second.id == "20260927-140312-m2p7"
 
 
 def test_a_label_cannot_reuse_an_id(temp_workspace: TempWorkspace) -> None:

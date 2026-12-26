@@ -14,11 +14,12 @@ from openlinx.output.codes import CRAWL_NOT_WRITABLE
 from openlinx.output.diagnostics import OpenLinxError
 from openlinx.store.identity import check_crawl_id
 from openlinx.store.ids import Choice, crawl_log_path, crawl_path, new_crawl_id
-from openlinx.store.locations import has_crawl
+from openlinx.store.locations import has_crawl, reserve_id
 from openlinx.store.reading import reading
 from openlinx.store.records import CrawlFile, NewCrawl
 from openlinx.store.schema import crawl, crawl_runs
 from openlinx.workspace.creation import as_workspace_not_writable, create_data_folder
+from openlinx.workspace.discovery import workspace_for_seed
 
 _ADMITTED = (
     select(crawl_runs.c.id, crawl_runs.c.pid)
@@ -36,7 +37,7 @@ _ADMITTED = (
 def reserve_crawl_log(
     request: NewCrawl, at: datetime, choice: Choice
 ) -> Iterator[tuple[CrawlFile, Path, BinaryIO]]:
-    workspace = request.workspace
+    workspace = workspace_for_seed(request.workspace, request.seeds[0])
     label = request.file_label
     create_data_folder(workspace)
     while True:
@@ -46,7 +47,7 @@ def reserve_crawl_log(
         claim = file.with_name(f"{crawl_id}.lock")
         with ExitStack() as opened:
             with as_workspace_not_writable(workspace):
-                if claim.exists() or has_crawl(workspace, crawl_id):
+                if not reserve_id(workspace, crawl_id):
                     continue
                 try:
                     stream = opened.enter_context(create_file_no_follow(log))

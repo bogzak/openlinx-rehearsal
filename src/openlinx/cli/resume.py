@@ -7,7 +7,15 @@ from typing import Annotated, Any, cast
 import typer
 
 from openlinx.cli.meta import Example, command_meta
-from openlinx.cli.options import CrawlOpt, FormatOpt, OptionMeta, WorkspaceOpt, validate_rate
+from openlinx.cli.options import (
+    CrawlOpt,
+    FormatOpt,
+    OptionMeta,
+    WorkspaceNameOpt,
+    WorkspaceOpt,
+    validate_rate,
+    workspace_path,
+)
 from openlinx.cli.runner import Invocation
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.codes import SECRETS_REQUIRED
@@ -46,6 +54,7 @@ def resume(
         bool, typer.Option("--detach", help="Resume in a separate background process.")
     ] = False,
     workspace_dir: WorkspaceOpt = None,
+    workspace_name: WorkspaceNameOpt = None,
     output_format: FormatOpt = Format.JSON,
 ) -> dict[str, Any] | Outcome:
     """Continue an interrupted, stopped or failed Crawl."""
@@ -60,12 +69,11 @@ def resume(
     from openlinx.workspace.discovery import resolve_workspace
 
     invocation: Invocation = ctx.obj
+    workspace_dir = workspace_path(workspace_dir, workspace_name)
     cwd = Path.cwd()
     workspace = resolve_workspace(cwd=cwd, flag=workspace_dir, home=Path.home())
     background = invocation.background
     reference = background.selected_path if background is not None else crawl
-    if reference is None:
-        raise RuntimeError("The background resume requires its selected crawl file.")
     selected = resolve_crawl(
         reference, workspace=workspace, cwd=cwd, workspace_explicit=workspace_dir is not None
     )

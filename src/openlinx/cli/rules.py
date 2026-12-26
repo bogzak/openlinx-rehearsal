@@ -6,7 +6,15 @@ from typing import Annotated, Any
 import typer
 
 from openlinx.cli.meta import CommandGroup, Example, command_meta
-from openlinx.cli.options import CursorOpt, FieldsOpt, FormatOpt, LimitOpt, WorkspaceOpt
+from openlinx.cli.options import (
+    CursorOpt,
+    FieldsOpt,
+    FormatOpt,
+    LimitOpt,
+    WorkspaceNameOpt,
+    WorkspaceOpt,
+    workspace_path,
+)
 from openlinx.cli.runner import Invocation
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.paging import Fields, Page, fingerprint, paginate, select_fields
@@ -47,10 +55,13 @@ def list_rules(
     cursor: CursorOpt = None,
     fields: FieldsOpt = None,
     workspace_dir: WorkspaceOpt = None,
+    workspace_name: WorkspaceNameOpt = None,
 ) -> Page:
     """List the Rules that turn a Crawl's data into Issues, in catalogue order."""
     invocation: Invocation = ctx.obj
-    request = RulesRequest(cwd=Path.cwd(), home=Path.home(), workspace=workspace_dir)
+    request = RulesRequest(
+        cwd=Path.cwd(), home=Path.home(), workspace=workspace_path(workspace_dir, workspace_name)
+    )
     settings_file, items = rule_items(request, invocation.settings_tables)
     return paginate(
         items,
@@ -72,10 +83,13 @@ def show_rule(
     rule_id: Annotated[str, typer.Argument(metavar="ID", help="The Rule id.")],
     output_format: FormatOpt = Format.JSON,
     workspace_dir: WorkspaceOpt = None,
+    workspace_name: WorkspaceNameOpt = None,
 ) -> dict[str, Any]:
     """Show one Rule with the same fields as an item from rules list."""
     invocation: Invocation = ctx.obj
-    request = RulesRequest(cwd=Path.cwd(), home=Path.home(), workspace=workspace_dir)
+    request = RulesRequest(
+        cwd=Path.cwd(), home=Path.home(), workspace=workspace_path(workspace_dir, workspace_name)
+    )
     return rule_item(request, invocation.settings_tables, rule_id)
 
 

@@ -35,6 +35,27 @@ def test_by_id(temp_workspace: TempWorkspace) -> None:
     assert selected == CrawlFile(id="20260927-100000-aaaa", path=first.path)
 
 
+def test_latest_spans_old_files_and_sites(temp_workspace: TempWorkspace) -> None:
+    workspace = current_workspace(temp_workspace)
+    first = create_crawl_at(temp_workspace, "2026-09-27T10:00:00.000Z", "aaaa")
+    first.path.rename(workspace.crawls_dir / "20260927-100000-aaaa.sqlite")
+    for site, when, suffix in (("z.example", "11", "bbbb"), ("a.example", "12", "cccc")):
+        file = create_crawl_at(temp_workspace, f"2026-09-27T{when}:00:00.000Z", suffix)
+        folder = workspace.data_dir / "workspaces" / site / "crawls"
+        folder.mkdir(parents=True)
+        file.path.rename(folder / f"{site}-{file.id}.sqlite")
+
+    assert resolve_latest(temp_workspace) == "20260927-120000-cccc"
+    z = workspace.data_dir / "workspaces" / "z.example"
+    named = resolve_workspace(cwd=temp_workspace.root, flag=z, home=temp_workspace.home)
+    assert resolve_crawl("latest", workspace=named, cwd=temp_workspace.root).id == (
+        "20260927-110000-bbbb"
+    )
+    with pytest.raises(OpenLinxError) as raised:
+        resolve_crawl("20260927-120000-cccc", workspace=named, cwd=temp_workspace.root)
+    assert raised.value.code == "crawl_not_found"
+
+
 def test_a_legacy_id_still_selects_its_original_file(temp_workspace: TempWorkspace) -> None:
     first = create_crawl_at(temp_workspace, "2026-09-27T10:00:00.000Z", "aaaa")
     workspace = current_workspace(temp_workspace)

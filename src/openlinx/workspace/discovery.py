@@ -1,40 +1,152 @@
 """Find the Workspace from an explicit path or the caller's location."""
 
+import errno
+import os
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from stat import S_ISDIR, S_ISREG
+from stat import FILE_ATTRIBUTE_REPARSE_POINT, S_ISDIR, S_ISLNK, S_ISREG
 
 from openlinx.naming import COMMAND_NAME, DATA_DIR_NAME, SETTINGS_FILE_NAME
-from openlinx.output.codes import WORKSPACE_NOT_FOUND
+from openlinx.output.codes import OPTION_CONFLICT, WORKSPACE_NOT_FOUND, WORKSPACE_NOT_WRITABLE
 from openlinx.output.diagnostics import OpenLinxError
+from openlinx.workspace.names import seed_label, storage_label, supplied_name
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Workspace:
     root: Path
     data_dir: Path
     settings_file: Path
     is_global: bool
+    global_data_dir: Path | None = None
 
     @property
     def crawls_dir(self) -> Path:
         return self.data_dir / "crawls"
 
+    @property
+    def is_managed(self) -> bool:
+        return self.is_global or self.global_data_dir is not None
+
+
+def crawl_folders(workspace: Workspace, *, shared: bool = False) -> Iterator[Path]:
+    """Only global reads and id reservations span the flat folder and named sites."""
+    check_managed_paths(workspace)
+    if not workspace.is_global and (not shared or workspace.global_data_dir is None):
+        yield workspace.crawls_dir
+        return
+
+    data = workspace.global_data_dir or workspace.data_dir
+    yield data / "crawls"
+    sites = data / "workspaces"
+    if not managed_mode(sites):
+        return
+    with os.scandir(sites) as entries:
+        for entry in entries:
+            if not storage_label(entry.name) or not entry.is_dir(follow_symlinks=False):
+                continue
+            root = Path(entry.path)
+            if S_ISDIR(managed_mode(root)) and S_ISDIR(managed_mode(root / "crawls")):
+                yield root / "crawls"
+
+
+def workspace_for_seed(workspace: Workspace, seed: str) -> Workspace:
+    """Group new global Crawls by host without splitting a chosen Workspace."""
+    if workspace.is_global:
+        return named_workspace(workspace.root, seed_label(seed))
+    return workspace
+
+
+def requested_workspace(home: Path, flag: Path | None, name: str) -> Workspace:
+    if flag is not None:
+        raise OpenLinxError(
+            OPTION_CONFLICT,
+            "--workspace and --workspace-name select different kinds of Workspace.",
+            hint="Choose one Workspace by path or by name.",
+        )
+    return named_workspace(home, supplied_name(name, "--workspace-name"))
+
+
+def named_workspace(home: Path, name: str) -> Workspace:
+    """Locate a named Workspace from an already validated single path component."""
+    if not storage_label(name):
+        raise TypeError("Expected a single portable Workspace name.")
+    data = home.resolve() / DATA_DIR_NAME
+    root = data / "workspaces" / name
+    workspace = Workspace(
+        root=root,
+        data_dir=root,
+        settings_file=root / SETTINGS_FILE_NAME,
+        is_global=False,
+        global_data_dir=data,
+    )
+    check_managed_paths(workspace)
+    return workspace
+
+
+def check_managed_paths(workspace: Workspace) -> None:
+    """Inspect parents before children so a redirect cannot hide in a managed path."""
+    data = workspace.global_data_dir
+    if data is not None:
+        _check_data_dir(data)
+        managed_mode(data / "workspaces")
+    if workspace.is_managed:
+        _check_data_dir(workspace.data_dir)
+
+
+def _check_data_dir(folder: Path) -> None:
+    managed_mode(folder)
+    managed_mode(folder / "crawls")
+    managed_mode(folder / SETTINGS_FILE_NAME)
+
+
+def managed_mode(path: Path) -> int:
+    """Return zero for a missing component and refuse redirects, even dangling ones."""
+    try:
+        info = path.lstat()
+        attributes = getattr(info, "st_file_attributes", 0)
+        if S_ISLNK(info.st_mode) or attributes & FILE_ATTRIBUTE_REPARSE_POINT:
+            raise OSError(errno.ELOOP, "Unexpected link or reparse point", path)
+    except FileNotFoundError:
+        return 0
+    except OSError as error:
+        raise OpenLinxError(
+            WORKSPACE_NOT_WRITABLE,
+            f"Cannot safely access the Workspace path {path}.",
+            details={"path": str(path), "error": errno.errorcode.get(error.errno or 0)},
+        ) from error
+    return info.st_mode
+
+
+def effective_settings_file(workspace: Workspace) -> Path:
+    """Only a missing site file permits using the global settings as a whole."""
+    check_managed_paths(workspace)
+    if workspace.global_data_dir is not None and not managed_mode(workspace.settings_file):
+        return workspace.global_data_dir / SETTINGS_FILE_NAME
+    return workspace.settings_file
+
+
+def require_workspace(workspace: Workspace) -> Workspace:
+    if not workspace.root.is_dir():
+        raise OpenLinxError(
+            WORKSPACE_NOT_FOUND,
+            f"The Workspace folder {workspace.root} does not exist or is not a folder.",
+            hint=f"Create it with: {COMMAND_NAME} init --workspace {workspace.root}",
+        )
+    return workspace
+
 
 def resolve_workspace(*, cwd: Path, flag: Path | None, home: Path) -> Workspace:
     if flag is not None:
         workspace = target_workspace(cwd=cwd, flag=flag, home=home)
-        if not workspace.root.is_dir():
-            raise OpenLinxError(
-                WORKSPACE_NOT_FOUND,
-                f"The Workspace folder {workspace.root} does not exist or is not a folder.",
-                hint=f"Create it with: {COMMAND_NAME} init --workspace {workspace.root}",
-            )
-        return workspace
-    cwd, home = cwd.resolve(), home.resolve()
+        return require_workspace(workspace)
+    cwd, home = _resolve_paths(cwd, home)
     for folder in (cwd, *cwd.parents):
         if folder == home:
             break
+        if folder.parent == home / DATA_DIR_NAME / "workspaces" and storage_label(folder.name):
+            return named_workspace(home, folder.name)
         if S_ISREG(_marker_mode(folder / SETTINGS_FILE_NAME)) or S_ISDIR(
             _marker_mode(folder / DATA_DIR_NAME)
         ):
@@ -50,16 +162,33 @@ def _marker_mode(path: Path) -> int:
         return 0
 
 
+def _resolve_paths(path: Path, home: Path) -> tuple[Path, Path]:
+    # Resolving first would erase a link that redirects a managed path outside the tree.
+    absolute = Path(os.path.normpath(path.absolute()))
+    resolved_home = home.resolve()
+    data = home.absolute() / DATA_DIR_NAME
+    if not absolute.is_relative_to(data):
+        data = resolved_home / DATA_DIR_NAME
+    if absolute.is_relative_to(data):
+        managed_mode(data)
+        for component in absolute.relative_to(data).parts:
+            data /= component
+            managed_mode(data)
+        path = absolute
+    return path.resolve(), resolved_home
+
+
 def target_workspace(*, cwd: Path, flag: Path | None, home: Path) -> Workspace:
     # Resolved, so `..`, a symlink or a short name that means the home folder still matches it.
-    cwd, home = cwd.resolve(), home.resolve()
-    root = cwd if flag is None else (cwd / flag).resolve()
+    root, home = _resolve_paths(cwd if flag is None else cwd / flag, home)
+    if root.parent == home / DATA_DIR_NAME / "workspaces" and storage_label(root.name):
+        return named_workspace(home, root.name)
     return _global(home) if root == home else _local(root)
 
 
 def enclosing_workspace(workspace: Workspace, home: Path) -> Workspace | None:
     home = home.resolve()
-    if workspace.is_global or home not in workspace.root.parents:
+    if workspace.is_managed or home not in workspace.root.parents:
         return None
     parent = resolve_workspace(cwd=workspace.root.parent, flag=None, home=home)
     return None if parent.is_global else parent

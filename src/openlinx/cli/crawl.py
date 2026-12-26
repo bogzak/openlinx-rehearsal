@@ -9,6 +9,7 @@ from openlinx.cli.meta import Example, command_meta
 from openlinx.cli.options import (
     FormatOpt,
     OptionMeta,
+    WorkspaceNameOpt,
     WorkspaceOpt,
     option_arities,
     secret_flags,
@@ -299,6 +300,7 @@ def crawl(
         ),
     ] = None,
     workspace_dir: WorkspaceOpt = None,
+    workspace_name: WorkspaceNameOpt = None,
     output_format: FormatOpt = Format.JSON,
 ) -> dict[str, Any] | Outcome:
     """Crawl a site from one Seed URL in Follow links mode.
@@ -310,7 +312,7 @@ def crawl(
     from msgspec import to_builtins
 
     from openlinx.services.crawling import CrawlRequest, plan_crawl, start_crawl
-    from openlinx.services.detach import detach_new_crawl
+    from openlinx.services.detach import detach_new_crawl, verify_reservation
     from openlinx.services.hooks import default_hooks, in_process_page_executor
 
     invocation: Invocation = ctx.obj
@@ -321,6 +323,7 @@ def crawl(
         cwd=Path.cwd(),
         home=Path.home(),
         workspace=workspace_dir,
+        workspace_name=workspace_name,
         command_argv=command_argv,
         flags=setting_flags(ctx),
         subdomains=subdomains,
@@ -334,9 +337,11 @@ def crawl(
         started = detach_new_crawl(
             plan.new_crawl,
             clock,
-            workspace_explicit=workspace_dir is not None,
+            workspace_explicit=plan.workspace_explicit,
         )
         return cast(dict[str, Any], to_builtins(started))
+    if background is not None:
+        verify_reservation(plan.new_crawl, background)
     result = start_crawl(
         plan,
         clock,

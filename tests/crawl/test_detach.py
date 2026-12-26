@@ -12,6 +12,9 @@ import pytest
 from openlinx.output.diagnostics import OpenLinxError
 from openlinx.services.detach import detach_new_crawl, detach_resume
 from openlinx.store.selection import resolve_crawl
+from tests.fixture_site.plugin import StartSite
+from tests.fixture_site.routes import Page, Site
+from tests.support.cli import run_cli_process
 from tests.support.clock import FakeClock
 from tests.support.crawls import STARTED_AT, create_any_crawl, current_workspace, new_crawl
 from tests.support.filesystem import file_symlink
@@ -32,6 +35,7 @@ def test_unconfirmed_admission_reports_child_exit_or_deadline(
     temp_workspace: TempWorkspace, exit_code: int | None
 ) -> None:
     workspace = current_workspace(temp_workspace)
+    directory = temp_workspace.home / ".openlinx" / "workspaces" / "127.0.0.1" / "crawls"
     reserved_at = STARTED_AT.replace(microsecond=345678)
     clock = FakeClock(start=reserved_at)
     argv = ("openlinx", "--", "crawl", "http://127.0.0.1/", "--auth", "user:password", "--detach")
@@ -64,10 +68,10 @@ def test_unconfirmed_admission_reports_child_exit_or_deadline(
         with pytest.raises(OpenLinxError) as raised:
             detach_new_crawl(request, clock, spawn=spawn)
         assert (raised.value.code, raised.value.exit_code) == ("detach_failed", 1)
-        [log] = list(workspace.crawls_dir.glob("*.log"))
+        [log] = list(directory.glob("*.log"))
         assert str(log) in (raised.value.diagnostic.hint or "")
         assert clock.monotonic() == 0
-    assert list(workspace.crawls_dir.glob("*.sqlite")) == []
+    assert list(directory.glob("*.sqlite")) == []
 
 
 @pytest.mark.parametrize("kind", ["database", "symlink", "hardlink"])
@@ -105,3 +109,31 @@ def test_detached_resume_refuses_an_unsafe_log(temp_workspace: TempWorkspace, ki
         )
     assert caught.value.code == "detach_failed"
     assert target.read_bytes() == before
+
+
+def test_a_new_local_workspace_cannot_redirect_a_detached_crawl(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    site = fixture_site(Site({"/": Page(body="<p>Seed</p>")}))
+    request = replace(
+        new_crawl(current_workspace(temp_workspace)),
+        command_argv=("linx", "crawl", site.url("/"), "--detach", "--in-process"),
+        seeds=[site.url("/")],
+        cwd=temp_workspace.root,
+    )
+
+    def spawn(
+        args: Sequence[str], environment: dict[str, str], cwd: Path, log: BinaryIO
+    ) -> tuple[PendingChild, bool]:
+        (cwd / "openlinx.toml").write_text("", encoding="utf-8")
+        child = run_cli_process(*args[2:], env=environment)
+        assert child.exit_code == 1, child.stderr
+        assert child.errors()[0]["code"] == "detach_failed"
+        return PendingChild(pid=31337, exit_code=child.exit_code), False
+
+    with pytest.raises(OpenLinxError) as caught:
+        detach_new_crawl(request, FakeClock(start=STARTED_AT), spawn=spawn)
+    assert caught.value.code == "detach_failed"
+    assert not (temp_workspace.root / ".openlinx").exists()
+    assert not list(temp_workspace.home.rglob("*.sqlite"))
+    assert not site.requests

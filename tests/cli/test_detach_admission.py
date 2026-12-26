@@ -21,7 +21,7 @@ from openlinx.store.crawls import admit_continue, set_run_end, set_state
 from openlinx.store.records import RunLaunch
 from openlinx.store.writer import CrawlWriter
 from tests.support.clock import FakeClock
-from tests.support.crawls import STARTED_AT, create_any_crawl, current_workspace, query
+from tests.support.crawls import STARTED_AT, create_any_crawl, query
 from tests.support.workspace import TempWorkspace
 
 if sys.platform == "win32":
@@ -81,7 +81,7 @@ def _detach(
         result = CliRunner().invoke(build_app(), argv, prog_name="openlinx", clock=clock)
     assert len(calls) == 1, result.stderr_bytes
     [crawl_id] = calls
-    directory = current_workspace(workspace).crawls_dir
+    directory = workspace.home / ".openlinx" / "workspaces" / "127.0.0.1" / "crawls"
     assert list(directory.glob("*.sqlite")) == []
     [log] = list(directory.glob("*.log"))
     assert log.name == f"{crawl_id}.log"
