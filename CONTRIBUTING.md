@@ -339,7 +339,8 @@ and macOS or 90 minutes on Windows. The steps use Bash unless noted.
    [the native check](scripts/check_windows_owner_death.py) reads the JUnit report
    even after a pytest failure and requires all six repeat-interrupt cases to pass.
 7. Build the wheel with `uv build`. Run `linx --version` and `openlinx --version`
-   from the wheel in isolation. Both must print the same `OpenLinx <version>` line.
+   from the wheel in isolation. Both must print `OpenLinx <version>` with
+   the package version from `uv version --short`.
 8. Install Node (current LTS) and OpenSpec 1.13.0.
 9. `openspec validate --all --strict`, with telemetry off.
 10. `node --test "tests/js/**/*.test.mjs"`.
