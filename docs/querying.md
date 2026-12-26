@@ -206,7 +206,9 @@ numbers, SQL NULL stays `null`, and TEXT values such as `"Infinity"` and
 
 `--timeout` sets the time budget for executing the statement and fetching
 results, in seconds. The default is 30. Use a finite nonnegative number.
-A zero budget times out immediately.
+With a zero budget, the Command returns no result. It reports `sql_timeout`
+unless SQLite rejects the query before the timeout interrupts it. For
+example, an unknown column that SQLite detects first still returns `sql_error`.
 
 Each error includes a `hint` with a next action. Use `linx sql --help` to check
 argument and option syntax. For a timed-out query, narrow the query or increase

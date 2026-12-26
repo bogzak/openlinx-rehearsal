@@ -162,6 +162,7 @@ Release qualification also requires the integrated 10,000-Page HTTP comparison, 
 - [x] 7.10 Drive the pair `SQL results › Default row limit` and `› Custom row limit` (CLI): `fetchmany(limit + 1)` and `truncated`. Verify: red → green; one commit.
 - [x] 7.11 Drive `SQL errors, timeout and query files › Unknown column` (CLI): `details.suggestions` from schema metadata. Verify: red → green; one commit.
 - [x] 7.12 Drive `SQL errors, timeout and query files › Timeout` (CLI): the progress-handler timeout. Verify: red → green; one commit.
+- [x] 7.12a Drive `SQL errors, timeout and query files › Zero timeout preserves earlier query errors` (CLI). Verify: an immediate timeout before SQLite evaluates the query fails the unknown-column case.
 - [x] 7.13 Drive `SQL errors, timeout and query files › Query given twice` (CLI). Verify: red → green; distinguish both sources from a missing source, accepting equivalent diagnostic wording; one commit.
 - [ ] 7.14 Drive `SQL errors, timeout and query files › Query file with a byte-order mark on Windows` (CLI, real subprocess, Windows-only). Verify: red → green on the Windows CI job; one commit.
 - [x] 7.15 Docs: in `docs/querying.md`, document `linx sql`: what is refused and why, the result shape including BLOB and infinite REAL values, `--limit`, `--timeout`, `--file`, and a pointer to `linx schema`. Verify: every refused statement class is listed.

@@ -776,6 +776,11 @@ A query that SQLite rejects SHALL fail with the error code `sql_error`, and the 
 - **WHEN** `linx sql --timeout 1 "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n"` runs
 - **THEN** the exit code is 1, and the error has the code `sql_timeout`
 
+#### Scenario: Zero timeout preserves earlier query errors
+- **WHEN** `linx sql "SELECT 1" --timeout 0` runs on a valid Crawl
+- **THEN** the exit code is 1 with `sql_timeout` and no result
+- **AND** if SQLite rejects `SELECT no_such_result_column FROM crawl` before the timeout interrupts it, the exit code is 2 with `sql_error`, the unknown-column message and no result
+
 #### Scenario: Query file with a byte-order mark on Windows
 - **WHEN** on Windows, a file `q.sql` holds a UTF-8 byte-order mark followed by `SELECT 'Привет' AS t`
 - **AND** `linx sql --file q.sql` runs as a real subprocess
