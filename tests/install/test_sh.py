@@ -17,6 +17,7 @@ import pytest
 from packaging.requirements import Requirement
 from packaging.version import Version
 
+from tests.install.first_run import assert_no_final_message
 from tests.support.installer import SCRIPT, run_sh
 
 pytestmark = [
@@ -46,12 +47,14 @@ def test_unknown_option_in_sh(
     result = run_sh(installer_env, *args, "--bogus")
     assert result.returncode == 2, result.stderr
     assert "usage:" in result.stderr
+    assert_no_final_message(result.stdout)
     assert not any(Path(installer_env["HOME"]).iterdir())
 
 
 def test_sh_help(installer_env: dict[str, str]) -> None:
     result = run_sh(installer_env, "--help")
     assert result.returncode == 0, result.stderr
+    assert_no_final_message(result.stdout)
     for literal in (
         "usage:",
         "--yes",
@@ -77,6 +80,7 @@ def test_sh_help(installer_env: dict[str, str]) -> None:
 def test_first_install_plan(with_uv: dict[str, str]) -> None:
     result = run_sh(with_uv, "--dry-run")
     assert result.returncode == 0, result.stderr
+    assert_no_final_message(result.stdout)
     assert (
         "would run: uv tool install --python 3.14 openlinx==0.1.0rc1" in result.stdout.splitlines()
     )

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.install.first_run import assert_final_message, assert_no_final_message
 from tests.support.installer import SCRIPT, run_sh, skill_calls, watch_skill_install
 from tests.support.proxy import ForwardProxy
 
@@ -70,6 +71,7 @@ def _assert_skill_install_failure(
     result: subprocess.CompletedProcess[str], destination: Path
 ) -> None:
     assert result.returncode == 1, (result.stdout, result.stderr)
+    assert_no_final_message(result.stdout)
     lines = result.stderr.splitlines()
     assert len(lines) >= 2, result.stderr
     error, hint = lines[-2:]
@@ -171,9 +173,13 @@ def test_preserve_an_existing_skill(
     assert _tree(claude) == before
     assert _tree(codex) == codex_before
     if no_skill:
+        assert_final_message(result.stdout, "0.1.0rc1", "Skipped")
         assert not (site / "calls").exists(follow_symlinks=False)
         assert not agents.exists(follow_symlinks=False)
     else:
+        assert_final_message(
+            result.stdout, "0.1.0rc1", "Claude Code  Preserved", "Codex  Installed"
+        )
         assert _skill_files(agents / "skills/openlinx") == files
         assert skill_calls(site) == [["skill", "install", "--target", "codex", "--require-missing"]]
 
@@ -239,16 +245,20 @@ def test_late_skill_conflict_in_sh(
     ), diagnostic
 
 
+@pytest.mark.parametrize("detected", ["none", "claude-only", "both-agents"])
 def test_no_terminal_to_ask(
     offline_install: dict[str, str],
     wheel: Path,
     tmp_path: Path,
     isolated_home: Path,
     doctor_proxy: ForwardProxy | None,
+    detected: str,
 ) -> None:
     (tmp_path / "openlinx.toml").write_text("[crawl]\n", encoding="utf-8")
-    (isolated_home / ".claude").mkdir()
-    (isolated_home / ".codex").mkdir()
+    if detected != "none":
+        (isolated_home / ".claude").mkdir()
+    if detected == "both-agents":
+        (isolated_home / ".codex").mkdir()
     shell = shutil.which("sh")
     assert shell is not None
     linx = Path(offline_install["UV_TOOL_BIN_DIR"]) / "linx"
@@ -272,10 +282,16 @@ def test_no_terminal_to_ask(
     assert not (isolated_home / ".agents/skills/openlinx").exists(follow_symlinks=False)
     # Doctor can also mention the Command inside a table cell.
     lines = result.stdout.splitlines()
-    assert sorted(line for line in lines if line.startswith("linx skill install")) == [
-        "linx skill install --target claude --require-missing",
-        "linx skill install --target codex --require-missing",
-    ]
+    commands = []
+    outcomes = []
+    if detected != "none":
+        commands.append("linx skill install --target claude --require-missing")
+        outcomes.append("Claude Code  Skipped")
+    if detected == "both-agents":
+        commands.append("linx skill install --target codex --require-missing")
+        outcomes.append("Codex  Skipped")
+    assert sorted(line for line in lines if line.startswith("linx skill install")) == commands
+    assert_final_message(result.stdout, "0.1.0rc1", *(outcomes or ["No agent detected"]))
     installed = subprocess.run(
         [linx, "--version"],
         cwd=tmp_path,
@@ -286,6 +302,27 @@ def test_no_terminal_to_ask(
         timeout=15,
     )
     assert installed.stdout.splitlines() == ["OpenLinx 0.1.0rc1"]
+
+
+def test_preserve_an_empty_codex_skill(
+    offline_install: dict[str, str],
+    wheel: Path,
+    tmp_path: Path,
+    isolated_home: Path,
+    doctor_proxy: ForwardProxy | None,
+) -> None:
+    (tmp_path / "openlinx.toml").write_text("[crawl]\n", encoding="utf-8")
+    (isolated_home / ".codex").mkdir()
+    destination = isolated_home / ".agents/skills/openlinx"
+    destination.mkdir(parents=True)
+    before = destination.stat()
+
+    result = run_sh(offline_install, "--yes", "--package", str(wheel), timeout=45)
+
+    _assert_success(result, doctor_proxy)
+    assert os.path.samestat(destination.stat(), before)
+    assert not list(destination.iterdir())
+    assert_final_message(result.stdout, "0.1.0rc1", "Codex  Preserved")
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux script -qec")

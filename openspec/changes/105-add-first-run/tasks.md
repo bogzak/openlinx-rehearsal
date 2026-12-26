@@ -20,9 +20,9 @@ isolated profiles and local-wheel scenarios, adding assertions to those
 runs wherever possible. Collect native evidence together with the planned
 installer checks. Closing the block alone does not trigger a matrix.
 
-- [ ] 2.1 Drive “Successful local wheel on Linux or macOS” and “No Skill requested” in sh at install seam 8. Verify the checked version, Doctor result, PATH ordering, four examples and absence of a Crawl.
+- [x] 2.1 Drive “Successful local wheel on Linux or macOS” and “No Skill requested” in sh at install seam 8. Verify the checked version, Doctor result, PATH ordering, four examples and absence of a Crawl.
 - [ ] 2.2 Drive “Windows keeps a newer version” and “No Skill requested” in PowerShell at seam 8. Check the retained version, examples, PATH order and caller status on Windows PowerShell 5.1 and PowerShell 7.
-- [ ] 2.3 Drive “One Skill installed and another preserved”, “Existing destination only”, “Offer deferred” and “No agent found” for sh at seam 8. Verify per-agent outcomes and exactly when the sample request appears.
+- [x] 2.3 Drive “One Skill installed and another preserved”, “Existing destination only”, “Offer deferred” and “No agent found” for sh at seam 8. Verify per-agent outcomes and exactly when the sample request appears.
 - [ ] 2.4 Drive the same four Skill scenarios from 2.3 for PowerShell at seam 8. Check the final text against the actual destinations and preserve the deferred command.
 - [ ] 2.5 Protect “Preview”, “Doctor failure” and “Requested Skill fails” in both installers at seam 8. Check the plan or diagnostics, statuses 0, 10 and 1 and absence of success text. Keep help and invalid-option paths outside the final message.
 - [ ] 2.6 Update the README and `docs/installation.md` for the successful install and the first Crawl. Compare the examples to both seam 8 results and verify that the guide never starts a Crawl. This closes the block.

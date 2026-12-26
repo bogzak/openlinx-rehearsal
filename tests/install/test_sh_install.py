@@ -13,6 +13,7 @@ import pytest
 from packaging.metadata import Metadata
 from packaging.utils import canonicalize_name
 
+from tests.install.first_run import assert_final_message, assert_no_final_message
 from tests.support.installer import run_sh
 from tests.support.proxy import ForwardProxy
 
@@ -40,12 +41,16 @@ def test_successful_install(
 ) -> None:
     profile = Path(offline_install["HOME"])
     (tmp_path / "openlinx.toml").write_text("[crawl]\n", encoding="utf-8")
+    (profile / ".codex").mkdir()
     assert Path(offline_install["UV_TOOL_BIN_DIR"]) not in map(
         Path, offline_install["PATH"].split(os.pathsep)
     )
     assert shutil.which("linx", path=offline_install["PATH"]) is None
     result = run_sh(offline_install, "--no-skill", "--package", str(wheel), timeout=45)
     assert result.returncode == 0, (result.stdout, result.stderr)
+    assert_final_message(result.stdout, "0.1.0rc1", "Skipped")
+    assert result.stdout.index("export PATH=") < result.stdout.index("Try a Crawl")
+    assert not list(tmp_path.rglob(".openlinx"))
 
     bin_dir = subprocess.run(
         ["uv", "tool", "dir", "--bin"],
@@ -204,6 +209,7 @@ def test_codex_hint_when_uv_cannot_resolve_dependencies(
         assert "network access" not in hint.lower()
 
 
+@pytest.mark.usefixtures("doctor_proxy")
 def test_doctor_reports_a_failure(
     offline_install: dict[str, str], tmp_path: Path, wheel: Path
 ) -> None:
@@ -211,6 +217,7 @@ def test_doctor_reports_a_failure(
     settings.write_text("[store", encoding="utf-8")
     result = run_sh(offline_install, "--no-skill", "--package", str(wheel), timeout=45)
     assert result.returncode == 10, (result.stdout, result.stderr)
+    assert_no_final_message(result.stdout)
     assert re.findall(r"^│\s*(\S+)\s*│\s*fail\s*│", result.stdout, re.M | re.I) == ["workspace"]
     # Wrapped cells lose spaces at line breaks, including spaces in the settings path.
     row = re.search(r"^│\s*workspace\s*│.*(?:\n│ +│ +│.*)*", result.stdout, re.M)
@@ -225,6 +232,7 @@ def test_doctor_reports_a_failure(
     assert_installed_version(offline_install)
 
 
+@pytest.mark.usefixtures("doctor_proxy")
 def test_requested_skill_fails_after_doctor(
     offline_install: dict[str, str], tmp_path: Path, isolated_home: Path, wheel: Path
 ) -> None:
@@ -235,6 +243,7 @@ def test_requested_skill_fails_after_doctor(
     result = run_sh(offline_install, "--yes", "--package", str(wheel), timeout=45)
     assert result.returncode == 1, (result.stdout, result.stderr)
     assert parent.read_bytes() == b"keep"
+    assert_no_final_message(result.stdout)
     assert re.search(r"\bworkspace\s*│\s*fail\b", result.stdout), result.stderr
     doctor, skill = [
         json.loads(line) for line in result.stderr.splitlines() if line.startswith("{")

@@ -167,9 +167,11 @@ tool_bin_on_path() (
 )
 
 offer_skill() {
+    skill_outcome=
     [ -d "$HOME/.$1" ] || command -v "$1" >/dev/null || return 0
-    detected=yes
+    skill_outcome=Skipped
     if [ -e "$3" ] || [ -L "$3" ]; then
+        skill_outcome=Preserved
         return 0
     fi
     if [ "$dry_run" = yes ]; then
@@ -197,25 +199,50 @@ offer_skill() {
     fi
     # A Skill may have appeared since detection, especially while waiting for an answer.
     if [ -e "$3" ] || [ -L "$3" ]; then
+        skill_outcome=Preserved
         return 0
     fi
     step "Install the OpenLinx Skill for $2"
     "$bin/linx" skill install --target "$1" --require-missing ||
         fail "Skill installation failed for $2" "check the path and permissions for $3"
+    skill_outcome=Installed
 }
 
 offer_skills() {
     [ "$skills" = yes ] || return 0
-    detected=no
     offer_skill claude 'Claude Code' "$HOME/.claude/skills/openlinx"
+    claude_skill=$skill_outcome
     offer_skill codex Codex "$HOME/.agents/skills/openlinx"
-    if [ "$detected" = no ]; then
+    codex_skill=$skill_outcome
+    if [ -z "$claude_skill$codex_skill" ]; then
         later='Install the Skill later with linx skill install --require-missing'
         if [ "$dry_run" = yes ]; then
             printf "would run: echo '%s'\n" "$later"
         else
             printf '%s\n' "$later"
         fi
+    fi
+}
+
+print_final_message() {
+    printf '\nOpenLinx %s installed\n\n  Doctor  Passed\n' "$installed"
+    if [ "$skills" = no ]; then
+        printf '%s\n' '  Skill   Skipped'
+    elif [ -z "$claude_skill$codex_skill" ]; then
+        printf '%s\n' '  Skill   No agent detected'
+    else
+        printf '%s\n' '  Skill'
+        if [ -n "$claude_skill" ]; then printf '    Claude Code  %s\n' "$claude_skill"; fi
+        if [ -n "$codex_skill" ]; then printf '    Codex  %s\n' "$codex_skill"; fi
+    fi
+    printf '%s\n' '' 'Try a Crawl' \
+        '  linx crawl https://example.com/ --max-urls 10' \
+        '  linx summary --format table' \
+        '  linx issues --format table' \
+        '' 'More commands' '  linx --help'
+    if [ "$skills" = yes ] && { [ "$claude_skill" = Installed ] || [ "$codex_skill" = Installed ]; }; then
+        printf '%s\n' '' 'Ask your agent' \
+            '  Crawl https://example.com/ with a 10-URL limit and summarise the Issues.'
     fi
 }
 
@@ -669,4 +696,5 @@ step 'Run Doctor'
 status=0
 "$bin/linx" doctor --format table || status=10
 offer_skills
+if [ "$status" -eq 0 ]; then print_final_message; fi
 exit "$status"
