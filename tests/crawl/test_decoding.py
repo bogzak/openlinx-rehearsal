@@ -60,6 +60,24 @@ _CP1251 = "text/html; charset=windows-1251"
             ('<div title="<meta charset=koi8-r>">é', "utf-8"),
         ),
         (
+            b"<div title=don't><meta charset=koi8-r>\xd6",
+            None,
+            ("<div title=don't><meta charset=koi8-r>ж", "koi8-r"),
+        ),
+        (
+            b'<meta charset=koi8-r title=">\xc3\xa9',
+            None,
+            ('<meta charset=koi8-r title=">é', "utf-8"),
+        ),
+        (
+            b'<!-- <meta charset=koi8-r> --><meta charset=windows-1251><div title="\xe9',
+            None,
+            (
+                '<!-- <meta charset=koi8-r> --><meta charset=windows-1251><div title="й',
+                "windows-1251",
+            ),
+        ),
+        (
             b"<meta charset=nonsense><meta charset=koi8-r>\xd6",
             None,
             ("<meta charset=nonsense><meta charset=koi8-r>ж", "koi8-r"),
@@ -80,6 +98,26 @@ def test_html_is_decoded_by_the_first_source_that_applies(
     decoded = decode_html(body, content_type)
 
     assert (decoded.text, decoded.encoding) == expected
+
+
+@pytest.mark.parametrize(
+    ("opening", "closing"),
+    [
+        ('<div title="', '">'),
+        ("<meta name=description content='", "'>"),
+        ("<!-- ", "-->"),
+    ],
+    ids=["double-quoted", "single-quoted", "comment"],
+)
+def test_meta_in_an_attribute_or_comment_crossing_the_prescan_limit_is_ignored(
+    opening: str, closing: str
+) -> None:
+    head = (opening + "<meta charset=koi8-r>").ljust(1024)
+    html = head + closing + "<title>Привет</title>"
+
+    decoded = decode_html(html.encode(), "text/html")
+
+    assert (decoded.text, decoded.encoding) == (html, "utf-8")
 
 
 @pytest.mark.parametrize(
