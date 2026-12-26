@@ -90,9 +90,10 @@ boundaries between shell scripts, uv, the CLI and the release workflow.
    pass unattended options. [Tests](../tests/install/test_skill_commands.py)
    check the examples against the guide and two other wheel versions.
    The agent uses the selected CLI by absolute path even when another version
-   comes first on PATH. The repository copy still lacks the new instructions
-   and the `--require-missing` entry in the Command reference.
-   [Regenerate the copy](skill.md#generation) and run
+   comes first on PATH. Check the [repository copy](../skills/openlinx/SKILL.md)
+   and its [Command reference](../skills/openlinx/references/commands.md) for
+   the consent step and `--require-missing`. For each release,
+   [regenerate the copy](skill.md#generation) and run
    `scripts/release.py verify-skill` in the release commit per
    [080 D7](../openspec/changes/080-add-agent-skill/design.md#d7-the-repository-copy-changes-only-in-release-commits).
 3. **Build and rehearsal (100.5–7).** The build checks both installer pins in the
