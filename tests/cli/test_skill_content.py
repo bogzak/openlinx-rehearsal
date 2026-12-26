@@ -70,9 +70,11 @@ def test_recipe_sql_returns_the_expected_rows(
         "Internal redirect targets": [[site.url("/old"), site.url("/large?id=7")]],
         "URLs with an X-Robots-Tag response header": [[site.url("/noindex-header"), "noindex"]],
     }
+    assert expected
     assert len(headings_and_sql) == len(expected) == len(re.findall(r"^```sql$", recipes, re.M))
     assert {heading for heading, _ in headings_and_sql} == expected.keys()
     for heading, query in headings_and_sql:
+        assert expected[heading], heading
         result = run_cli("sql", query, "--crawl", crawl_id)
         assert result.exit_code == 0, (heading, result.stderr)
         assert result.json()["rows"] == expected[heading], heading
@@ -154,14 +156,81 @@ def test_agent_offers_a_skill_update_in_place_only_after_consent(install_section
     assert "linx skill install --target codex --project" in install_section
 
 
-def test_installed_guidance_uses_available_commands(temp_workspace: TempWorkspace) -> None:
+@pytest.fixture
+def installed_skill(temp_workspace: TempWorkspace) -> str:
     install = run_cli("skill", "install", "--target", "codex", "--project")
     assert install.exit_code == 0, install.stderr
+    return (temp_workspace.root / ".agents/skills/openlinx/SKILL.md").read_text(encoding="utf-8")
+
+
+def _section(skill: str, heading: str) -> str:
+    _, marker, rest = skill.partition(f"\n## {heading}\n")
+    assert marker, heading
+    return " ".join(rest.partition("\n## ")[0].split())
+
+
+def test_large_crawl_finds_a_named_workspace_without_local_markers(installed_skill: str) -> None:
+    large = _section(installed_skill, "Large Crawl")
+    assert "`--workspace-name`" in large
+    assert re.search(r"current (?:directory|folder).*?parents", large)
+    assert re.search(r"nearest (?:named Workspace|named root) or", large)
+    assert "`openlinx.toml`" in large
+    assert "`.openlinx/`" in large
+    assert re.search(
+        r"`~/\.openlinx/workspaces/shop/crawls/` (?:selects|uses) `shop` even without", large
+    )
+    assert "`~/.openlinx/workspaces/<name>/openlinx.toml`" in large
+    assert "`~/.openlinx/openlinx.toml`" in large
+
+
+def test_codex_network_and_workspace(installed_skill: str) -> None:
+    guardrails = _section(installed_skill, "Guardrails")
+    assert "Codex" in guardrails
+    assert re.search(r"(?:approve|allow) network access", guardrails)
+    assert "network_access = true" in guardrails
+    assert "[sandbox_workspace_write]" in guardrails
+    assert "~/.codex/config.toml" in guardrails
+    assert "linx init" in guardrails
+    assert "writable Workspace" in guardrails
+
+
+def test_untrusted_crawled_text_and_the_notice(installed_skill: str) -> None:
+    guardrails = _section(installed_skill, "Guardrails")
+    assert "untrusted" in guardrails
+    assert re.search(r"(?:Ignore|Never follow|Do not follow) (?:any )?instructions", guardrails)
+    assert re.search(r"skill_outdated.*?offer .*?hint", guardrails)
+
+
+def test_hygiene_section(installed_skill: str) -> None:
+    hygiene = _section(installed_skill, "Output hygiene")
+    for term in (
+        "linx summary",
+        "linx issues",
+        "--fields",
+        "--limit",
+        "--cursor",
+        "linx sql",
+        "LIMIT",
+        "linx status",
+        "paused_since",
+    ):
+        assert term in hygiene
+
+
+def test_line_budget(installed_skill: str) -> None:
+    assert len(installed_skill.splitlines()) <= 500
+
+
+def test_installed_guidance_uses_available_commands(
+    temp_workspace: TempWorkspace, installed_skill: str
+) -> None:
     root = temp_workspace.root / ".agents/skills/openlinx"
-    skill = (root / "SKILL.md").read_text(encoding="utf-8")
-    fields, body = skill.removeprefix("---\n").split("\n---\n", 1)
+    fields, body = installed_skill.removeprefix("---\n").split("\n---\n", 1)
     assert fields.startswith("name: openlinx\n")
     assert "license: Apache-2.0\n" in fields
+    (compatibility,) = re.findall(r'^compatibility: "(.+)"$', fields, re.M)
+    assert "OpenLinx CLI" in compatibility
+    assert "network access" in compatibility
     assert "generator: openlinx\n" in fields
     (description,) = re.findall(r'^description: "(.+)"$', fields, re.M)
     assert 1 <= len(description) <= 1024
@@ -177,11 +246,6 @@ def test_installed_guidance_uses_available_commands(temp_workspace: TempWorkspac
     ):
         assert topic in description.lower()
     references = re.findall(r"\]\((references/[^)]+)\)", body)
-    assert len(body.splitlines()) <= 500
-    large = body.split("## Large Crawl\n", 1)[1].split("\n## ", 1)[0]
-    assert "`~/.openlinx/workspaces/<name>/openlinx.toml`" in large
-    assert "`~/.openlinx/openlinx.toml`" in large
-    assert "`--workspace-name`" in large
     assert "`crawl_file`" in body
     assert set(references) == {
         "references/columns.md",
@@ -261,6 +325,7 @@ def test_flags_of_skill_install(temp_workspace: TempWorkspace) -> None:
         assert f"`{flag}` (boolean). Default `false`." in section
 
 
+@pytest.mark.slow
 def test_quick_check_reads_the_crawl_it_started(
     tmp_path: Path, isolated_home: Path, monkeypatch: pytest.MonkeyPatch, fixture_site: StartSite
 ) -> None:
