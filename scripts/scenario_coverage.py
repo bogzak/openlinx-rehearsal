@@ -9,7 +9,8 @@ A scenario's test is `test_` and its title in snake case, so "A cookie value is 
 scenarios differ by that tag alone. Tests are the ids of `pytest --collect-only`. A scenario
 without a test is waiting when its release is beyond `--release` (default 0.1). The opening version
 can name exceptions in quotes with their own version. For unversioned requirements, use the
-earliest task group that names the scenario. It prints each scenario as
+earliest release among tasks naming the scenario. A task starting with a version
+such as (v0.2) overrides its group's version for that task. It prints each scenario as
 `covered`, `waiting`, `missing` or `twice`, with the task of tasks.md that names it in quotes,
 or `-`; a missing one also gets any test whose name is close to it, as a renamed scenario leaves
 behind. Then a count of each. It exits 1 when a scenario is missing or has more than one test.
@@ -32,6 +33,7 @@ EXCEPTION_VERSION = re.compile(r"\*\*v" + VERSION + r"\.?\*\*")
 GROUP_VERSION = re.compile(r"^## .*\(v" + VERSION + r"\)")
 TASK_GROUP = re.compile(r"^## ")
 TASK = re.compile(r"^- \[[ x]\] (\d+\.\d+[a-z]?) ")
+TASK_VERSION = re.compile(r"^\(v" + VERSION + r"\)(?:\s|$)")
 QUOTED = re.compile(r'"([^"]+)"|“([^”]+)”')
 # The title already says where a platform's scenario runs, as in "... on Windows (Windows)".
 PLATFORM_TAG = re.compile(r"\s*\((?:Windows|POSIX|macOS|macOS and Linux)\)$")
@@ -108,6 +110,7 @@ def tasks_of(spec: Path) -> Tasks:
     found = Tasks({}, {})
     if not tasks.is_file():
         return found
+    group_release = FIRST_RELEASE
     release, task = FIRST_RELEASE, None
     body: list[str] = []
     for line in [*tasks.read_text(encoding="utf-8").splitlines(), ""]:
@@ -122,10 +125,14 @@ def tasks_of(spec: Path) -> Tasks:
             task = None
         if TASK_GROUP.match(line):
             match_version = GROUP_VERSION.match(line)
-            release = release_version(match_version.group(1)) if match_version else FIRST_RELEASE
+            group_release = (
+                release_version(match_version.group(1)) if match_version else FIRST_RELEASE
+            )
         elif match := TASK.match(line):
             task = match.group(1)
             body = [line[match.end() :]]
+            version = TASK_VERSION.match(body[0])
+            release = release_version(version.group(1)) if version else group_release
     return found
 
 

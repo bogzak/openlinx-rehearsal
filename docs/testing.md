@@ -21,6 +21,11 @@ matrix, check the [block boundaries and existing results](../CONTRIBUTING.md#aft
 
 Work in **vertical slices**, one scenario at a time from test to code. Never write all the tests first and all the code afterwards.
 
+For a requirement without its own release, the coverage script uses the earliest
+release among tasks that quote the scenario title. In a mixed group, write a
+version immediately after the task number, as in `4.1 (v0.2) Drive "Hand-off threshold"`.
+The following task inherits the group's version unless it has its own marker.
+
 ### Release scenario evidence
 
 Run the scenario coverage command on the [085 release specification](../openspec/changes/085-add-release/specs/release/spec.md)

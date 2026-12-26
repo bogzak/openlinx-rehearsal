@@ -5,6 +5,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.slow
+
 
 def _coverage(
     tmp_path: Path, spec_text: str, task_text: str, tests: str
@@ -86,6 +90,42 @@ This requirement has no release annotation.
         "waiting  2.3    A scenario from a future task only",
         "covered  2.4    An already tested future scenario",
         "2 covered, 2 waiting, 3 missing, 0 twice",
+    ]
+
+
+def test_a_release_on_a_task_applies_only_to_that_task(tmp_path: Path) -> None:
+    result = _coverage(
+        tmp_path,
+        """\
+### Requirement: Mixed releases
+#### Scenario: Future workflow
+#### Scenario: Current workflow
+#### Scenario: Version in an example
+#### Scenario: Current exception
+#### Scenario: Future sibling
+""",
+        """\
+## 1. Mixed work
+- [ ] 1.1a (v0.2) Drive "Future
+  workflow".
+- [ ] 1.2 Drive "Current workflow".
+- [ ] 1.3 Drive "Version in an example" with the next CLI (v0.2).
+
+## 2. Later work (v0.2)
+- [ ] 2.1 (v0.1) Drive "Current exception".
+- [ ] 2.2 Drive "Future sibling".
+""",
+        "def test_something_else():\n    pass\n",
+    )
+
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert result.stdout.splitlines() == [
+        "waiting  1.1a   Future workflow",
+        "missing  1.2    Current workflow",
+        "missing  1.3    Version in an example",
+        "missing  2.1    Current exception",
+        "waiting  2.2    Future sibling",
+        "0 covered, 2 waiting, 3 missing, 0 twice",
     ]
 
 
