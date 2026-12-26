@@ -130,9 +130,11 @@ def test_a_detached_crawl_logs_its_start_before_the_journal_warning(
     temp_workspace: TempWorkspace, fixture_site: StartSite
 ) -> None:
     server = fixture_site(HOME_PAGE)
-    plan = plan_crawl(_given(temp_workspace, {}, seed=server.url("/")))
+    request = _given(temp_workspace, {}, seed=server.url("/"))
+    plan = plan_crawl(replace(request, workspace=temp_workspace.root))
     workspace = plan.new_crawl.workspace
-    # On Linux and macOS a leading // triggers UNC detection but still names the local folder.
+    # A leading // on a local Workspace triggers UNC detection on POSIX. Changing
+    # only a named Workspace's data path would put it outside its managed root.
     workspace = replace(workspace, data_dir=Path(f"/{workspace.data_dir}"))
     clock, log = SystemClock(), io.BytesIO()
 
