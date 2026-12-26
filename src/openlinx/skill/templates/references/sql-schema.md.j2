@@ -9,9 +9,14 @@ Use SQLite 3.37 or later because every table is `STRICT`.
 
 ## URL and address
 
-`urls.url` and `pages.url_encoded_address` store the normalised URL. The host uses IDNA and
-non-ASCII characters use UTF-8 percent encoding with uppercase hex. `pages.address` decodes
-non-ASCII characters and keeps ASCII escapes. `url_path` and `url_query` come from `address`.
+`urls.url` and `pages.url_encoded_address` store the same normalised URL the Crawl uses for
+lookups. The host uses IDNA and percent escapes use uppercase hex. A Link's path uses UTF-8.
+Its query uses the source Page's encoding, except that UTF-16 Pages use UTF-8 for queries.
+On a windows-1251 Page, `/й?q=й` becomes `/%D0%B9?q=%E9`.
+
+`pages.address` displays the Unicode host and decodes visible non-ASCII UTF-8 characters.
+ASCII escapes and invalid UTF-8 bytes such as `%E9` above stay escaped.
+`url_path` and `url_query` come from `address`.
 {% if "page" in options %}
 To look up a URL as typed by a user, use `{{ command }} page <url>`, which normalises it.
 {% endif %}
@@ -26,7 +31,8 @@ A Page has a row in `pages`. A Resource has a row in `urls` and is the target of
 - The `issues` view and `affected_urls` reflect the last Issues Pass. Trust them only when
   `crawl.state` is `completed` or `stopped`. In other states they can be empty or stale.
   Each call to `{{ command }} issues` then reruns every enabled Rule's query with the Crawl's
-  recorded settings. For one Rule, review and run the SQL stored in `rules.reproduce_sql`.
+  recorded settings. For one Rule, check `rules.enabled = 1` before using `rules.reproduce_sql`.
+  The SQL itself can return matches even for a disabled Rule.
 {% if "status" in options and "summary" in options %}
 - Poll `{{ command }} status` while a Crawl runs. `{{ command }} summary` counts stored rows
   on each call.
