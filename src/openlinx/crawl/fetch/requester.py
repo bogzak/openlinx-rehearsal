@@ -5,7 +5,7 @@ from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from functools import partial
 from typing import Protocol
@@ -457,5 +457,10 @@ def retry_after(response: FetchResult, ended: datetime) -> float | None:
     except (TypeError, ValueError):
         return None
     if date.tzinfo is None:
-        return None
+        # Only the asctime form of HTTP-date implies GMT without naming a zone.
+        # RFC 9110 also allows a leading zero where ctime() pads the day with a space.
+        asctime = date.ctime()
+        if value not in (asctime, asctime.replace("  ", " 0")):
+            return None
+        date = date.replace(tzinfo=UTC)
     return max(0.0, (date - ended).total_seconds())

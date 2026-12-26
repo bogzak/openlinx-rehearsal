@@ -77,6 +77,27 @@ def test_a_429_pauses_the_host_without_a_retry(temp_workspace: TempWorkspace) ->
     assert (_starts(fetcher, "/a"), _starts(fetcher, "/b")) == ([0.0], [7.0])
 
 
+@pytest.mark.parametrize("status", [429, 503])
+@pytest.mark.parametrize(("retries", "attempts"), [(1, [0.0, 30.0]), (0, [0.0])])
+def test_an_asctime_retry_after_pauses_the_host_until_the_gmt_deadline(
+    temp_workspace: TempWorkspace, status: int, retries: int, attempts: list[float]
+) -> None:
+    clock = FakeClock()
+    headers = (("Retry-After", "Thu Jan  1 00:00:30 2026"),)
+    fetcher = FakeFetcher(
+        clock,
+        {
+            "/": FakePage('<a href="/a">A</a><a href="/b">B</a>'),
+            "/a": [FakePage("", status=status, headers=headers), FakePage("<p>A</p>")],
+            "/b": FakePage("<p>B</p>"),
+        },
+    )
+
+    crawl_result("http://site.test/", clock=clock, fetcher=fetcher, concurrency=1, retries=retries)
+
+    assert (_starts(fetcher, "/a"), _starts(fetcher, "/b")) == (attempts, [30.0])
+
+
 @pytest.mark.parametrize(
     ("retry_after", "delay", "target_start"),
     [
