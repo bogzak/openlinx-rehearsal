@@ -7,6 +7,10 @@ the [6 December source baseline](https://github.com/openlinx/openlinx/tree/c0162
 
 ### Added
 
+- New [Crawl files](docs/crawl-store.md#crawl-files) use a host label by
+  default. Choose a filename label with `--crawl-name` and group Crawls
+  with [`--workspace-name`](docs/workspace.md#named-workspaces). Existing
+  files stay readable in place.
 - Run `linx` in a terminal for a [one-screen guide](docs/cli.md#find-a-command).
   Full help remains available through pipes and files. Both installers now
   suggest a [first Crawl](docs/installation.md#after-installation) after success.
@@ -26,6 +30,11 @@ the [6 December source baseline](https://github.com/openlinx/openlinx/tree/c0162
 
 ### Changed
 
+- Global Crawls use a Workspace named after the Seed host. Its settings
+  file, when present, replaces the global file in full. Check
+  [which settings apply](docs/workspace.md#which-settings-file-applies)
+  and [refresh an archive Skill](docs/skill.md#how-the-agent-checks-the-cli)
+  before relying on a configured URL limit.
 - Page preparation runs in a process pool by default. The
   [benchmark record](docs/benchmarks.md) distinguishes HTTP Crawls from
   Writer-only measurements.
@@ -38,6 +47,13 @@ the [6 December source baseline](https://github.com/openlinx/openlinx/tree/c0162
 
 ### Fixed
 
+- A detached Crawl starts even when the Workspace contains `openlinx.py`.
+  Resume of an external copy avoids suggesting an unrelated Workspace
+  for credentials, including when a symbolic link points to the copy.
+- A quoted `>` in an HTML tag no longer cuts off the charset declaration.
+  Non-breaking spaces in robots meta text stay part of the directive.
+- A 429 or 503 with an `asctime` date in `Retry-After` now pauses the
+  host until the GMT deadline, subject to the 120-second cap.
 - Both installers show how to put the verified `linx` first when another
   copy takes precedence on PATH. An existing user Skill cannot be the
   destination for the CLI. PowerShell reports missing `-Package` values

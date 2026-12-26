@@ -7,7 +7,8 @@ Terms follow [CONTEXT.md](../CONTEXT.md). Test names use them too ("section craw
 ## The loop
 
 During development of `100-add-installers`, the [focused installer rule](../CONTRIBUTING.md#checks)
-overrides the default check schedule below.
+overrides the default check schedule below. Before scheduling an installer
+matrix, check the [block boundaries and existing results](../CONTRIBUTING.md#after-an-installer-feature-block).
 
 1. **Pick one scenario** from the change's spec (`#### Scenario:` in `openspec/changes/<id>/specs/`).
 2. **Red:** write one test at an agreed seam (below) and watch it fail for the right reason.

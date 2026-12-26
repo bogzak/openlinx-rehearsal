@@ -77,7 +77,7 @@ slice:   000 ─► 010 ─► 015 ─► 017 ─► 018 ─► 020 ─► 030-m
 widen:                                        ├─► 022-min ─┐
                                               ├─► 060-min ─┤
                                               ├─► 026 parse pool, synthetic site, benchmark baseline (before the slice's e2e test) ─────┐
-                                              └────────────┴─► rest of 030-min ─► 040 (42 Rules) ─► 050 sql, summary/pages/page ─► 080 ─┴─► 026 release fixture with pool ─► 100 ─► 085 final checks ─► v0.1 tag
+                                              └────────────┴─► rest of 030-min ─► 040 (42 Rules) ─► 050 sql, summary/pages/page ─► 080 ─┴─► 026 release fixture with pool ─► 100 ─► 105 ─► 106 ─► 085 final checks ─► v0.1 tag
 ```
 
 - **Current progress:** [Development state](docs/development-state.md) links public checkpoints, task lists and CI evidence.
@@ -85,7 +85,7 @@ widen:                                        ├─► 022-min ─┐
 - **Widening:** 022-min and 060-min can start alongside the slice as soon as 020 is in. 060-min needs only 015 and 020, and must land before 080, whose workflows start Crawls detached. The rest of 030-min, 040 up to its 42 Rules, and the rest of 050 follow. 050's `sql` can land right after `issues`, before `summary`, `pages` and `page`. 080 comes after them, because the Skill is generated from the finished Commands, columns and Rules.
 - **Scale qualification.** Run the deterministic 10k HTTP fixture with the in-process executor and the pool. Check all expected URL outcomes, Store integrity, RSS and WAL and record the commit, machine and settings. After v0.1, repeat the baseline and pool runs at ~500k URLs and tune the worker count on the full pipeline.
 - **HTML parser:** selectolax 1.0.1 or later, parsing with scripting on, as a browser that runs scripts does. A head `<noscript>` therefore keeps the later head elements (canonical, meta description, robots, hreflang) in `<head>`, and a body `<noscript>` gives its Links.
-- **Release:** 100 adds the installers to the existing 085 workflow. Validate both scripts and the generated Skill before the v0.1 tag. The workflow repeats native installation checks before publishing OpenLinx. `docs/crawler.md`, the page that 022's User-Agent names, must exist by then.
+- **Release:** 100 adds the installers to the existing 085 workflow. 105 covers the first run and 106 covers Crawl filenames and named Workspaces. Validate both scripts and the generated Skill before the v0.1 tag. The workflow repeats native installation checks before publishing OpenLinx. `docs/crawler.md`, the page that 022's User-Agent names, must exist by then.
 - **v0.1.1** comes after the v0.1 release: 090. The v0.2 changes come after that.
 
 ### The v0.1 Rules

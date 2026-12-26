@@ -341,7 +341,7 @@ Crawl Store ──► ReportModel ──┬──► HTML renderer ──► rep
 ## Cross-platform rules
 
 - CI runs on Windows, macOS and Linux × Python 3.12–3.14. `requires-python` is `>=3.12,<3.15` until the dependencies ship Python 3.15 builds.
-- Output is written as UTF-8 bytes (Windows pipes default to the ANSI code page until Python 3.15), and `-o <file>` avoids shell encoding problems altogether.
+- The CLI writes UTF-8 bytes through [Output](cli.md). Consumers of piped output should decode it as UTF-8, including on Windows.
 - Use `pathlib` everywhere and `asyncio.run(..., loop_factory=...)`, not event-loop policies.
 - SSL certificates come from the OS trust store via truststore, falling back to certifi.
 - Detached processes use OS-specific creation flags, and control never relies on signals.

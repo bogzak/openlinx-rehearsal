@@ -2,21 +2,26 @@
 
 ## Release checkpoint
 
-**26 December 2026 · v0.1.0rc1 is unpublished.** On
+**27 December 2026 · v0.1.0rc1 is unpublished.** On
 [main at 4e319a93](https://github.com/openlinx/openlinx/commit/4e319a93ecf6a53b10bc1899c9293a25faddfb01),
 you can [install the CLI from a GitHub archive](../README.md#install),
 run a detached Crawl, read Issues and SQL while it runs, stop it and resume it.
 This branch adds the PowerShell installer, a [first Crawl guide](cli.md#find-a-command)
 and [next steps after installation](installation.md#after-installation).
+It also adds [named Workspaces](workspace.md#named-workspaces) and
+[recognisable Crawl filenames](crawl-store.md#crawl-files).
 Both installers still need native results for the final candidate.
 For the current product scope see the [Roadmap](../ROADMAP.md#v01-first-public-pre-release).
 
-The local `fix/v01-review` branch builds on `fix/crawl-recovery` at
-`a3aeb0c6` and `105-add-first-run` at `8e28d2b7`. The [review fixes](../CHANGELOG.md#fixed)
-cover package selection, [installer version checks](releasing.md),
-query output, request timing and Crawl recovery. A focused Linux case runs
-the Resume hint on a copy and checks that only that file advances.
-These changes still need review and qualification on the final candidate.
+The local `106-name-crawl-files` branch includes the earlier `fix/v01-review`
+work. All [12 naming tasks](../openspec/changes/106-name-crawl-files/tasks.md)
+are checked off, including the group review at `37c7e1af`. The change is
+still open. The [review fixes](../CHANGELOG.md#fixed) cover installer and
+CLI selection, query output, request timing, Page extraction and Crawl recovery.
+Focused Linux checks include an installed wheel, a detached Crawl with an
+`openlinx.py` file in the Workspace and Resume of an external copy.
+The [Page guards](../openspec/changes/030-add-page-data/design.md#guard-tests-without-scenarios)
+passed on Linux. Tasks 030.11.8 and 030.4.15 still require the integrated check.
 The historical CI results below cover earlier revisions.
 
 [Main CI](https://github.com/openlinx/openlinx/actions/runs/51395914061)
@@ -121,7 +126,7 @@ runs and group reviews, before recording acceptance.
 | Area | Evidence to start from | Outstanding checks |
 |---|---|---|
 | [026 Page preparation](../openspec/changes/026-add-parse-pool/tasks.md) | [10k HTTP run on Links layout C](benchmarks.md#v01-full-pipeline-http-qualification) and [worker shutdown tests](../tests/crawl/test_parse_process_tree.py) | Check worker lifecycle and re-run programmatic interrupts. Exercise Ctrl+C and Ctrl+Break on a physical Windows keyboard during bootstrap and Page preparation (4.2b). |
-| [030 Page data](../openspec/changes/030-add-page-data/tasks.md) | [Layout and Writer results](benchmarks.md), [Inlink publication](../tests/store/test_links.py) and [Issues Pass ordering](../tests/crawl/test_hooks.py) | Match atomic publication and recovery to 11.8. Complete reviews 4.15 and 4.17. |
+| [030 Page data](../openspec/changes/030-add-page-data/tasks.md) | [Layout and Writer results](benchmarks.md), [Inlink publication](../tests/store/test_links.py) and [Issues Pass ordering](../tests/crawl/test_hooks.py) | The guard review (4.17) is complete. Confirm atomic publication and recovery (11.8) and finish the integrated review (4.15). |
 | [050 queries](../openspec/changes/050-add-query-and-segments/tasks.md) | [Issue cursors](../tests/cli/test_issue_list_cursor.py), [query contracts](../tests/cli/test_query_contract.py) and [SQL error precedence at zero timeout](../tests/cli/test_sql.py) | Reconcile 1.13, 1.16, 3.22–3.23, 5.25 and 7.14 with native results. Finish 6.4 and 8.6. |
 | [060 Crawl control](../openspec/changes/060-add-crawl-control/tasks.md) | [Detached Crawl through Resume](../tests/cli/test_detach.py) and [concurrent Resume](../tests/cli/test_resume_contention.py) | Verify recovery, ownership, terminal states and concurrent controls on each required platform. Review groups 0–6 for v0.1. |
 | [080 Skill and Doctor](../openspec/changes/080-add-agent-skill/tasks.md) | [Installer preservation tests](../tests/install/test_sh_skill.py), [Skill installation](../tests/cli/test_skill_install.py) and [Doctor network checks](../tests/cli/test_doctor_network.py) | Linux covered the final rename race. Check macOS, Windows, filesystems without exclusive rename (2.8f/g), native paths and locks. Run the final Quick check in authorized Claude Code and Codex clients (12.1a). |
