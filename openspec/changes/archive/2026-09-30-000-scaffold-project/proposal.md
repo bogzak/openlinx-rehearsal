@@ -1,6 +1,6 @@
 ## Why
 
-The repository holds only planning documents. Every later v0.1 change needs the same foundation: a uv-managed Python package, strict quality gates that run the same way on Windows, macOS and Linux, and a local fixture site to test crawling without the internet. The project is built test-first ([docs/testing.md](../../../docs/testing.md)), so the test tooling must exist before the first behaviour is written.
+The repository holds only planning documents. Every later v0.1 change needs the same foundation: a uv-managed Python package, strict quality gates that run the same way on Windows, macOS and Linux, and a local fixture site to test crawling without the internet. The project is built test-first ([docs/testing.md](../../../../docs/testing.md)), so the test tooling must exist before the first behaviour is written.
 
 ## What Changes
 
