@@ -15,24 +15,25 @@ the same CLI through its own shell.
 
 ## Install
 
-To try **0.1.0rc1** before publication, use
-[uv](https://docs.astral.sh/uv/getting-started/installation/) to install the CLI
-directly from a pinned GitHub archive. Run this in a Linux or macOS terminal
+To try the CLI before publication, use
+[uv](https://docs.astral.sh/uv/getting-started/installation/) to install it
+from the pinned GitHub archive at `4e319a93`. Run this in a Linux or macOS terminal
 or in PowerShell on Windows. You don't need Git.
 
 ```sh
 uv tool install --python 3.14 'openlinx @ https://github.com/openlinx/openlinx/archive/4e319a93ecf6a53b10bc1899c9293a25faddfb01.tar.gz'
 ```
 
-Check that `linx --version` prints `OpenLinx 0.1.0rc1`. If your shell cannot
-find `linx`, run `uv tool update-shell` and open a new terminal.
+Check that `linx --version` prints `OpenLinx 0.1.0rc1`. The archive and the
+newer unpublished candidate in this checkout report the same version.
+If your shell cannot find `linx`, run `uv tool update-shell` and open a new terminal.
 You can then [try a two-Page Crawl](docs/quickstart.md#start-a-local-site)
 or [install the Skill](docs/skill.md) for your agent.
 
 If you already have the installer and wheel, you can
 [install from a local bundle](docs/installation.md#install-from-a-local-bundle).
-The scripts in this checkout finish with the verified version, Doctor and
-Skill results and [commands for a first Crawl](docs/installation.md#after-installation).
+On success, the scripts in this checkout show the verified version, Doctor
+and Skill results and [commands for a first Crawl](docs/installation.md#after-installation).
 You decide when to start it.
 
 After publication, you can also install from GitHub Releases with
@@ -42,24 +43,33 @@ or use [PyPI](docs/installation.md#pypi-after-publication).
 
 ## Using OpenLinx
 
-Run `linx` or `linx --help` in a terminal to see the Commands. The current
-checkout groups them on one screen with examples for a first Crawl.
+Run `linx` or `linx --help` in a terminal to see the Commands. The pinned
+archive prints full help. This checkout groups the Commands on one screen
+with examples for a first Crawl.
 Use `linx crawl --help` for all options of that Command.
 
-The [Quick start](docs/quickstart.md) includes a tiny local site and the
-expected output. With that site running and `linx` on PATH, use a separate
-empty directory for your Workspace.
+[Start the two-Page site](docs/quickstart.md#start-a-local-site) and leave it running.
+In a terminal with `linx` on PATH, use a separate empty directory outside
+the served site and the checkout for your Workspace.
 
 ```sh
 linx init
 linx crawl http://127.0.0.1:8000/ --max-urls 10
 linx summary --top 3
 linx issues --fields rule_id,priority,affected_count --limit 10
+linx rules show title-missing
 linx issues title-missing --fields address --limit 10
+linx page http://127.0.0.1:8000/sale.html
 ```
 
-The last Command identifies `sale.html`. After you fix the title, run a new
-Crawl to verify the change. Use `--crawl` with the earlier Crawl ID to read
+Save the `crawl_id` from the Crawl result. In the Summary, expect `crawl.state`
+to be `completed` and `totals.pages` to be 2. `linx rules show title-missing`
+explains the Rule and how to fix a missing title. `linx issues` lists the Issues
+found in this Crawl, one per Rule that fired. `linx issues title-missing`
+identifies one Affected URL, `/sale.html`.
+
+Inspect the Page, then [fix the title](docs/quickstart.md#trace-one-issue-to-its-page)
+and run a new Crawl to verify the change. Use `--crawl` with the saved ID to read
 the original results. Only crawl sites you own or have permission to crawl.
 Review [how requests are counted](docs/crawling.md#the-url-limit) and
 [how to limit the crawler](docs/crawler.md).
@@ -71,13 +81,20 @@ The [Skill guide](docs/skill.md) includes project-local installation steps and
 example prompts for Codex and Claude Code. The local MCP server is planned for
 v0.1.1.
 
+With the local site running, try this request from the Workspace.
+
+> Use the OpenLinx Skill to run a Quick check of `http://127.0.0.1:8000/`
+> with a budget of 10 URL requests. Summarise the Crawl, including its final
+> Crawl State and Page count. List the Issues you found with each Rule ID,
+> Priority and Affected URL count.
+
 ## Status
 
 This checkout is an **unpublished v0.1.0rc1 candidate**. See the
 [changes](CHANGELOG.md) and [known limitations](docs/releases/v0.1.0rc1.md).
 
 - `linx crawl <url>` follows Links from one Seed and prepares Pages in a process pool. Use `--detach` to run a Crawl in the background. `linx status`, `linx stop` and `linx resume` work with the same crawl file. [Crawl control](docs/crawl-control.md)
-- A new Crawl evaluates 42 built-in Rules. Use `linx issues` to find which Rules fired and `linx issues <rule-id>` to page through their Affected URLs. The `summary`, `pages`, `page` and `sql` Commands read the recorded data. [Rules](docs/rules.md) · [Querying](docs/querying.md) · [Summary JSON contract](docs/contracts/summary.md)
+- A new Crawl evaluates all 42 built-in Rules by default. Use `linx issues` to find which Rules fired and `linx issues <rule-id>` to page through their Affected URLs. The `summary`, `pages`, `page` and `sql` Commands read the recorded data. [Rules](docs/rules.md) · [Querying](docs/querying.md) · [Summary JSON contract](docs/contracts/summary.md)
 - `linx doctor` checks the installation, Workspace and reachability of a URL. Try the Skill for Claude Code or Codex with `--project` in a new directory. Updating a generated Skill replaces the entire directory, including local edits. [Doctor](docs/doctor.md) · [Skill](docs/skill.md)
 
 The v0.1 qualification plan uses a 10,000-Page HTTP fixture and a separate 20,000-Page Writer check. A Crawl has no default URL limit. The full 500,000-URL measurements follow publication. [Release roadmap](ROADMAP.md)
