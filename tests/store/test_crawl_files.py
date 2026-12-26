@@ -365,7 +365,9 @@ def test_an_id_claimed_before_its_sqlite_file_exists_is_drawn_again(
 ) -> None:
     workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
     workspace.crawls_dir.mkdir(parents=True)
-    held = CrawlFile("20260927-140312-k3f9", workspace.crawls_dir / "20260927-140312-k3f9.sqlite")
+    held = CrawlFile(
+        id="20260927-140312-k3f9", path=workspace.crawls_dir / "20260927-140312-k3f9.sqlite"
+    )
     command = python_command(
         "-c", _CREATE_WITH_COLLIDING_ID, str(temp_workspace.root), str(temp_workspace.home)
     )
@@ -399,7 +401,7 @@ def test_writer_claim_propagates_recursion_error_from_an_acyclic_symlink_chain(
         link = tmp_path / f"link-{index}.sqlite"
         link.symlink_to(target.name)
         target = link
-    crawl = CrawlFile("20260927-140312-k3f9", target)
+    crawl = CrawlFile(id="20260927-140312-k3f9", path=target)
 
     active_error = OSError(errno.ELOOP, "An unrelated symlink loop")
     try:
@@ -412,7 +414,7 @@ def test_writer_claim_propagates_recursion_error_from_an_acyclic_symlink_chain(
 
 
 def test_writer_claim_propagates_an_unrelated_symlink_loop_from_its_body(tmp_path: Path) -> None:
-    crawl = CrawlFile("20260927-140312-k3f9", tmp_path / "20260927-140312-k3f9.sqlite")
+    crawl = CrawlFile(id="20260927-140312-k3f9", path=tmp_path / "20260927-140312-k3f9.sqlite")
     failure = RuntimeError("Owner failed")
     # Match the implicit chain that Path.resolve creates on Python 3.12.
     failure.__context__ = OSError(errno.ELOOP, "An unrelated symlink loop")

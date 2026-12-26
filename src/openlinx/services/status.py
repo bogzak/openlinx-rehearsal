@@ -9,9 +9,9 @@ import msgspec
 from openlinx.clock import Clock, SystemClock
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.codes import HEARTBEAT_STALE
+from openlinx.output.crawl_hints import crawl_control_arguments
 from openlinx.output.diagnostics import Diagnostic
 from openlinx.output.events import timestamp_text
-from openlinx.services.control import crawl_control_arguments
 from openlinx.store.control import check_writer
 from openlinx.store.records import (
     CrawlFile,
@@ -122,11 +122,8 @@ def _elapsed_s(runs: tuple[RunTiming, ...], *, running: bool, now: datetime) -> 
 
 def _next_command(
     selected: CrawlFile,
-    reference: str,
     state: CrawlState,
     reason: StopReason | None,
-    *,
-    workspace_root: Path | None,
 ) -> str:
     if state == "running":
         command = "stop"
@@ -136,9 +133,7 @@ def _next_command(
         command = "resume"
     args = crawl_control_arguments(
         selected,
-        reference,
-        workspace_root=workspace_root,
-        higher_limit=command == "resume" and reason == "max_urls",
+        max_urls="<higher>" if command == "resume" and reason == "max_urls" else None,
     )
     return f"{COMMAND_NAME} {command} {args}"
 
@@ -147,7 +142,9 @@ def show_status(
     cwd: Path, home: Path, *, workspace_dir: Path | None, crawl: str, clock: Clock | None = None
 ) -> StatusResult:
     workspace = resolve_workspace(cwd=cwd, flag=workspace_dir, home=home)
-    selected = resolve_crawl(crawl, workspace=workspace, cwd=cwd)
+    selected = resolve_crawl(
+        crawl, workspace=workspace, cwd=cwd, workspace_explicit=workspace_dir is not None
+    )
     snapshot = read_status(selected)
     # Release the read snapshot before trying the claim and opening a write transaction.
     if snapshot.summary.state == "running" and snapshot.runs and check_writer(selected):
@@ -180,10 +177,8 @@ def show_status(
     if snapshot.runs:
         hint = _next_command(
             selected,
-            crawl,
             summary.state,
             summary.stop_reason,
-            workspace_root=workspace.root if workspace_dir is not None else None,
         )
     log = selected.log_path
     return StatusResult(

@@ -56,7 +56,7 @@ def _preview_copy(
     (workspace.root / "openlinx.toml").write_text(
         "[rules.title-too-long]\nmax_chars = 90\n", encoding="utf-8"
     )
-    return CrawlFile(crawl_row(file)["id"], file), server
+    return CrawlFile(id=crawl_row(file)["id"], path=file), server
 
 
 @pytest.mark.parametrize("journal", ["wal", "delete"])

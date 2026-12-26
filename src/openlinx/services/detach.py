@@ -5,6 +5,7 @@ import json
 import os
 import secrets
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, BinaryIO, Literal, Protocol
@@ -15,8 +16,8 @@ from openlinx.aio import loop_factory
 from openlinx.clock import Clock
 from openlinx.naming import COMMAND_NAME, PACKAGE_NAME
 from openlinx.output.codes import CRAWL_BUSY, DETACH_FAILED, DETACH_UNCONFIRMED, JOB_MAY_END_CRAWL
+from openlinx.output.crawl_hints import crawl_control_arguments
 from openlinx.output.diagnostics import Diagnostic, OpenLinxError
-from openlinx.services.control import crawl_control_arguments
 from openlinx.services.detach_process import spawn_detached
 from openlinx.store.ids import is_crawl_id
 from openlinx.store.records import CrawlFile
@@ -96,9 +97,9 @@ def detach_new_crawl(
 ) -> DetachedResult:
     reserved_at = clock.now()
     with reserve_crawl_log(workspace, reserved_at, secrets.choice) as (selected, log, stream):
-        control_args = crawl_control_arguments(
-            selected, selected.id, workspace_root=workspace.root if workspace_explicit else None
-        )
+        if workspace_explicit:
+            selected = replace(selected, workspace_root=workspace.root)
+        control_args = crawl_control_arguments(selected)
         return _launch(
             selected,
             log,
@@ -121,11 +122,9 @@ def detach_resume(
     cwd: Path,
     clock: Clock,
     *,
-    reference: str,
-    workspace_root: Path | None,
     spawn: Spawn = spawn_detached,
 ) -> DetachedResult:
-    control_args = crawl_control_arguments(selected, reference, workspace_root=workspace_root)
+    control_args = crawl_control_arguments(selected)
     log = selected.log_path
     try:
         stream = log.open("ab")

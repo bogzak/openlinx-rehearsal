@@ -19,7 +19,8 @@ You can also pass a crawl file path. Omit `--crawl` to select the latest Crawl.
 Check `crawl_id`, `state` and `stop_reason` before acting. If you selected a
 file by path, use that path in every follow-up Command. For a Crawl selected
 from a Workspace, use its reported ID in that Workspace. Keep `--workspace`
-if you supplied it.
+if you supplied it. When a Crawl stops at its URL limit, its suggested
+Resume Command keeps the selected file and any explicit Workspace.
 
 ### Recover a Crawl whose process ended
 

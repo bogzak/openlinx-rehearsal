@@ -53,7 +53,7 @@ def test_a_renamed_hot_crawl_is_left_untouched_with_its_actual_claim_held(
     assert dirty_id.encode("ascii") in selected.path.read_bytes()
     target = selected.path.rename(selected.path.with_stem("20260928-140312-a1b2"))
     journal = journal.rename(target.with_name(target.name + "-journal"))
-    real = CrawlFile(selected.id, target)
+    real = CrawlFile(id=selected.id, path=target)
     before = (sha256_of(target), sha256_of(journal))
 
     with claim_writer(real):

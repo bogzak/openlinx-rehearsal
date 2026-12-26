@@ -154,6 +154,8 @@ def start_crawl(
         crawl_file,
         admission,
     ):
+        if plan.workspace_explicit:
+            crawl_file = replace(crawl_file, workspace_root=plan.new_crawl.workspace.root)
         crawl = _Crawl(
             plan=planned,
             crawl_file=crawl_file,

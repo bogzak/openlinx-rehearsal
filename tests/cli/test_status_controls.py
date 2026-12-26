@@ -29,6 +29,7 @@ from tests.support.cli import (
 from tests.support.crawl_barriers import await_end, pass_barrier
 from tests.support.crawls import create_any_crawl, query
 from tests.support.network import closed_port
+from tests.support.sites import NINE_PAGES
 from tests.support.workspace import TempWorkspace
 
 _SHELL_WORD = r"""(?:'[^']*'|"[^"]*"|[^\s'"])+"""
@@ -54,6 +55,33 @@ def _run_hinted_command(command: str) -> subprocess.CompletedProcess[bytes]:
     env = {**os.environ, "PATH": os.pathsep.join((scripts, os.environ.get("PATH", "")))}
     return subprocess.run(
         argv, env=env, capture_output=True, timeout=CLI_PROCESS_TIMEOUT, check=False
+    )
+
+
+def test_limit_hint_resumes_the_selected_copy_in_its_workspace(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    server = fixture_site(NINE_PAGES)
+    workspace = ("--workspace", str(temp_workspace.root))
+    started = run_cli("crawl", server.url("/"), "--max-urls", "1", *workspace).json()
+    original = Path(started["crawl_file"])
+    recovered = temp_workspace.home / "recovered Crawl's $.sqlite"
+    with (
+        closing(sqlite3.connect(original)) as source,
+        closing(sqlite3.connect(recovered)) as copy,
+    ):
+        source.backup(copy)
+
+    resumed = run_cli("resume", "--crawl", str(recovered), "--max-urls", "2", *workspace).json()
+    hint = next(w["hint"] for w in resumed["warnings"] if w["code"] == "max_urls_reached")
+    continued = _run_hinted_command(hint)
+
+    assert continued.returncode == 0, continued.stderr
+    fetched = "SELECT count(*) FROM urls WHERE fetch_state = 'fetched'"
+    assert (query(original, fetched), query(recovered, fetched)) == ([(1,)], [(4,)])
+    assert "--workspace " in hint
+    assert any(
+        "--workspace " in w["hint"] for w in started["warnings"] if w["code"] == "max_urls_reached"
     )
 
 
@@ -87,7 +115,10 @@ def test_status_stop_hint_targets_the_selected_file(
         if selection == "workspace":
             options += ("--crawl", crawl.id)
 
-    with claim_writer(CrawlFile(crawl.id, path)), claim_writer(CrawlFile(crawl.id, same_id_path)):
+    with (
+        claim_writer(CrawlFile(id=crawl.id, path=path)),
+        claim_writer(CrawlFile(id=crawl.id, path=same_id_path)),
+    ):
         status = run_cli_process("status", *options)
         assert status.exit_code == 0, status.stderr
         assert status.json()["state"] == "running"
@@ -152,7 +183,7 @@ def test_detach_hints_target_the_selected_crawl(
             " stop_reason = NULL, detached = 0"
         )
 
-    with claim_writer(CrawlFile(decoy.stem, decoy)):
+    with claim_writer(CrawlFile(id=decoy.stem, path=decoy)):
         if options is not None:
             started = run_cli_process("resume", *options, "--max-urls", "3", "--detach")
         try:

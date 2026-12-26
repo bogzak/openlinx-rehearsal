@@ -11,6 +11,7 @@ from pathlib import Path
 from openlinx.file_open import open_file_no_follow
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.codes import CRAWL_LOCKED, CRAWL_NOT_WRITABLE
+from openlinx.output.crawl_hints import crawl_control_arguments
 from openlinx.output.diagnostics import OpenLinxError
 from openlinx.store.identity import check_single_link, verify_file_identity
 from openlinx.store.records import CrawlFile
@@ -68,7 +69,8 @@ def claim_writer(crawl_file: CrawlFile, *, exclusive: bool = False) -> Iterator[
             raise OpenLinxError(
                 CRAWL_LOCKED,
                 f"Another process holds the writer claim for Crawl {crawl_file.id}.",
-                hint=f"Check the Crawl with: {COMMAND_NAME} status --crawl {crawl_file.id}",
+                hint=f"Check the Crawl with: {COMMAND_NAME} status "
+                f"{crawl_control_arguments(crawl_file)}",
                 details={"file": str(crawl_file.path)},
             ) from error
         with _claim_cleanup(crawl_file, "release", lambda: _unlock_claim(fd)):

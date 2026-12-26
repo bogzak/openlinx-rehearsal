@@ -211,7 +211,7 @@ async def run_crawl(
     limit = limits.limit_reached()
     # Only once every outcome is in: a failure among them outranks the stop.
     if limit is not None and context.stop.reason == "max_urls":
-        context.warnings.warn(url_limit_reached(context.crawl_file.id, limit))
+        context.warnings.warn(url_limit_reached(context.crawl_file, limit))
 
 
 async def _crawl_depth(run: Run, depth: int) -> None:

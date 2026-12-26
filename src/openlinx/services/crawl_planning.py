@@ -92,6 +92,7 @@ class CrawlPlan:
     strip_params: re.Pattern[str] | None
     fetch_policy: FetchPolicy
     new_crawl: NewCrawl
+    workspace_explicit: bool
     # Every table as loaded, from which default_hooks takes the built-in hook configs.
     loaded: Settings
 
@@ -205,6 +206,7 @@ def plan_crawl(request: CrawlRequest, tables: SettingsTables | None = None) -> C
         strip_params=strip_params,
         fetch_policy=_fetch_policy(crawl_settings, proxies, custom_user_agent=custom_user_agent),
         new_crawl=new_crawl,
+        workspace_explicit=request.workspace is not None,
         loaded=settings,
     )
 

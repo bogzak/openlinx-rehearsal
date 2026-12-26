@@ -492,7 +492,7 @@ def test_a_direct_continue_refuses_invalid_request_policy_metadata(
         pytest.raises(OpenLinxError) as caught,
     ):
         continue_crawl(
-            CrawlFile(stopped.crawl_id, stopped.crawl_file),
+            CrawlFile(id=stopped.crawl_id, path=stopped.crawl_file),
             CrawlOverrides(max_urls=None),
             SystemClock(),
             reporter,

@@ -104,7 +104,7 @@ def continued(
 ) -> CrawlResult:
     """Continue the Crawl using the same clock and executor test seams as a new Crawl."""
     return continue_crawl(
-        CrawlFile(crawl.crawl_id, crawl.crawl_file),
+        CrawlFile(id=crawl.crawl_id, path=crawl.crawl_file),
         overrides or CrawlOverrides(),
         clock or SystemClock(),
         reporter or Collected(),

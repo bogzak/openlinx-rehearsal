@@ -274,7 +274,7 @@ path = Path(sys.argv[1])
 threshold = read_recorded(path).config["rules"]["title-too-long"]["max_chars"]
 assert type(threshold) is int and threshold == 10**4300 - 1
 result = continue_crawl(
-    CrawlFile(sys.argv[2], path),
+    CrawlFile(id=sys.argv[2], path=path),
     CrawlOverrides(max_urls=None),
     SystemClock(),
     Collected(),
