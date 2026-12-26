@@ -535,6 +535,20 @@ def test_require_missing_conflicts_with_force(
     assert not list(project.iterdir())
 
 
+def _assert_skill_write_failed(result: CliResult, target: Path) -> None:
+    assert result.exit_code == 1
+    (receipt,) = result.json()["targets"]
+    assert receipt["status"] == "failed"
+    assert receipt["path"] == str(target)
+    error = receipt["error"]
+    assert set(error) == {"level", "code", "message", "hint", "details"}
+    assert error["level"] == "error"
+    assert error["code"] == "skill_write_failed"
+    assert error["message"].strip()
+    assert error["hint"].strip()
+    assert error["details"] == {"path": str(target)}
+
+
 def test_force_refuses_a_file_at_the_destination(locations: tuple[Path, Path]) -> None:
     _, project = locations
     target = project / ".agents/skills/openlinx"
@@ -543,13 +557,7 @@ def test_force_refuses_a_file_at_the_destination(locations: tuple[Path, Path]) -
 
     result = run_cli("skill", "install", "--project", "--force", "--target", "codex")
 
-    assert result.exit_code == 1
-    receipt = result.json()["targets"][0]
-    assert receipt["status"] == "failed"
-    assert receipt["path"] == str(target)
-    assert set(receipt["error"]) == {"level", "code", "message", "hint", "details"}
-    assert receipt["error"]["level"] == "error"
-    assert receipt["error"]["code"] == "skill_write_failed"
+    _assert_skill_write_failed(result, target)
     assert target.read_bytes() == b"An unrelated file"
     assert list(target.parent.iterdir()) == [target]
 
@@ -587,10 +595,7 @@ def test_locked_file_on_windows(locations: tuple[Path, Path]) -> None:
         result = run_cli_process("skill", "install", "--target", "claude", env=os.environ)
         assert b"0.0.1" in held.read()
 
-    assert result.exit_code == 1
-    receipt = result.json()["targets"][0]
-    assert receipt["status"] == "failed"
-    assert receipt["error"]["code"] == "skill_write_failed"
+    _assert_skill_write_failed(result, target)
     assert _files(target) == previous
     assert list(target.parent.iterdir()) == [target]
     assert list(target.parent.parent.iterdir()) == [target.parent]
