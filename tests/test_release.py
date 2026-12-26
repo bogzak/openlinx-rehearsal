@@ -13,7 +13,9 @@ import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
+from io import BytesIO, TextIOWrapper
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -91,12 +93,12 @@ def test_mismatched_tag_fails_verification(tmp_path: Path, version: str) -> None
         assert result.returncode == 0, result.stderr
 
 
-def _record(bundle: Path, source_sha: str) -> Path:
+def _record(bundle: Path, source_sha: str, version: str = "0.1.0rc1") -> Path:
     bundle.mkdir()
     digests = {}
     for filename in (
-        "openlinx-0.1.0rc1-py3-none-any.whl",
-        "openlinx-0.1.0rc1.tar.gz",
+        f"openlinx-{version}-py3-none-any.whl",
+        f"openlinx-{version}.tar.gz",
         "install.sh",
         "install.ps1",
     ):
@@ -325,11 +327,8 @@ def _build_checkout(
     return repo, source
 
 
-def _build(
-    repo: Path, source: str, output: Path, *, backend: str = "0.12.24"
-) -> subprocess.CompletedProcess[str]:
-    return _release(
-        repo,
+def _build_args(source: str, output: Path, backend: str = "0.12.24") -> list[str]:
+    return [
         "build",
         "--tag",
         "v0.1.0rc1",
@@ -339,25 +338,43 @@ def _build(
         backend,
         "--out-dir",
         str(output),
-        timeout=120,
-        offline=True,
-    )
+    ]
+
+
+def _build(
+    repo: Path, source: str, output: Path, *, backend: str = "0.12.24"
+) -> subprocess.CompletedProcess[str]:
+    return _release(repo, *_build_args(source, output, backend), timeout=120, offline=True)
 
 
 def test_release_archive_restores_a_commit_from_an_alternate_object_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, source = _build_checkout(tmp_path / "source repo")
-    scratch = tmp_path / "scratch"
-    scratch.mkdir()
-    monkeypatch.chdir(repo)
-
-    checkout = release._build_archive("git", source, scratch)
-
-    alternates = scratch / "archive.git" / "objects" / "info" / "alternates"
+    output = tmp_path / "bundle"
     objects = Path(_git(repo, "rev-parse", "--path-format=absolute", "--git-path", "objects"))
-    assert alternates.read_bytes() == (objects.as_posix() + "\n").encode("utf-8")
-    assert (checkout / "src" / "openlinx" / "payload.py").read_bytes() == b"release_content = 42\n"
+    alternates: list[bytes] = []
+    run = subprocess.run
+
+    def observe_git(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if "archive" in command:
+            # Git consumes this file before the temporary repository is removed.
+            [git_dir] = [arg for arg in command if arg.startswith("--git-dir=")]
+            bare = Path(git_dir.removeprefix("--git-dir="))
+            alternates.append((bare / "objects" / "info" / "alternates").read_bytes())
+        return run(command, **kwargs)
+
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("UV_OFFLINE", "1")
+    monkeypatch.setenv("UV_CACHE_DIR", str(tmp_path / "empty cache"))
+    monkeypatch.setattr(subprocess, "run", observe_git)
+    monkeypatch.setattr(sys, "argv", ["release.py", *_build_args(source, output)])
+
+    release.main()
+
+    assert alternates == [(objects.as_posix() + "\n").encode("utf-8")]
+    with zipfile.ZipFile(output / "openlinx-0.1.0rc1-py3-none-any.whl") as archive:
+        assert archive.read("openlinx/payload.py") == b"release_content = 42\n"
 
 
 def test_release_artifacts_agree_with_the_tag(tmp_path: Path) -> None:
@@ -694,9 +711,7 @@ def test_a_rewritten_build_record_cannot_authorize_another_wheel(
 
 
 @pytest.mark.slow
-def test_pypi_stages_only_the_two_distributions(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_pypi_stages_only_the_two_distributions(tmp_path: Path) -> None:
     repo, source = _build_checkout(tmp_path / "project")
     bundle = tmp_path / "bundle"
     built = _build(repo, source, bundle)
@@ -704,10 +719,11 @@ def test_pypi_stages_only_the_two_distributions(
     digests = json.loads(built.stdout)["sha256"]
     assert len(digests) == 5
     output = tmp_path / "to publish"
-    monkeypatch.chdir(repo)
+    args = _bundle_args(bundle / "build.json", bundle, command="verify-publication")
 
-    release._stage_pypi(bundle / "build.json", output, digests, "v0.1.0rc1", source)
+    staged = _release(repo, *args, "--out-dir", str(output))
 
+    assert staged.returncode == 0, staged.stderr
     assert {path.name: sha256(path.read_bytes()).hexdigest() for path in output.iterdir()} == {
         name: digests[name]
         for name in ("openlinx-0.1.0rc1-py3-none-any.whl", "openlinx-0.1.0rc1.tar.gz")
@@ -768,6 +784,20 @@ def test_a_bundle_rejects_an_extra_distribution(
 _WRITES = ["create", "wheel", "sdist", "install.sh", "install.ps1", "SHA256SUMS", "edit"]
 
 
+def _protected_tag(endpoint: str) -> str:
+    if endpoint == "repos/openlinx/openlinx/rulesets?per_page=100":
+        return '[ [{"id": 42, "target": "tag", "enforcement": "active"}] ]'
+    assert endpoint == "repos/openlinx/openlinx/rulesets/42"
+    return json.dumps(
+        {
+            "target": "tag",
+            "enforcement": "active",
+            "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+            "rules": [{"type": "update"}, {"type": "deletion"}],
+        }
+    )
+
+
 def _publish_draft(
     bundle: release.Publication,
     writes: list[str],
@@ -783,17 +813,8 @@ def _publish_draft(
     def github(*argv: str) -> str:
         nonlocal interrupt_sdist
         # This transport records remote release effects and reads every offered asset.
-        if argv[-1] == "repos/openlinx/openlinx/rulesets?per_page=100":
-            return '[ [{"id": 42, "target": "tag", "enforcement": "active"}] ]'
-        if argv[-1] == "repos/openlinx/openlinx/rulesets/42":
-            return json.dumps(
-                {
-                    "target": "tag",
-                    "enforcement": "active",
-                    "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
-                    "rules": [{"type": "update"}, {"type": "deletion"}],
-                }
-            )
+        if "/rulesets" in argv[-1]:
+            return _protected_tag(argv[-1])
         if argv[0] == "api":
             return json.dumps(
                 [
@@ -897,9 +918,23 @@ def published_release(tmp_path_factory: pytest.TempPathFactory) -> PublishedRele
     assert built.returncode == 0, built.stderr
     record = bundle / "build.json"
     outputs = work / "build outputs"
+    handoff = [
+        "release.py",
+        "verify-handoff",
+        "--tag",
+        "v0.1.0rc1",
+        "--event-sha",
+        source,
+        "--record",
+        str(record),
+        "--github-output",
+        str(outputs),
+    ]
     with pytest.MonkeyPatch.context() as patch:
         patch.chdir(repo)
-        release._verify_handoff("v0.1.0rc1", source, record, built.stdout.encode(), outputs)
+        patch.setattr(sys, "argv", handoff)
+        patch.setattr(sys, "stdin", TextIOWrapper(BytesIO(built.stdout.encode())))
+        release.main()
         fields = dict(line.split("=", 1) for line in outputs.read_text("utf-8").splitlines())
         digests = {
             "openlinx-0.1.0rc1-py3-none-any.whl": fields["wheel_sha256"],
@@ -955,6 +990,21 @@ def test_scripts_are_release_assets(published_release: PublishedRelease) -> None
         assert published_release.github[name] == expected
 
 
+def _tagged_publication(path: Path, tag: str) -> tuple[Path, release.Publication]:
+    repo = _repository(path / "project")
+    source = _commit(repo, tag[1:], "release source")
+    _git(repo, "tag", tag)
+    _git(repo, "push", "origin", f"refs/tags/{tag}")
+    record = _record(path / "downloaded", source, tag[1:])
+    return repo, release.Publication(
+        tag=tag,
+        event_sha=source,
+        build_source_sha=source,
+        record=record,
+        digests=json.loads(record.read_text(encoding="utf-8"))["sha256"],
+    )
+
+
 @pytest.mark.parametrize("tag_change", ["moved", "deleted"])
 @pytest.mark.slow
 @pytest.mark.parametrize(
@@ -964,18 +1014,11 @@ def test_scripts_are_release_assets(published_release: PublishedRelease) -> None
 def test_github_rechecks_the_current_tag_before_each_release_write(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, next_write: str, tag_change: str
 ) -> None:
-    repo = _repository(tmp_path / "project")
+    repo, bundle = _tagged_publication(tmp_path, "v0.1.0rc1")
     monkeypatch.chdir(repo)
-    source = _commit(repo, "0.1.0rc1", "release source")
-    _git(repo, "tag", "v0.1.0rc1")
-    _git(repo, "push", "origin", "refs/tags/v0.1.0rc1")
+    source = bundle.event_sha
     neighbour = _commit(repo, "0.1.0rc1", "neighbour")
     _git(repo, "checkout", "--detach", source)
-    record = _record(tmp_path / "downloaded", source)
-    digests = json.loads(record.read_text(encoding="utf-8"))["sha256"]
-    bundle = release.Publication(
-        tag="v0.1.0rc1", event_sha=source, build_source_sha=source, record=record, digests=digests
-    )
     outcomes = {
         "moved": f"+{neighbour}:refs/tags/v0.1.0rc1",
         "deleted": ":refs/tags/v0.1.0rc1",
@@ -997,42 +1040,76 @@ def test_github_rechecks_the_current_tag_before_each_release_write(
     assert writes == _WRITES[: _WRITES.index(next_write)]
 
 
+@pytest.fixture(scope="module")
+def publication_for_tag(
+    tmp_path_factory: pytest.TempPathFactory, tag: str
+) -> tuple[Path, release.Publication]:
+    # Only the GitHub response varies between cases for the same tag.
+    return _tagged_publication(tmp_path_factory.mktemp("prerelease"), tag)
+
+
 @pytest.mark.parametrize("draft", [True, False], ids=["draft", "public"])
 @pytest.mark.parametrize(
+    # Keep JSON literals distinct in the module cache, where Python treats 1 == True.
     ("tag", "prerelease", "allowed"),
     [
-        ("v0.1.0rc1", True, True),
-        ("v0.1.0rc1", False, False),
+        ("v0.1.0rc1", "true", True),
+        ("v0.1.0rc1", "false", False),
         ("v0.1.0rc1", None, False),
-        ("v0.1.0rc1", 1, False),
-        ("v0.1.0a1", True, True),
-        ("v0.1.0a1", False, False),
-        ("v0.1.0b1", True, True),
-        ("v0.1.0b1", False, False),
-        ("v0.1.0.dev1", True, True),
-        ("v0.1.0.dev1", False, False),
-        ("v0.1.0", False, True),
-        ("v0.1.0", True, False),
-        ("v0.1.0+build.rc1", False, True),
+        ("v0.1.0rc1", "1", False),
+        ("v0.1.0a1", "true", True),
+        ("v0.1.0a1", "false", False),
+        ("v0.1.0b1", "true", True),
+        ("v0.1.0b1", "false", False),
+        ("v0.1.0.dev1", "true", True),
+        ("v0.1.0.dev1", "false", False),
+        ("v0.1.0", "false", True),
+        ("v0.1.0", "true", False),
+        ("v0.1.0+build.rc1", "false", True),
     ],
+    scope="module",
 )
 def test_pre_release_detection(
-    draft: bool, tag: str, prerelease: bool | int | None, allowed: bool
+    publication_for_tag: tuple[Path, release.Publication],
+    monkeypatch: pytest.MonkeyPatch,
+    draft: bool,
+    tag: str,
+    prerelease: str | None,
+    allowed: bool,
 ) -> None:
-    document: dict[str, object] = {"tag_name": tag, "draft": draft, "assets": []}
+    repo, bundle = publication_for_tag
+    monkeypatch.chdir(repo)
+    assets = [
+        {"name": name, "state": "uploaded", "digest": f"sha256:{digest}"}
+        for name, digest in bundle.digests.items()
+    ]
+    document: dict[str, object] = {"tag_name": tag, "draft": draft, "assets": assets}
     if prerelease is not None:
-        document["prerelease"] = prerelease
+        document["prerelease"] = json.loads(prerelease)
+    checked = False
+    writes: list[tuple[str, ...]] = []
 
     def github(*argv: str) -> str:
+        nonlocal checked
+        if argv[0] == "release":
+            assert "--draft=false" in argv
+            writes.append(argv[1:3])
+            return ""
         assert argv[0] == "api"
+        if "/rulesets" in argv[-1]:
+            return _protected_tag(argv[-1])
         assert argv[-1] == "repos/openlinx/openlinx/releases?per_page=100"
+        checked = True
         return json.dumps([[document]])
 
     if allowed:
-        assert release._github_release("openlinx/openlinx", tag, github) == document
+        release.publish_github(bundle, "openlinx/openlinx", github)
+        assert writes == ([("edit", tag)] if draft else [])
     else:
         with pytest.raises(ValueError, match=rf"{re.escape(tag)}.*prerelease"):
-            release._github_release("openlinx/openlinx", tag, github)
+            release.publish_github(bundle, "openlinx/openlinx", github)
+        assert not writes
+    assert checked
 
 
 @pytest.mark.parametrize(
@@ -1079,25 +1156,11 @@ def test_publication_requires_a_tag_ruleset_restricting_updates_and_deletion(
             release.verify_tag_rules("openlinx/openlinx", "v0.1.0rc1", github)
 
 
-def test_installed_smoke_does_not_inherit_proxy_settings(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("http_proxy", "http://127.0.0.1:8123")
-    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:8124")
-    monkeypatch.setenv("no_proxy", "unrelated.invalid")
-    monkeypatch.setenv("All_Proxy", "http://127.0.0.1:8125")
-
-    env = smoke_release._cli_environment(tmp_path / "installed wheel/linx", tmp_path)
-
-    assert {name: value for name, value in env.items() if name.lower().endswith("_proxy")} == {
-        "NO_PROXY": "127.0.0.1"
-    }
-
-
 @pytest.mark.parametrize(
     ("changed", "diagnostic"),
     [
         (None, None),
+        ("proxy settings", None),
         ("missing marker", r"init.*Workspace"),
         ("other path", r"Doctor.*Workspace"),
         ("global fallback", r"Doctor.*Workspace"),
@@ -1108,43 +1171,61 @@ def test_installed_smoke_does_not_inherit_proxy_settings(
     ],
 )
 def test_installed_doctor_checks_the_workspace_prepared_by_smoke(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: str | None, diagnostic: str | None
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    changed: str | None,
+    diagnostic: str | None,
 ) -> None:
-    linx = Path(sys.executable).parent / ("linx.exe" if os.name == "nt" else "linx")
-    workspace, home = tmp_path / "Workspace", tmp_path / "smoke-home"
-    workspace.mkdir()
-    home.mkdir()
-    env = smoke_release._cli_environment(linx, home)
+    if changed == "proxy settings":
+        monkeypatch.setenv("http_proxy", "http://127.0.0.1:8123")
+        monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:8124")
+        monkeypatch.setenv("no_proxy", "unrelated.invalid")
+        monkeypatch.setenv("All_Proxy", "http://127.0.0.1:8125")
+    wheel = tmp_path / f"openlinx-{__version__}-py3-none-any.whl"
+    wheel.write_bytes(b"wheel input")
+    args = [
+        "smoke_release.py",
+        "--tag",
+        f"v{__version__}",
+        "--wheel",
+        str(wheel),
+        "--wheel-sha256",
+        sha256(wheel.read_bytes()).hexdigest(),
+        "--python",
+        f"{sys.version_info.major}.{sys.version_info.minor}",
+    ]
+    monkeypatch.setattr(sys, "argv", args)
+    workspaces: list[Path] = []
     run = subprocess.run
 
     def observe_command(
-        command: list[str],
-        *,
-        cwd: Path,
-        env: dict[str, str] | None,
-        stdin: int,
-        capture_output: bool,
-        check: bool,
-        timeout: int,
+        command: list[str], *, cwd: Path, env: dict[str, str] | None, **kwargs: Any
     ) -> subprocess.CompletedProcess[bytes]:
-        result = run(
-            command,
-            cwd=cwd,
-            env=env,
-            stdin=stdin,
-            capture_output=capture_output,
-            check=check,
-            timeout=timeout,
-        )
+        # Use the current environment's real Python and CLI, without creating or installing a venv.
+        launcher = Path(command[0])
+        if launcher.stem == "uv":
+            return subprocess.CompletedProcess(command, 0, b"", b"")
+        assert launcher.stem in {"python", "linx"}
+        assert env is not None
+        if changed == "proxy settings":
+            assert {k: v for k, v in env.items() if k.lower().endswith("_proxy")} == {
+                "NO_PROXY": "127.0.0.1"
+            }
+        executable = Path(sys.executable).with_name(launcher.name)
+        result = run([str(executable), *command[1:]], cwd=cwd, env=env, **kwargs)
         assert result.returncode == 0, result.stderr
+        if command[1] in {"-I", "--version"}:
+            return result
         if command[1] == "init":
+            workspaces.append(cwd.resolve())
             if changed == "missing marker":
                 Path(json.loads(result.stdout)["settings_file"]).unlink()
             return result
         report = json.loads(result.stdout)
         checks = {item["id"]: item for item in report["checks"]}
         if changed == "other path":
-            checks["workspace"]["details"]["path"] = str(home)
+            checks["workspace"]["details"]["path"] = env["HOME"]
         elif changed == "global fallback":
             checks["workspace"]["details"]["source"] = "global"
         elif changed == "missing checks":
@@ -1161,19 +1242,23 @@ def test_installed_doctor_checks_the_workspace_prepared_by_smoke(
 
     monkeypatch.setattr(subprocess, "run", observe_command)
     if diagnostic is None:
-        report = smoke_release._doctor(linx, workspace, env, __version__)
+        smoke_release.main()
+        [workspace] = workspaces
+        report = json.loads(capsys.readouterr().out.splitlines()[-1])
         assert isinstance(report, dict)
         checks = {item["id"]: item for item in report["checks"]}
         assert checks["workspace"]["details"] == {
-            "path": str(workspace.resolve()),
+            "path": str(workspace),
             "source": "local",
             "exists": True,
         }
         assert checks["network"]["status"] == "ok"
         assert checks["tls"]["status"] == "warn"
     else:
-        with pytest.raises(ValueError, match=diagnostic):
-            smoke_release._doctor(linx, workspace, env, __version__)
+        with pytest.raises(SystemExit) as refused:
+            smoke_release.main()
+        assert refused.value.code == 1
+        assert re.search(diagnostic, capsys.readouterr().err)
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="the upload job runs on Ubuntu")
