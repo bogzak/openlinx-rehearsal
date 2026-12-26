@@ -76,7 +76,9 @@ def _cli_environment(launcher: Path, home: Path) -> dict[str, str]:
     return env
 
 
-def _verify_doctor(report: object, version: str, workspace: Path, url: str) -> None:
+def _verify_doctor(
+    report: object, version: str, workspace: Path, url: str, python_line: str | None
+) -> None:
     if not isinstance(report, dict) or report.get("version") != version:
         raise ValueError(f"expected Doctor {version}, got {report!r}")
     items = report.get("checks")
@@ -106,6 +108,17 @@ def _verify_doctor(report: object, version: str, workspace: Path, url: str) -> N
     ):
         raise ValueError(f"Doctor check counts {reported!r} do not confirm zero failures: {counts}")
 
+    if python_line is not None:
+        python = checks.get("python", {})
+        details = python.get("details")
+        actual = details.get("version") if isinstance(details, dict) else None
+        if (
+            python.get("status") != "ok"
+            or not isinstance(actual, str)
+            or not actual.startswith(f"{python_line}.")
+        ):
+            raise ValueError(f"expected installed Python {python_line}, Doctor reported {actual!r}")
+
     local = checks.get("workspace", {})
     details = local.get("details")
     location = details.get("path") if isinstance(details, dict) else None
@@ -126,7 +139,14 @@ def _verify_doctor(report: object, version: str, workspace: Path, url: str) -> N
         raise ValueError("Doctor status does not match its check counts")
 
 
-def _doctor(linx: Path, workspace: Path, env: dict[str, str], version: str) -> object:
+def _doctor(
+    linx: Path,
+    workspace: Path,
+    env: dict[str, str],
+    version: str,
+    *,
+    python_line: str | None = None,
+) -> object:
     workspace = workspace.resolve()
     initialized = json.loads(_run([str(linx), "init"], workspace, timeout=30, env=env))
     root = initialized.get("workspace") if isinstance(initialized, dict) else None
@@ -158,7 +178,7 @@ def _doctor(linx: Path, workspace: Path, env: dict[str, str], version: str) -> o
             fixture.shutdown()
             thread.join()
     report = json.loads(output)
-    _verify_doctor(report, version, workspace, url)
+    _verify_doctor(report, version, workspace, url, python_line)
     return report
 
 
@@ -305,7 +325,14 @@ def _verify_installed_skill(home: Path) -> None:
             raise ValueError(f"installed Claude Code Skill differs from the checkout: {relative}")
 
 
-def _smoke_installer(wheel: Path | None, expected_digest: str, tag: str, shell: str) -> None:
+def _smoke_installer(
+    wheel: Path | None,
+    expected_digest: str,
+    tag: str,
+    shell: str,
+    *,
+    python_line: str | None = None,
+) -> None:
     version = tag[1:]
     windows = os.name == "nt"
     filename = "install.sh" if shell == "sh" else "install.ps1"
@@ -340,7 +367,7 @@ def _smoke_installer(wheel: Path | None, expected_digest: str, tag: str, shell: 
                 raise ValueError("the published installer ignored the no-Skill option")
         else:
             _verify_installed_skill(home)
-            report = _doctor(linx, workspace, env, version)
+            report = _doctor(linx, workspace, env, version, python_line=python_line)
             print(json.dumps(report, ensure_ascii=True))
         print(f"{sys.platform} {shell}, {source} SHA-256 {expected_digest}: {line!r}", flush=True)
 
@@ -374,7 +401,7 @@ def main() -> None:
             _smoke(wheel, args.wheel_sha256, args.tag, args.python)
         else:
             digest = _verify_wheel(wheel, args.wheel_sha256, args.tag, args.python)
-            _smoke_installer(wheel, digest, args.tag, args.installer)
+            _smoke_installer(wheel, digest, args.tag, args.installer, python_line=args.python)
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
 

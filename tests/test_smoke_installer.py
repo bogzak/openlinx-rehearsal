@@ -1,13 +1,20 @@
 """Check the release installer invocation and fresh profile before bootstrap."""
 
+import json
 import os
+import platform
+import shutil
 import subprocess
 import sys
+from hashlib import sha256
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from openlinx import __version__
 from scripts import smoke_release
+from tests.support.cli import REPO_ROOT
 
 
 @pytest.mark.parametrize(
@@ -127,3 +134,58 @@ def test_installer_rejects_wheel_digest_mismatch(tmp_path: Path) -> None:
     )
     assert result.returncode == 1
     assert f"{wheel.name}: expected wheel SHA-256" in result.stderr
+
+
+def test_installer_smoke_checks_the_requested_python_in_doctor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shell = "powershell" if os.name == "nt" else "sh"
+    wheel = tmp_path / f"openlinx-{__version__}-py3-none-any.whl"
+    wheel.write_bytes(b"wheel input")
+    run = subprocess.run
+
+    def run_process(
+        command: list[str], *, env: dict[str, str], **kwargs: Any
+    ) -> subprocess.CompletedProcess[bytes]:
+        if command[0] != shell:
+            return run(command, env=env, **kwargs)
+        # Stage the current environment's real CLI and Skill without bootstrapping uv.
+        linx = Path(sys.executable).with_name("linx.exe" if os.name == "nt" else "linx")
+        tools = Path(env["UV_TOOL_BIN_DIR"])
+        tools.mkdir(parents=True)
+        shutil.copy2(linx, tools)
+        shutil.copytree(
+            REPO_ROOT / "skills/openlinx", Path(env["HOME"]) / ".claude/skills/openlinx"
+        )
+        return subprocess.CompletedProcess(command, 0, b"", b"")
+
+    monkeypatch.setattr(subprocess, "run", run_process)
+    args = [
+        "smoke_release.py",
+        "--installer",
+        shell,
+        "--tag",
+        f"v{__version__}",
+        "--wheel",
+        str(wheel),
+        "--wheel-sha256",
+        sha256(wheel.read_bytes()).hexdigest(),
+        "--python",
+    ]
+    current = f"{sys.version_info.major}.{sys.version_info.minor}"
+    monkeypatch.setattr(sys, "argv", [*args, current])
+    smoke_release.main()
+    report = json.loads(capsys.readouterr().out.splitlines()[0])
+    checks = {item["id"]: item for item in report["checks"]}
+    assert checks["python"]["details"]["version"] == platform.python_version()
+
+    other = "3.13" if current == "3.14" else "3.14"
+    monkeypatch.setattr(sys, "argv", [*args, other])
+    with pytest.raises(SystemExit) as refused:
+        smoke_release.main()
+    assert refused.value.code == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "Python" in output.err
+    assert other in output.err
+    assert current in output.err

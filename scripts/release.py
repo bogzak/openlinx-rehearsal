@@ -309,13 +309,18 @@ def _verify_installer_versions(checkout: Path, version: str) -> None:
         pins = re.findall(assignment, source, re.MULTILINE)
         if pins != [expected]:
             raise ValueError(f"{name}: expected one version pin for {version}, found {pins!r}")
-        # A literal requirement can override the default even with a correct assignment.
-        for line in source.splitlines():
-            if line.lstrip().startswith("#"):
-                continue
-            for pin in re.findall(r"(?i)\bopenlinx\s*==\s*(v?[0-9][a-z0-9.!+_-]*)", line):
-                if pin != version:
-                    raise ValueError(f"{name}: expected openlinx=={version}, found openlinx=={pin}")
+        # A requirement can override the default directly or through an interpolated variable.
+        code = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#"))
+        requirement = r"(?i)\bopenlinx[ \t]*==[ \t]*"
+        literal = r"([vV]?[0-9][a-zA-Z0-9.!+_-]*)"
+        selected = re.findall(requirement + literal, code)
+        for variable in re.findall(requirement + r"\$\{?(\w+)", code):
+            target = rf"(?i:\${variable})" if name == "install.ps1" else variable
+            binding = rf"""^[ \t]*{target}[ \t]*=[ \t]*['"]?"""
+            selected.extend(re.findall(binding + literal, code, re.MULTILINE))
+        for pin in selected:
+            if pin != version:
+                raise ValueError(f"{name}: expected openlinx=={version}, found openlinx=={pin}")
 
 
 def _verify_build_backend(checkout: Path, requested_version: str) -> str:

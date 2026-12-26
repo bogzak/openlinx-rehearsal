@@ -295,7 +295,7 @@ def test_a_deletion_event_cannot_release_a_recreated_tag(tmp_path: Path) -> None
 
 
 def _build_checkout(
-    path: Path, *, different_pin: str | None = None, inline: bool = False
+    path: Path, *, different_pin: tuple[str, bytes, bytes] | None = None
 ) -> tuple[Path, str]:
     repo = _repository(path)
     package = repo / "src" / "openlinx"
@@ -311,12 +311,10 @@ def _build_checkout(
     for name in ("install.sh", "install.ps1"):
         installer = (REPO_ROOT / "scripts" / name).read_bytes()
         installer = installer.replace(__version__.encode(), b"0.1.0rc1")
-        if name == different_pin:
-            if inline:
-                argument = b"$expected" if name == "install.ps1" else b"$OPENLINX_VERSION"
-                installer = installer.replace(b"openlinx==" + argument, b"openlinx==0.1.0rc2")
-            else:
-                installer = installer.replace(b"0.1.0rc1", b"0.1.0rc2")
+        if different_pin and name == different_pin[0]:
+            _, before, after = different_pin
+            assert before in installer
+            installer = installer.replace(before, after)
         (repo / "scripts" / name).write_bytes(installer)
     shutil.copyfile(REPO_ROOT / ".gitattributes", repo / ".gitattributes")
     _git(repo, "add", "pyproject.toml", "src", "scripts", ".gitattributes")
@@ -402,10 +400,30 @@ def test_release_artifacts_agree_with_the_tag(tmp_path: Path) -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("name", ["install.sh", "install.ps1"])
-@pytest.mark.parametrize("inline", [False, True], ids=["constant", "command"])
-def test_installer_version_differs(tmp_path: Path, name: str, inline: bool) -> None:
-    repo, source = _build_checkout(tmp_path / "project", different_pin=name, inline=inline)
+@pytest.mark.parametrize(
+    ("name", "before", "after"),
+    [
+        pytest.param("install.sh", b"0.1.0rc1", b"0.1.0rc2", id="constant-install.sh"),
+        pytest.param("install.ps1", b"0.1.0rc1", b"0.1.0rc2", id="constant-install.ps1"),
+        pytest.param(
+            "install.sh",
+            b"openlinx==$OPENLINX_VERSION",
+            b"openlinx==0.1.0rc2",
+            id="command-install.sh",
+        ),
+        pytest.param(
+            "install.ps1", b"openlinx==$expected", b"openlinx==0.1.0rc2", id="command-install.ps1"
+        ),
+        pytest.param(
+            "install.ps1",
+            b"$expected = $OpenLinxVersion",
+            b"$expected = '0.1.0rc2'",
+            id="selection-install.ps1",
+        ),
+    ],
+)
+def test_installer_version_differs(tmp_path: Path, name: str, before: bytes, after: bytes) -> None:
+    repo, source = _build_checkout(tmp_path / "project", different_pin=(name, before, after))
     output = tmp_path / "bundle"
     # A local correction cannot repair the script in the tagged commit.
     script = repo / "scripts" / name

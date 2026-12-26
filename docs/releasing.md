@@ -116,8 +116,9 @@ and PowerShell 7. Start each installer in a separate fresh profile with
 `.claude` and no discoverable uv. Use a Windows profile path with a space and
 keep the five uv directories inside it. Each log must identify the same wheel
 SHA-256, verify exit 0 and the actual installed version, and show zero failed
-Doctor checks. For each installer also compare all six installed Claude Code
-Skill files with the verified copy. If a hosted qualification workflow uses
+Doctor checks. For local installer runs the smoke script also checks that
+Doctor reports the Python minor version selected by `--python`. Compare
+all six installed Claude Code Skill files with the verified copy. If a hosted qualification workflow uses
 a separate carrier commit, record its SHA, the source commit and tree, the
 run ID and attempt, and the artifact IDs and hashes.
 
