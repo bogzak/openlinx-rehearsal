@@ -78,7 +78,7 @@ def issue_list(
     priority = _filter_values(priorities, "--priority", get_args(Priority.__value__))
     category = _filter_values(categories, "--category", get_args(RuleCategory.__value__))
     crawl_file = _crawl_file(request)
-    selection = {"crawl": crawl_file.id, "type": types, "priority": priority}
+    selection = {"crawl": _cursor_scope(crawl_file), "type": types, "priority": priority}
     if category:
         selection["category"] = category
     bound = fingerprint(ISSUES, selection)
@@ -127,7 +127,7 @@ def issue_detail(
     order = _page_order(sort) if sort else (SortKey("unique_inlinks", descending=True),)
     crawl_file = _crawl_file(request)
     bound = _page_fingerprint(
-        "issue_detail", {"crawl": crawl_file.id, "rule_id": rule_id}, where, sort
+        "issue_detail", {"crawl": _cursor_scope(crawl_file), "rule_id": rule_id}, where, sort
     )
     # Earlier Issue detail cursors carried only the URL, without inlink state.
     after = None if cursor is None else decode_page_cursor(cursor, bound, 1)
@@ -167,7 +167,7 @@ def pages(
     expression = parse(where) if where is not None else None
     order = _page_order(sort)
     crawl_file = _crawl_file(request)
-    bound = _page_fingerprint(PAGES, {"crawl": crawl_file.id}, where, sort)
+    bound = _page_fingerprint(PAGES, {"crawl": _cursor_scope(crawl_file)}, where, sort)
     after = None if cursor is None else decode_page_cursor(cursor, bound, len(order))
 
     with reading_selected(crawl_file) as connection:
@@ -187,6 +187,15 @@ def _page_order(sort: tuple[SortKey, ...]) -> tuple[SortKey, ...]:
         order_by_column.setdefault(key.column, key)
     order_by_column.setdefault("address", SortKey("address"))
     return tuple(order_by_column.values())
+
+
+def _cursor_scope(selected: CrawlFile) -> tuple[str, str]:
+    """Two files with the same Crawl id can acquire different Pages after Resume."""
+    identity = selected.identity
+    if identity is None:
+        raise RuntimeError("Query selection requires a verified Crawl file.")
+    # File ids can exceed the JSON encoder's integer range on Windows.
+    return selected.id, f"{identity.device}:{identity.inode}"
 
 
 def _page_fingerprint(

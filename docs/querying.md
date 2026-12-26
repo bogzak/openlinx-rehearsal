@@ -67,7 +67,9 @@ sort keys are ordered by `address` unless it already appears in the sort.
 
 `--limit` sets the window size and `--limit 0` returns the count alone.
 Pass `next_cursor` as `--cursor` with the same Crawl, filter and sort to read
-the next window. Use `--format jsonl` or `--format table` to change the
+the next window. Page and Issue cursors belong to the selected crawl file.
+When switching to a copy, restart without `--cursor` even if both files share
+the same Crawl ID. Use `--format jsonl` or `--format table` to change the
 default JSON output.
 
 The default unfiltered order seeks on the `pages_address` index. A filter
