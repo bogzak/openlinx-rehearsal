@@ -18,13 +18,14 @@ _MAX_FRONTMATTER_BYTES = 4096
 # nested collections require a YAML parser and are outside the stamp format.
 _SCALAR = re.compile(r"""(?:"[^"\\\r]*"|'[^'\r]*'|[a-zA-Z0-9._+!\-]+)""")
 _PLAIN_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
-# A plain block description may start with punctuation such as '('. YAML
+# Plain text in a block mapping may start with punctuation such as '('. YAML
 # indicators can instead start a quoted value, collection or other construct.
-_PLAIN_DESCRIPTION = re.compile(
+# Some YAML readers treat NEL, LS and PS as line breaks that can hide another field.
+_PLAIN_TEXT = re.compile(
     r"""
     (?![-?:](?:[ \t]|$))
     (?![ \t,\[\]{}#&*!|>'"%@`])
-    (?:[^:\r\n]|:(?=[^ \t\r\n]))+
+    (?:[^:\r\n\x85\u2028\u2029]|:(?=[^ \t\r\n]))+
     """,
     re.VERBOSE,
 )
@@ -87,8 +88,8 @@ def _metadata(lines: list[str]) -> dict[str, str]:
         if field is None or field[1] in fields:
             return {}
         key, value = field[1], (field[2] or "").rstrip(" \t")
-        plain_description = key == "description" and _PLAIN_DESCRIPTION.fullmatch(value)
-        if key != "metadata" and _SCALAR.fullmatch(value) is None and not plain_description:
+        plain_text = key in {"description", "compatibility"} and _PLAIN_TEXT.fullmatch(value)
+        if key != "metadata" and _SCALAR.fullmatch(value) is None and not plain_text:
             return {}
         fields[key] = value
         in_metadata_block = key == "metadata" and not value

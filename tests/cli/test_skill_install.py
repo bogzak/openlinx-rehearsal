@@ -106,6 +106,7 @@ def test_fresh_install_result(locations: tuple[Path, Path]) -> None:
     assert sorted(item.name for item in codex.parent.parent.iterdir()) == ["skills"]
 
 
+@pytest.mark.slow
 def test_require_missing_creates_a_skill(locations: tuple[Path, Path]) -> None:
     home, project = locations
     folder = home / ".claude/skills/openlinx"
@@ -391,6 +392,7 @@ runpy.run_module('openlinx', run_name='__main__')
 
 @pytest.mark.parametrize("agent_dir", [".claude", ".agents"], ids=["claude", "codex"])
 @pytest.mark.parametrize("upgrade", [False, True], ids=["empty-staging", "partial-backup"])
+@pytest.mark.slow
 def test_cleanup_failure_keeps_successful_install_and_names_the_remnant(
     locations: tuple[Path, Path], agent_dir: str, upgrade: bool
 ) -> None:
@@ -586,6 +588,7 @@ def test_force_refuses_links_in_the_managed_location(
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows handle sharing restricts renames")
+@pytest.mark.slow
 def test_locked_file_on_windows(locations: tuple[Path, Path]) -> None:
     home, _ = locations
     target = home / ".claude/skills/openlinx"
@@ -665,6 +668,31 @@ def test_older_user_skill_for_claude_code(locations: tuple[Path, Path]) -> None:
     assert warning["hint"] == "linx skill install --target claude"
 
 
+def test_plain_compatibility_preserves_the_outdated_skill_notice_and_upgrade(
+    locations: tuple[Path, Path],
+) -> None:
+    home, _ = locations
+    folder = home / ".claude/skills/openlinx"
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_bytes(
+        b"---\nname: openlinx\n"
+        b"compatibility: Requires the OpenLinx CLI. Crawling needs network access.\n"
+        b'metadata:\n  generator: openlinx\n  version: "0.0.1"\n---\n'
+    )
+
+    schema = run_cli("schema")
+    install = run_cli("skill", "install", "--target", "claude")
+
+    assert schema.exit_code == 0
+    (warning,) = schema.stderr_json_lines()
+    assert warning["code"] == "skill_outdated"
+    assert warning["hint"] == "linx skill install --target claude"
+    assert install.exit_code == 0, install.stdout
+    (target,) = install.json()["targets"]
+    assert (target["status"], target["previous_version"]) == ("updated", "0.0.1")
+    assert sorted(_files(folder)) == _FILES
+
+
 @pytest.mark.parametrize("release", ["999.0.0", "same", "late"])
 def test_notice_ignores_versions_that_are_current_newer_or_outside_4kib(
     locations: tuple[Path, Path], release: str
@@ -733,6 +761,37 @@ def test_require_missing_rejects_an_occupied_project_path(
         assert _files(folder) == original
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "Requires: network access",
+        '"Requires network access',
+        "Requires network access\u2028metadata:\u2028  generator:\u2028    manual",
+    ],
+    ids=["extra-colon", "unfinished-quote", "hidden-metadata"],
+)
+@pytest.mark.parametrize("field", ["compatibility", "description"])
+def test_ambiguous_plain_text_keeps_hand_made_files(
+    locations: tuple[Path, Path], field: str, value: str
+) -> None:
+    home, _ = locations
+    folder = home / ".claude/skills/openlinx"
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text(
+        '---\nmetadata: {generator: openlinx, version: "0.0.1"}\n'
+        f"{field}: {value}\n---\nUser text\n",
+        encoding="utf-8",
+    )
+    (folder / "notes.md").write_bytes(b"Keep this")
+    previous = _files(folder)
+
+    result = run_cli("skill", "install", "--target", "claude")
+
+    assert _files(folder) == previous
+    assert result.exit_code == 1
+    assert result.json()["targets"][0]["reason"] == "not_generated"
+
+
 def test_nested_metadata_keeps_hand_made_files(locations: tuple[Path, Path]) -> None:
     home, _ = locations
     folder = home / ".agents/skills/openlinx"
@@ -797,6 +856,7 @@ def test_commas_inside_a_metadata_value_keep_hand_made_files(
     ],
     ids=["generator-continuation", "version-continuation", "bare-cr-in-comment"],
 )
+@pytest.mark.slow
 def test_ambiguous_metadata_keeps_hand_made_files(
     locations: tuple[Path, Path], metadata: bytes
 ) -> None:
@@ -833,6 +893,7 @@ def test_ambiguous_metadata_keeps_hand_made_files(
     ],
     ids=["inline-float", "block-integer"],
 )
+@pytest.mark.slow
 def test_numeric_stamp_keeps_hand_made_files(locations: tuple[Path, Path], metadata: bytes) -> None:
     home, _ = locations
     folder = home / ".agents/skills/openlinx"
@@ -899,6 +960,7 @@ else:
     [("install", False), ("install", True), ("generate", False), ("populate", False)],
     ids=["install", "install-destination-occupied-on-restore", "generate-empty", "populated"],
 )
+@pytest.mark.slow
 def test_changes_at_rename_preserve_local_files(
     locations: tuple[Path, Path], mode: str, occupied: bool
 ) -> None:
@@ -985,6 +1047,7 @@ def test_require_missing_preserves_the_directory_created_at_publish(
     home, _ = locations
     folder = home / ".agents/skills/openlinx"
     competing = folder.with_name("competing")
+    expected: dict[str, bytes]
     if sys.platform == "win32":
         expected = _write_old_skill(competing, "0.0.1")
         expected["references/old.md"] = b"Keep my edited reference\r\n"
@@ -1064,6 +1127,7 @@ with (target / 'SKILL.md').open('r+b') as old_skill:
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX directory rename with an open file")
+@pytest.mark.slow
 def test_edit_of_moved_stamp_keeps_backup_after_publish(locations: tuple[Path, Path]) -> None:
     home, _ = locations
     folder = home / ".agents/skills/openlinx"
