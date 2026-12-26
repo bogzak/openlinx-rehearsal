@@ -98,7 +98,7 @@ Seams (docs/testing.md):
 - [ ] 4.7 [CLI] Drive "Other settings cannot change on resume": `override_not_allowed`.
 - [ ] 4.8 [CLI] Drive "A Crawl stopped by the URL limit needs a higher limit": `limit_reached`, after `020` task 9.7.
 - [ ] 4.9 [HTTP] Drive "A higher URL limit continues the Crawl".
-- [ ] 4.10 [3+6] Drive "A politeness override is recorded".
+- [x] 4.10 [3+6] Drive "A politeness override is recorded".
 - [ ] 4.11 [HTTP] Drive "Proxy variables are read again on resume", with `022`'s local test proxy, after `022` task 2.2, which honours the proxy variables; the rest of 060-min does not depend on `022`.
 - [ ] 4.12 [3+6] Drive "Each run is recorded": the `ended_at` and `stop_reason` columns of `crawl_runs`.
 - [ ] 4.13 [CLI] Drive "Runs share the stop reasons of the Crawl": `stop_reason` from `020`'s `StopReason`.
