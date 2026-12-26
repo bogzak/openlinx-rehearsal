@@ -27,6 +27,41 @@ def test_release_workflow_runs_on_version_tags() -> None:
         assert checkout["with"]["persist-credentials"] is False
 
 
+def test_rehearsal_stays_separate() -> None:
+    production = _workflow()
+    assert production["on"] == {"push": {"tags": ["v*"]}}
+    template = REPO_ROOT / "docs/release-templates/testpypi.yml"
+    rehearsal = yaml.safe_load(template.read_text(encoding="utf-8"))
+    assert rehearsal["on"] == {"workflow_dispatch": None}
+    assert rehearsal["permissions"] == {"contents": "read"}
+    jobs = rehearsal["jobs"]
+    assert set(jobs) == {"build", "testpypi"}
+    build = jobs["build"]
+    assert build["if"] == (
+        "github.event.repository.fork && github.repository != 'openlinx/openlinx' "
+        "&& github.ref_type == 'tag' && startsWith(github.ref_name, 'v')"
+    )
+    assert "permissions" not in build
+    commands = "\n".join(step.get("run", "") for step in build["steps"])
+    assert "test ! -e .github/workflows/release.yml" in commands
+    assert "scripts/release.py verify-source" in commands
+    assert "scripts/release.py verify-skill" in commands
+    assert "scripts/release.py verify-handoff" in commands
+    upload = jobs["testpypi"]
+    assert upload["needs"] == ["build"]
+    assert upload["environment"] == "testpypi"
+    assert upload["permissions"] == {"contents": "read", "id-token": "write"}
+    [download, verify, publisher] = upload["steps"]
+    assert download["with"]["artifact-ids"] == "${{ needs.build.outputs.artifact_id }}"
+    assert "sha256sum --strict -c -" in verify["run"]
+    assert publisher["uses"] == production["jobs"]["pypi"]["steps"][-1]["uses"]
+    assert publisher["with"] == {
+        "packages-dir": "pypi-dists/",
+        "repository-url": "https://test.pypi.org/legacy/",
+    }
+    assert "publish-github" not in yaml.safe_dump(rehearsal)
+
+
 def test_a_failed_prerequisite_prevents_publication() -> None:
     _assert_publication_prerequisites(_workflow())
 

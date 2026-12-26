@@ -170,7 +170,7 @@ when the candidate is exercised on the required hosts.
 - [x] 5.7 Extend "PyPI uses trusted publishing" across the workflow. Preserve the `pypi` environment and its exclusive OIDC permission. Reject stored PyPI tokens.
 - [x] 5.8 Drive "Scripts are release assets" with a local recording destination. Verify all five assets, draft recovery, exact bytes and tag checks before each new write.
 - [x] 5.9 Update `docs/releasing.md` with version and lockfile preparation, the two script pins, Skill regeneration, the five digests and destination checks.
-- [ ] 5.10 Review the group's commits on Standards and Spec axes. Refactor with the full suite green.
+- [x] 5.10 Review the group's commits on Standards and Spec axes. Refactor with the full suite green.
 
 ## 6. Native installer checks
 
@@ -184,9 +184,14 @@ and all six installed Skill files before reporting success.
 - [ ] 6.4 Drive "Fresh Windows PowerShell 7" in a separate `Test User` profile.
 - [x] 6.5 Drive "Broken wheel in installer CI" at seam 8 with an actual damaged wheel. Cover installer and installer-test changes in pull request CI. Include ShellCheck and PSScriptAnalyzer. Keep network-dependent runs separate from default pytest.
 - [x] 6.6 Document PATH in terminals and GUI apps, proxies and TLS inspection, Codex network approval and exit code 10 in `docs/installation.md`.
-- [ ] 6.7 Review the group's commits on Standards and Spec axes. Refactor with the full suite green.
+- [x] 6.7 Review the group's commits on Standards and Spec axes. Refactor with the full suite green.
 
 ## 7. Isolated rehearsal and post-release verification
+
+The [fork workflow template](../../../docs/release-templates/testpypi.yml)
+is outside the active workflows. Record the TestPyPI run for 7.1 when
+authorized. Use the [published installer mode](../../../docs/releasing.md#confirm-the-public-commands)
+for 7.2 after the production files match the original build.
 
 - [ ] 7.1 Drive "Rehearsal stays separate" at seam 8. Verify a fork-only TestPyPI rehearsal with a matching version, Skill, tag and OIDC binding. Disable production publication in the fork before pushing any rehearsal tag. Keep production credentials and destinations inaccessible. Record evidence when an external rehearsal is authorized.
 - [ ] 7.2 Drive "Published commands select the tag" at seam 8 on three platforms. Start without an installed CLI in an empty profile and check the exact release URLs with `--yes --no-skill` or `-Yes -NoSkill`, then the installed version. Only this post-publication job may be non-blocking.

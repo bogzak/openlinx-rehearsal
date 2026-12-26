@@ -55,12 +55,13 @@ for the source revisions and checks. List and Sitemap modes belong to the
 | 050 | `050-add-query-and-segments` | `querying` | `summary`, `pages`, `page`, `issues`, `sql` | The candidate adds filtering and sorting for Affected URLs. Cross-platform acceptance remains open. |
 | 026 | `026-add-parse-pool` | `crawl-performance` | none | The candidate prepares Pages in a process pool. The 10k HTTP results are recorded. Physical Windows interrupts remain open. The D6 comparison is deferred. |
 | 060 | `060-add-crawl-control` | `crawl-control` | `crawl --detach` (Follow links mode), `status`, `stop`, `resume` | The candidate includes Detach, Stop, Resume and interrupted-run recovery. Concurrent control and native acceptance remain open. |
-| 080 | `080-add-agent-skill` | `agent-skill`, `diagnostics` | `skill install`, `doctor` | The candidate includes both Commands. Doctor checks proxy settings. Final Skill preservation tests, tagged installer instructions and client walkthroughs remain open. |
-| 100 | [`100-add-installers`](openspec/changes/100-add-installers/tasks.md) | `installation` | `install.sh`, `install.ps1` | [Linux and macOS](docs/installation.md) support a local wheel from a checkout. PowerShell and native checks on the final wheel remain open. |
-| 085 | [`085-add-release`](openspec/changes/085-add-release/tasks.md) | tag, wheel, Skill and native smoke | none (release workflow) | Packaging and native smoke checks exist. The final revision, release settings, publication and verification remain open. |
+| 080 | `080-add-agent-skill` | `agent-skill`, `diagnostics` | `skill install`, `doctor` | The candidate includes both Commands. Doctor checks proxy settings. The generated Skill includes tagged installer commands. Final Skill preservation tests and client walkthroughs remain open. |
+| 100 | [`100-add-installers`](openspec/changes/100-add-installers/tasks.md) | `installation` | `install.sh`, `install.ps1` | Both [installers](docs/installation.md) support a local wheel. Checks of the final wheel in fresh profiles on Linux, macOS and both Windows PowerShell hosts remain open. |
+| 085 | [`085-add-release`](openspec/changes/085-add-release/tasks.md) | tag, wheel, Skill and native smoke | none (release workflow) | Packaging and native smoke checks exist. Final candidate checks, release settings, publication and verification remain open. |
 
-The release target is one command on Linux, macOS and Windows. After publication,
-`uv tool install` and `pipx` will also install the package from PyPI.
+With uv installed, one command [installs the CLI from a pinned GitHub archive](README.md#install)
+on Linux, macOS and Windows. After publication, the tagged installers will be
+available from GitHub Releases and `uv tool install` and `pipx` can use PyPI.
 
 ### Build order
 
@@ -257,7 +258,7 @@ If a change needs something another change owns, it depends on that change inste
   - To weigh at its re-grounding, not decided: a polished, terminal-style look with switchable dark palettes and a light one, a monospace and sans-serif pairing, block-character bars, terse copy, and charts richer than a minimal SVG builder; it meets the draft's no-web-fonts rule, its own SVG builder and its offline CSP (070 design, Open Questions).
   - The **end-to-end CI test** on all three OSes: `crawl --detach` → `status` → `issues` → `report`.
 - **080-add-agent-skill** (min in v0.1):
-  - **The Skill** (workflows, install instructions and one-liners), generated from `linx commands` by a developer script (`scripts/generate_skill.py`). The generated Skill currently offers `uv tool install`. Task 080.3.2 adds the tagged scripts from 100. Agents ask before installing and skip installing the Skill again.
+  - **The Skill** (workflows, install instructions and one-liners), generated from `linx commands` by `scripts/generate_skill.py`. The generated instructions use the tagged installers from 100. Agents ask before installing and skip installing the Skill again. The release commit refreshes all six files in `skills/openlinx/`.
   - `skill install`, and the outdated-Skill notice.
   - Large Crawls in v0.1: the Skill starts a Crawl with `crawl --detach`, follows it with `status`, queries it with `issues` and `sql` while it runs, ends it with `stop`, and continues an interrupted one with `resume`. It passes an explicit URL request budget as `--max-urls` and checks the [Workspace limit](docs/skill.md) for a whole-Scope request.
   - `doctor`, whose TLS check uses 022's TLS setup.

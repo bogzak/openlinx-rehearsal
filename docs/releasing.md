@@ -7,8 +7,10 @@ for the required evidence.
 
 The workflow requires three direct wheel installs and four installer runs
 from one verified bundle. Before creating a production tag, collect native
-results for the candidate and complete the remaining
-[installer and release tasks](../openspec/changes/100-add-installers/tasks.md).
+results for the candidate and complete the
+[isolated rehearsal](#rehearse-on-testpypi-in-a-fork). Check the
+[public commands](#confirm-the-public-commands) only after both destinations
+have the verified files.
 See the [release checkpoint](development-state.md#release-checkpoint).
 
 ## Prepare the release commit
@@ -121,20 +123,34 @@ run ID and attempt, and the artifact IDs and hashes.
 
 Obtain approval for the external rehearsal. Use a dedicated fork with no
 production secrets, environment or trusted publisher binding. Disable the
-production release workflow in the fork **before pushing any tag**. Check
-that the rehearsal commit also omits its production upload jobs.
+production release workflow in the fork **before pushing any tag**.
+In the fork only, remove `.github/workflows/release.yml` and copy the
+[inert rehearsal template](release-templates/testpypi.yml) to
+`.github/workflows/testpypi.yml`. Place it on the fork's default branch
+and in the rehearsal commit. Keep production credentials and publisher
+bindings out of the fork.
 
 1. Choose an unused TestPyPI version. Prepare the version, lockfile,
    installer pins and generated Skill together. The fork tag must match
    that version. Record the fork commit and tree separately from production.
-2. Bind a TestPyPI trusted publisher to the fork owner, repository, rehearsal
-   workflow filename and `testpypi` environment. Give only the upload job
+2. Bind a TestPyPI trusted publisher to the fork owner, repository,
+   `testpypi.yml` and `testpypi` environment. Give only the upload job
    `id-token: write`. Fix its destination to
    `https://test.pypi.org/legacy/` with no destination input, production
    fallback or GitHub publication step.
 3. Before pushing the matching tag to the fork, inspect the remote, active
    workflows and upload permissions. Stop if any job can publish to
-   production. Use the same build and verification steps as the release.
+   production. After the approved tag push, set `FORK` to the rehearsal
+   repository (`owner/repo`) and `TAG` to that exact tag. Start the run
+   in the fork.
+
+   ```sh
+   gh workflow run testpypi.yml --repo "$FORK" --ref "$TAG"
+   ```
+
+   The template checks the source, Skill and two clean builds before staging
+   the wheel and sdist. Only those two files reach the upload job. Record
+   their hashes before approving the environment.
 4. Compare the two downloaded TestPyPI distributions with the retained
    wheel and sdist digests from the rehearsal build. Record the run, tag,
    commit, filenames and hashes. Keep rehearsal artifacts out of production.
@@ -281,6 +297,29 @@ or `-Yes -NoSkill` to PowerShell. Use the public package source with no
 local wheel override. Record the installer status and run the newly created
 executable from the uv tool bin directory with `--version`. For this tag,
 expect exit 0 and `OpenLinx 0.1.0rc1`.
+
+Run the following commands from the release checkout on **disposable hosts**
+with Python 3.14 and curl. The installer can change the account's PATH.
+Use the tag and the script digests retained from the original build.
+The helper downloads the script over HTTPS, verifies its SHA-256 before
+execution and checks the new CLI and the absence of the Claude Code Skill.
+This check can use a system uv. The earlier native checks require bootstrap.
+
+On Linux and macOS, run
+
+```sh
+python scripts/smoke_release.py --tag "$TAG" --installer sh \
+  --published-installer-sha256 "$INSTALL_SH_SHA256"
+```
+
+On Windows, set the corresponding environment variables and run
+
+```powershell
+python scripts/smoke_release.py --tag "$env:TAG" --installer pwsh `
+  --published-installer-sha256 "$env:INSTALL_PS1_SHA256"
+```
+
+Use `--installer powershell` to select Windows PowerShell 5.1.
 
 If a public command fails, keep the working archive command in the README.
 Record the affected host, URL, status and diagnostic. Compare the downloaded

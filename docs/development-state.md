@@ -2,11 +2,12 @@
 
 ## Release checkpoint
 
-**25 December 2026 · v0.1.0rc1 is unpublished.** On
+**26 December 2026 · v0.1.0rc1 is unpublished.** On
 [main at 4e319a93](https://github.com/openlinx/openlinx/commit/4e319a93ecf6a53b10bc1899c9293a25faddfb01),
 you can [install the CLI from a GitHub archive](../README.md#install),
 run a detached Crawl, read Issues and SQL while it runs, stop it and resume it.
-The PowerShell installer and the release checks for both installers are still open.
+This branch adds the PowerShell installer. Both installers still need
+native results for the final candidate.
 For the current product scope see the [Roadmap](../ROADMAP.md#v01-first-public-pre-release).
 
 [Main CI](https://github.com/openlinx/openlinx/actions/runs/51395914061)
@@ -25,10 +26,10 @@ source checkout and CI fixtures. The final candidate requires its own evidence.
 Start with [installer tasks](../openspec/changes/100-add-installers/tasks.md).
 Groups 1 and 2 have merged. At `4e319a93` that covered 41 of 91 tasks.
 This checkout adds tasks 3.1 through 3.15 (including 3.3a), 4.1–4.6,
-5.1–5.9, 6.5–6.6 and 7.3,
+5.1–5.10, 6.5–6.7 and 7.3,
 including the [Python pin](installation.md#why-python-314) and
 [developer install instructions](installation.md#pypi-after-publication),
-for a total of 82 of 91. See [Installer architecture](installer-architecture.md) for the
+for a total of 84 of 91. See [Installer architecture](installer-architecture.md) for the
 boundaries between shell scripts, uv, the CLI and the release workflow.
 
 1. **Windows (100.3).** [Focused checks](https://github.com/openlinx/openlinx/actions/runs/51763651928)
@@ -78,10 +79,14 @@ boundaries between shell scripts, uv, the CLI and the release workflow.
    against independent build outputs. [Local publication tests](../tests/test_release.py)
    check draft recovery, tag movement and both destinations. The version
    tag workflow requires the same wheel digest in three direct wheel checks
-   and four fresh installer profiles. Native results for the final candidate
-   and an [isolated rehearsal](releasing.md#rehearse-on-testpypi-in-a-fork)
-   remain outstanding. Use the [focused installer rule](../CONTRIBUTING.md#checks)
-   during development.
+   and four fresh installer profiles. The release and installer code passed
+   Standards and Spec review. The [focused installer rule](../CONTRIBUTING.md#checks)
+   defers full checks to the PR or release candidate.
+   Native results and an [isolated rehearsal](releasing.md#rehearse-on-testpypi-in-a-fork)
+   remain outstanding. The [TestPyPI template](release-templates/testpypi.yml)
+   is inactive in this repository. After publication, run the
+   [tagged commands](releasing.md#confirm-the-public-commands) on disposable
+   Linux, macOS and Windows hosts.
 4. **Acceptance (085.5.4–5.5).** Review the final SHA, tree, checks and
    skipped cases. Confirm tag protection, the `pypi` environment, trusted
    publisher and prerelease settings with the owner before authorizing a

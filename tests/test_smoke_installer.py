@@ -28,12 +28,35 @@ def test_installer_command(
 ) -> None:
     bundle = tmp_path / "release bundle"
     wheel = bundle / "openlinx-0.1.0rc1-py3-none-any.whl"
-    assert smoke_release._installer_command(shell, wheel) == [
+    assert smoke_release._installer_command(shell, bundle / script, wheel) == [
         *prefix,
         str(bundle / script),
         *options,
         str(wheel),
     ]
+
+
+def test_published_commands_select_the_tag(tmp_path: Path) -> None:
+    base = "https://github.com/openlinx/openlinx/releases/download/v0.1.0rc1/"
+    for shell, name in (
+        ("sh", "install.sh"),
+        ("powershell", "install.ps1"),
+        ("pwsh", "install.ps1"),
+    ):
+        script = tmp_path / name
+        url = smoke_release._published_url("v0.1.0rc1", script)
+        assert url == base + name
+        command = smoke_release._installer_command(shell, script, None)
+        if shell == "sh":
+            assert command == ["sh", str(script), "--yes", "--no-skill"]
+        else:
+            assert command[:-1] == [shell, "-NoProfile", "-Command"]
+            assert "install.ps1" in command[-1]
+            assert command[-1].endswith(
+                "& ([scriptblock]::Create($s)) -Yes -NoSkill; exit $LASTEXITCODE"
+            )
+    with pytest.raises(ValueError, match="invalid release tag"):
+        smoke_release._published_url("v0.1.0rc1/../latest", tmp_path / "install.sh")
 
 
 def test_installer_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -56,6 +79,9 @@ def test_installer_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     env = smoke_release._installer_environment(linx, home)
 
     assert env["PATH"] == str(safe)
+    # A system uv can share its directory with sh and curl.
+    published = smoke_release._installer_environment(linx, home, require_bootstrap=False)
+    assert published["PATH"] == os.pathsep.join(map(str, (uv_bin, safe)))
     assert env["HOME"] == env["USERPROFILE"] == str(home)
     assert env["APPDATA"] == env["LOCALAPPDATA"] == str(home)
     assert "UV_OFFLINE" not in env
