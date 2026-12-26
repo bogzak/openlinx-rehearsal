@@ -303,7 +303,13 @@ inside_home() (
         [ -n "$target" ] || return 1
     done
     CDPATH='' cd -P "$target" 2>/dev/null || return 1
-    # uv can write into an existing Skill even when Skill installation was declined.
+    # A project Skill can be a link or reached through one. Check both paths.
+    for directory in "$target" "$PWD"; do
+        case "$directory/" in
+            */.agents/skills/openlinx/*|*/.claude/skills/openlinx/*) return 3 ;;
+        esac
+    done
+    # Also protect the physical destinations of linked user Skills.
     for skill in "$profile/.agents/skills/openlinx" "$profile/.claude/skills/openlinx"; do
         [ -d "$skill" ] || continue
         root=$(CDPATH='' cd -P "$skill" && printf '%s.' "$PWD") || return 1

@@ -324,14 +324,22 @@ def test_powershell_help(powershell: str, profile: dict[str, str]) -> None:
     assert _profile_tree(home) == before
 
 
+@pytest.mark.parametrize(
+    ("destination", "subdir"),
+    [
+        (".claude/skills/openlinx", ""),
+        ("project/.agents/skills/openlinx", ""),
+        ("project/.claude/skills/openlinx", "tools/bin"),
+    ],
+)
 def test_tool_bin_cannot_write_into_an_existing_skill(
-    powershell: str, profile: dict[str, str]
+    powershell: str, profile: dict[str, str], destination: str, subdir: str
 ) -> None:
     home = Path(profile["USERPROFILE"])
-    skill = home / ".claude/skills/openlinx"
+    skill = home / destination
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("My edits", encoding="utf-8")
-    env = {**profile, "USERPROFILE": home.as_posix(), "UV_TOOL_BIN_DIR": str(skill)}
+    env = {**profile, "USERPROFILE": home.as_posix(), "UV_TOOL_BIN_DIR": str(skill / subdir)}
     before = _profile_tree(home)
     args = ("-File", str(SCRIPT), "-NoSkill", "-NoModifyPath")
     preview = _run(powershell, env, *args, "-DryRun")
@@ -684,6 +692,41 @@ def test_no_modify_path_still_plans_the_terminal_command(
     ]
 
 
+@pytest.mark.parametrize("variable", ["UV_TOOL_BIN_DIR", "UV_INSTALL_DIR"])
+def test_semicolon_in_windows_path_entry_blocks_installation(
+    powershell: str,
+    profile: dict[str, str],
+    profile_with_uv: dict[str, str],
+    variable: str,
+) -> None:
+    home = Path(profile["USERPROFILE"])
+    env = dict(profile if variable == "UV_INSTALL_DIR" else profile_with_uv)
+    env[variable] = str(home / "tools;other")
+    before = _profile_tree(home)
+    args = ("-File", str(SCRIPT), "-NoSkill", "-NoModifyPath")
+    preview = _run(powershell, env, *args, "-DryRun")
+    assert preview.returncode == 0, (preview.stdout, preview.stderr)
+    assert preview.stderr == ""
+    assert "https://" not in preview.stdout
+    assert "uv tool install" not in preview.stdout
+    assert "$env:Path" not in preview.stdout
+    assert _profile_tree(home) == before
+
+    blocked = _run(powershell, env, *args)
+    assert blocked.returncode == 1, (blocked.stdout, blocked.stderr)
+    assert "==> Install" not in blocked.stdout
+    assert "$env:Path" not in blocked.stdout
+    error, hint = blocked.stderr.splitlines()
+    assert error.startswith("error:")
+    assert "path" in error.casefold()
+    assert re.search(r"\bsemicolon\b|(?<!\w);(?!\w)", error, re.I)
+    assert hint.startswith("hint:")
+    assert preview.stdout.splitlines() == [
+        f"would run: [Console]::Error.WriteLine('{line}')" for line in (error, hint)
+    ]
+    assert _profile_tree(home) == before
+
+
 def test_tool_bin_already_on_path(powershell: str, profile_with_uv: dict[str, str]) -> None:
     env = profile_with_uv
     env["PATH"] += os.pathsep + env["UV_TOOL_BIN_DIR"]
@@ -763,18 +806,20 @@ def test_windows_package_cannot_be_a_uv_option(powershell: str, profile: dict[st
 
 
 def test_windows_path_command_quotes_powershell_delimiters(
-    powershell: str, profile: dict[str, str]
+    powershell: str, profile_with_uv: dict[str, str]
 ) -> None:
-    home = Path(profile["USERPROFILE"])
-    env = {**profile, "UV_TOOL_BIN_DIR": str(home / "tools\u201d$bin")}
+    home = Path(profile_with_uv["USERPROFILE"])
+    env = {**profile_with_uv, "UV_TOOL_BIN_DIR": str(home / "tools\u201d$bin")}
     result = _run_block(
         powershell,
         env,
         "-DryRun -NoSkill",
-        before_script="[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)",
+        before_script="[Console]::OutputEncoding = [Text.Encoding]::ASCII",
+        after_script="if ([Console]::OutputEncoding.CodePage -ne 20127) { exit 91 }",
     )
     assert result.returncode == 0, (result.stdout, result.stderr)
     assert result.stderr == ""
+    assert "https://" not in result.stdout
     expected = f'would run: $env:Path = "{home}\\tools`\u201d`$bin;$env:Path"'
     assert expected in result.stdout.splitlines()
 

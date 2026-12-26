@@ -83,8 +83,8 @@ block. The child sets `UV_NO_MODIFY_PATH=1` so that only the later
 `uv tool update-shell` step can change the user PATH. The parent checks
 the child's exit code, locates uv again and verifies its version before use.
 
-The script reads UTF-8 output and restores the caller's console encoding
-in `finally`. In PowerShell 7 a caller can turn a native program's nonzero
+Both preview and execution read uv's paths as UTF-8 and restore the
+caller's console encoding in `finally`. In PowerShell 7 a caller can turn a native program's nonzero
 exit into a terminating error. The installer handles native exit codes in
 its own scope so that Doctor can fail without cancelling the Skill step.
 It saves Doctor's result before the next CLI call changes `$LASTEXITCODE`.

@@ -174,7 +174,9 @@ or cannot update itself, update it with your package manager and retry.
 
 Keep uv's installation, tool, Python and cache directories under
 `%USERPROFILE%`. The installer rejects paths outside the profile and
-paths through junctions or symbolic links. If it names an environment
+paths through junctions or symbolic links. Choose bin directories without
+a semicolon. Windows treats it as a PATH separator even in the command
+printed with `-NoModifyPath`. If the installer names an environment
 variable, check its value in the current terminal before trying again.
 
 `-NoModifyPath` leaves your user PATH and shell startup files unchanged
@@ -336,8 +338,8 @@ and TLS access to `https://example.com/`.
 For each detected agent, the POSIX installer offers to add the missing
 [Skill](skill.md) to your user profile. It leaves existing Skills and
 project copies alone. Both scripts refuse to install the CLI inside an
-existing user Skill. Keep the uv tool and bin folders separate from the
-Skill folders, even when skipping the Skill.
+existing user or project Skill. Keep the uv tool and bin folders separate
+from the Skill folders, even when skipping the Skill.
 
 On Linux and macOS, the installer checks again before
 calling `linx skill install` and skips the Skill if the destination now exists.

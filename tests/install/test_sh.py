@@ -503,13 +503,21 @@ def test_bootstrap_plan_rejects_bin_outside_home(
     assert_destination_error(error, hint, "UV_TOOL_BIN_DIR")
 
 
+@pytest.mark.parametrize(
+    ("destination", "subdir"),
+    [
+        (".agents/skills/openlinx", ""),
+        ("project/.agents/skills/openlinx", ""),
+        ("project/.claude/skills/openlinx", "tools/bin"),
+    ],
+)
 def test_tool_bin_cannot_write_into_an_existing_skill(
-    installer_env: dict[str, str], isolated_home: Path
+    installer_env: dict[str, str], isolated_home: Path, destination: str, subdir: str
 ) -> None:
-    skill = isolated_home / ".agents/skills/openlinx"
+    skill = isolated_home / destination
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("My edits", encoding="utf-8")
-    installer_env["UV_TOOL_BIN_DIR"] = str(skill)
+    installer_env["UV_TOOL_BIN_DIR"] = str(skill / subdir)
     error, hint = bootstrap_blocker(installer_env, "--no-skill", "--no-modify-path")
     assert "Skill" in error
     assert "UV_TOOL_BIN_DIR" in hint

@@ -130,13 +130,13 @@ function Find-UnsafeDirectory {
 }
 
 function Assert-OutsideSkill([string]$Directory) {
-    $path = [IO.Path]::GetFullPath($Directory).TrimEnd('\') + '\'
-    foreach ($agent in '.agents', '.claude') {
-        $skill = [IO.Path]::GetFullPath("$env:USERPROFILE\$agent\skills\openlinx")
-        if ($path.StartsWith("$skill\", [StringComparison]::OrdinalIgnoreCase) -and
-            [IO.Directory]::Exists($skill)) {
+    $item = [IO.DirectoryInfo]::new($Directory)
+    while ($item) {
+        if ($item.Name -eq 'openlinx' -and $item.Parent.Name -eq 'skills' -and
+            $item.Parent.Parent.Name -in '.agents', '.claude' -and $item.Exists) {
             throw 'choose a uv directory outside the existing OpenLinx Skill'
         }
+        $item = $item.Parent
     }
 }
 
@@ -163,6 +163,10 @@ function Get-InstallLayout([string]$UvPath) {
         if (-not (Test-ProfilePath "$uvBin\uv.exe")) { throw 'unsafe uv installation path' }
         Assert-OutsideSkill $uvBin
         Assert-OutsideSkill $bin
+    }
+    # Even -NoModifyPath prints a command for the current shell.
+    if ($uvBin.Contains(';') -or $bin.Contains(';')) {
+        throw 'a semicolon separates PATH entries and cannot be part of a bin directory'
     }
     $tool = [IO.Path]::Combine($tools, 'openlinx')
     if (-not (Test-ProfilePath $tool) -or -not (Test-ProfilePath "$bin\linx.exe")) {
@@ -374,9 +378,12 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
         $status = 1
     }
 } elseif ($DryRun) {
-    $uv = Find-Uv
+    $savedEncoding = [Console]::OutputEncoding
     try {
         $hint = 'check the uv directories under %USERPROFILE%'
+        # Windows PowerShell also uses this encoding to read paths from uv.
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+        $uv = Find-Uv
         $paths = Get-InstallLayout $uv
         if (-not $uv) {
             $body = $bootstrap.ToString().Trim() -replace '\r?\n\s*', ' '
@@ -413,6 +420,8 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
         $reason = $_.Exception.Message
         "would run: [Console]::Error.WriteLine('error: $reason')"
         "would run: [Console]::Error.WriteLine('hint: $hint')"
+    } finally {
+        [Console]::OutputEncoding = $savedEncoding
     }
     $status = 0
 } elseif ($Package -and $Package -notlike '*.whl' -and -not (Test-OpenLinxPackage $Package)) {
