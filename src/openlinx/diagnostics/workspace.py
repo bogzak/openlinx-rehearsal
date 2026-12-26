@@ -6,9 +6,16 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from openlinx.diagnostics.check import Check
 from openlinx.naming import COMMAND_NAME
-from openlinx.output.codes import SETTINGS_INVALID
+from openlinx.output.codes import SETTINGS_INVALID, WORKSPACE_NOT_WRITABLE
 from openlinx.output.diagnostics import OpenLinxError
-from openlinx.workspace.discovery import Workspace, resolve_workspace, target_workspace
+from openlinx.workspace.discovery import (
+    Workspace,
+    requested_workspace,
+    require_workspace,
+    resolve_workspace,
+    target_workspace,
+    workspace_for_seed,
+)
 from openlinx.workspace.settings import Settings, load_settings
 from openlinx.workspace.tables import SettingsTables
 
@@ -37,19 +44,33 @@ def _probe_writable(path: Path) -> None:
 
 
 def inspect_workspace(
-    *, cwd: Path, home: Path, flag: Path | None, tables: SettingsTables
+    *,
+    cwd: Path,
+    home: Path,
+    flag: Path | None,
+    tables: SettingsTables,
+    name: str | None = None,
+    seed: str | None = None,
 ) -> WorkspaceInspection:
     """Use the normal Workspace precedence and measure writability without creating a Workspace."""
     try:
-        if flag is None:
+        if name is not None:
+            workspace = require_workspace(requested_workspace(home, flag, name))
+            source = "flag"
+        elif flag is None:
             workspace = resolve_workspace(cwd=cwd, home=home, flag=None)
             source = "global" if workspace.is_global else "local"
         else:
             workspace = target_workspace(cwd=cwd, home=home, flag=flag)
             source = "flag"
-    except OSError as error:
+        if seed is not None:
+            workspace = workspace_for_seed(workspace, seed)
+    except (OpenLinxError, OSError) as error:
+        # Invalid options and missing explicit names are Command errors.
+        if isinstance(error, OpenLinxError) and error.code != WORKSPACE_NOT_WRITABLE.code:
+            raise
         # OSError's string embeds a repr of the filename, which doubles backslashes.
-        if error.filename is not None and error.strerror is not None:
+        if isinstance(error, OSError) and error.filename is not None and error.strerror is not None:
             reason = f"{error.strerror.rstrip('.')} at {error.filename}"
         else:
             reason = str(error).rstrip(".")

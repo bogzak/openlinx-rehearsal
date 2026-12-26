@@ -181,7 +181,7 @@ Every task is one red → green slice and one commit whose message names its sce
 ## 9. Doctor Workspace and WAL checks
 
 - [x] 9.1 Drive "Project Workspace" (CLI seam).
-- [x] 9.2 Drive "Global Workspace not created yet" (CLI seam), with a resolution mode that never creates the Workspace.
+- [x] 9.2 Drive "Global Workspace not created yet" and "Only an explicit URL selects the site proxy" (CLI seam), with a resolution mode that never creates the Workspace.
 - [x] 9.3 Drive "Global Workspace location blocked" (CLI seam).
 - [x] 9.4 Drive "Invalid settings" (CLI seam). Catch `settings_invalid` and report it inside the check, instead of letting the Command exit with code 3.
 - [x] 9.5 Drive "Nothing written" (CLI seam) by comparing the file trees under `<home>` and `<cwd>` before and after the run.

@@ -5,8 +5,9 @@ from typing import Annotated, Any
 
 import typer
 
+from openlinx.cli.click_compat import ParameterSource
 from openlinx.cli.meta import Example, command_meta
-from openlinx.cli.options import GLOBAL, WorkspaceNameOpt, WorkspaceOpt, workspace_path
+from openlinx.cli.options import GLOBAL, WorkspaceNameOpt, WorkspaceOpt
 from openlinx.cli.runner import Invocation
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.diagnostics import Outcome
@@ -43,8 +44,10 @@ def doctor(
     invocation: Invocation = ctx.obj
     return run_doctor(
         url,
+        url_explicit=ctx.get_parameter_source("url") is ParameterSource.COMMANDLINE,
         cwd=Path.cwd(),
         home=Path.home(),
-        workspace=workspace_path(workspace_dir, workspace_name),
+        workspace=workspace_dir,
+        workspace_name=workspace_name,
         tables=invocation.settings_tables,
     )

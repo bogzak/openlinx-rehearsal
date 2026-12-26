@@ -188,6 +188,45 @@ def test_proxy_from_the_environment_is_reported_and_redacted(
     assert proxy.requests == ()
 
 
+def test_only_an_explicit_url_selects_the_site_proxy(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = isolated_home / ".openlinx"
+    site = data / "workspaces" / "example.com"
+    data.mkdir()
+    (data / "openlinx.toml").write_text('[crawl]\nproxy = "http://127.0.0.1:8001"\n')
+    addresses: list[tuple[str, int]] = []
+
+    async def record(host: str, port: int, **kwargs: Any) -> None:
+        addresses.append((host, port))
+        raise ConnectionRefusedError("refused")
+
+    monkeypatch.setattr(asyncio, "open_connection", record)
+    target = "https://example.com/"
+    inherited = _check(run_cli("doctor", "--url", target), "workspace")
+    assert inherited["status"] == "ok"
+    assert inherited["details"] == {"path": str(site), "source": "global", "exists": False}
+    assert addresses == [("127.0.0.1", 8001)]
+    assert list(data.iterdir()) == [data / "openlinx.toml"]
+
+    site.mkdir(parents=True)
+    (site / "openlinx.toml").write_text('[crawl]\nproxy = "http://127.0.0.1:8002"\n')
+    addresses.clear()
+    default = run_cli("doctor")
+    explicit = run_cli("doctor", "--url", target)
+
+    assert addresses == [("127.0.0.1", 8001), ("127.0.0.1", 8002)]
+    assert _check(default, "workspace")["details"]["path"] == str(data)
+    selected = _check(explicit, "workspace")
+    assert selected["status"] == "ok"
+    assert selected["details"] == {"path": str(site), "source": "global", "exists": True}
+    assert _check(explicit, "network")["details"]["proxy"] == {
+        "source": "settings",
+        "url": "http://127.0.0.1:8002",
+    }
+    assert list(site.iterdir()) == [site / "openlinx.toml"]
+
+
 @pytest.mark.parametrize("fallback", ["direct", "environment", "unreadable", "unreadable_implicit"])
 def test_unknown_workspace_route_opens_no_connection(
     monkeypatch: pytest.MonkeyPatch, fallback: str

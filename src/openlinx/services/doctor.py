@@ -55,16 +55,30 @@ def report_outcome(checks: Sequence[Check]) -> dict[str, Any] | Outcome:
 
 
 def run_doctor(
-    url: str, *, cwd: Path, home: Path, workspace: Path | None, tables: SettingsTables
+    url: str,
+    *,
+    cwd: Path,
+    home: Path,
+    workspace: Path | None,
+    tables: SettingsTables,
+    workspace_name: str | None = None,
+    url_explicit: bool = True,
 ) -> dict[str, Any] | Outcome:
-    """Measure the checks available to Doctor."""
+    """Only a caller-supplied target doubles as a Crawl Seed."""
     normalized = normalize_url(url)
     if isinstance(normalized, InvalidUrl):
         raise OpenLinxError(USAGE_ERROR, "--url must be a valid HTTP or HTTPS URL.")
     running_python = python_check(
         sys.version_info[:3], version=platform.python_version(), executable=sys.executable
     )
-    inspection = inspect_workspace(cwd=cwd, home=home, flag=workspace, tables=tables)
+    inspection = inspect_workspace(
+        cwd=cwd,
+        home=home,
+        flag=workspace,
+        name=workspace_name,
+        seed=normalized if url_explicit else None,
+        tables=tables,
+    )
     settings = inspection.settings
     data_dir = None if inspection.workspace is None else inspection.workspace.data_dir
     setting = None if settings is None else settings.table(StoreSettings)

@@ -170,7 +170,7 @@ The agent guidance section is called Guardrails, because Rule is a glossary term
 - **`wal`** calls the journal-mode decision of `015-add-crawl-store`, which covers the `store.journal_mode` setting and network locations (UNC paths, mapped drives and network file systems). An explicit `delete` setting is the user's choice. Doctor reuses the settings it loads for the Workspace check, including defaults from a missing file. When the settings cannot be loaded, `workspace` reports the failure. `wal` warns with null setting and mode and points to `workspace`, because no journal decision can be made.
 - **`path`** runs the first `linx` on PATH with `--version`. Comparing versions works on every OS, including uv's Windows trampolines, where comparing file paths does not.
 - **`package`** uses the Fetcher's Python-version selection for Zstd. A healthy installed wheel can use the standard-library module on Python 3.14 or the backport on 3.12 and 3.13.
-- **`workspace`** uses a resolution mode that never creates the global Workspace. The creatability probe makes a temporary folder in the nearest existing ancestor and removes it.
+- **`workspace`** uses the same Workspace and settings selection as a new Crawl for an explicit `--url`. Keep the flag source so a default connectivity target never selects a site by accident. The creatability probe makes a temporary folder in the nearest existing ancestor and removes it without creating the Workspace.
 
 ### D11. PEP 440 comparison with `packaging`
 Version comparison uses `packaging.version.Version`, so that `0.2.0.dev1 < 0.2.0` holds. `packaging` is small, pure Python and ubiquitous.

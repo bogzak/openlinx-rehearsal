@@ -63,10 +63,19 @@ and open a new terminal.
 
 ## Workspace
 
-The `workspace` check uses `--workspace` when supplied. Otherwise it looks
-upward for the nearest Workspace and uses the global Workspace if none is
-found. Its details show the path, whether the folder exists and how it was
-selected (`flag`, `local` or `global`).
+The `workspace` check uses the path given with `--workspace` or an existing
+Workspace selected with `--workspace-name`. Otherwise it looks upward for the
+nearest Workspace and falls back to the global Workspace. Its details show
+the path, whether the folder exists and how it was selected (`flag`, `local`
+or `global`).
+
+When that selection is global, including `--workspace` pointing to your home
+folder, an explicit `--url` selects the same site Workspace as a new Crawl.
+For example, `linx doctor --url https://shop.example.com/` checks
+`~/.openlinx/workspaces/shop.example.com/`. Its `openlinx.toml` supplies all
+settings, including the proxy and journal mode. If the file is absent,
+Doctor uses `~/.openlinx/openlinx.toml`. Without `--url`, the default
+connectivity target leaves the Workspace selection unchanged.
 
 Doctor loads the Workspace settings, checks that Crawl data can be written
 and removes the temporary probe as soon as the check ends. For an existing
@@ -111,7 +120,7 @@ lists the target. Otherwise it uses `HTTP_PROXY` or `HTTPS_PROXY` for the
 target scheme unless `NO_PROXY` excludes the target. A nonempty lowercase
 variable takes precedence over its uppercase form. The `network` check
 reports `settings`, `env` or `none` in `details.proxy.source`. Proxy passwords
-appear as `***`. A missing settings file uses the normal defaults.
+appear as `***`. If no settings file applies, Doctor uses the normal defaults.
 
 If Workspace discovery fails or settings cannot be loaded, Doctor skips
 DNS, TCP and the TLS handshake for the connectivity checks. Both `network`

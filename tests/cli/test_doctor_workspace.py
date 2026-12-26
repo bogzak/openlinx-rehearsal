@@ -4,9 +4,12 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Site
 from tests.support.cli import CliResult, run_cli
+from tests.support.filesystem import file_symlink
 
 
 def _workspace_check(result: CliResult, *, exit_code: int = 0) -> dict[str, Any]:
@@ -29,14 +32,15 @@ def test_project_workspace(doctor_url: str) -> None:
 
 
 def test_global_workspace_not_created_yet(doctor_url: str, isolated_home: Path) -> None:
-    path = isolated_home / ".openlinx"
+    data = isolated_home / ".openlinx"
+    path = data / "workspaces" / "127.0.0.1"
 
     check = _workspace_check(run_cli("doctor", "--url", doctor_url))
 
     assert check["status"] == "ok"
     assert check["details"] == {"path": str(path), "source": "global", "exists": False}
     assert str(path) in check["message"]
-    assert not path.exists()
+    assert not data.exists()
 
 
 def test_global_workspace_location_blocked(doctor_url: str, isolated_home: Path) -> None:
@@ -49,6 +53,33 @@ def test_global_workspace_location_blocked(doctor_url: str, isolated_home: Path)
     assert "linx init" in check["hint"]
     assert str(path) in check["message"]
     assert path.read_bytes() == b"occupied"
+
+
+@pytest.mark.parametrize("selection", ["global", "path", "name"])
+def test_linked_site_settings_fail_the_workspace_check(
+    doctor_cwd: Path, isolated_home: Path, selection: str
+) -> None:
+    name = "127.0.0.1" if selection == "global" else "client"
+    site = isolated_home / ".openlinx" / "workspaces" / name
+    site.mkdir(parents=True)
+    settings = site / "openlinx.toml"
+    file_symlink(settings, str(doctor_cwd / "missing.toml"))
+    args = {"global": (), "path": ("--workspace", str(site)), "name": ("--workspace-name", name)}
+
+    result = run_cli("doctor", "--url", "http://127.0.0.1/", *args[selection])
+
+    check = _workspace_check(result, exit_code=1)
+    assert check["status"] == "fail"
+    assert str(settings) in check["message"]
+    assert "linx init" in check["hint"]
+    checks = {row["id"]: row for row in result.json()["checks"]}
+    assert checks["wal"]["status"] == "warn"
+    assert checks["network"]["status"] == checks["tls"]["status"] == "warn"
+    assert checks["network"]["details"]["elapsed_ms"] is None
+    (error,) = result.stderr_json_lines()
+    assert error["code"] == "doctor_checks_failed"
+    assert settings.is_symlink()
+    assert list(doctor_cwd.iterdir()) == []
 
 
 def test_invalid_settings(doctor_url: str) -> None:
