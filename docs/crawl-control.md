@@ -242,6 +242,11 @@ use the Crawl ID. Run the Status command in `hint` to confirm the final
 result. Paths in these commands are quoted for PowerShell on Windows and
 for a POSIX shell on Linux and macOS.
 
+A detached Resume appends to `<id>.log` beside the resolved crawl file.
+If that name points to the database, a link or a non-regular file, Resume
+returns `detach_failed` before starting a child. Resume in the foreground
+or give the closed database a separate filename.
+
 If the process exits before recording its run, `detach_failed` gives the log
 path. If the start is still unconfirmed after 10 seconds, `detach_unconfirmed`
 accompanies null values for `state` and `pid`. Check Status and the log before
