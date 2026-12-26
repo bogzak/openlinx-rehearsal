@@ -1,5 +1,7 @@
 """Verify the package check's decisions over measured import outcomes."""
 
+import re
+
 import pytest
 
 from openlinx.diagnostics.package import package_check
@@ -101,6 +103,20 @@ def test_package_reports_both_an_old_sqlite_and_a_failed_import() -> None:
     assert "selectolax.lexbor" in check.message
 
 
+def _assert_sqlite_json_failure(message: str) -> None:
+    reason = (
+        r"SQLite (?:could not run|cannot run|lacks|does not support) (?:the required )?JSON"
+        r"|SQLite JSON (?:support|functions?) (?:is|are) (?:unavailable|missing|disabled)"
+    )
+    assert re.search(rf"\b(?:{reason})\b", message, re.IGNORECASE), message
+
+
+def test_json_diagnostic_identifies_the_missing_capability() -> None:
+    _assert_sqlite_json_failure("SQLite JSON support is unavailable.")
+    with pytest.raises(AssertionError):
+        _assert_sqlite_json_failure("SQLite JSON works. STRICT is unavailable.")
+
+
 def test_sqlite_without_working_json_functions() -> None:
     check = package_check(
         version="0.1.0",
@@ -112,8 +128,7 @@ def test_sqlite_without_working_json_functions() -> None:
     )
 
     assert check.status == "fail"
-    assert "sqlite" in check.message.casefold()
-    assert "json" in check.message.casefold()
+    _assert_sqlite_json_failure(check.message)
     assert check.hint == "uv tool install --python 3.14 --reinstall openlinx"
     assert check.details == {
         "version": "0.1.0",
