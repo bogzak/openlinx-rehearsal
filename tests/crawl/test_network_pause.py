@@ -2,7 +2,9 @@
 
 import io
 import json
+import tracemalloc
 from collections import Counter
+from itertools import islice
 from typing import Any
 
 import pytest
@@ -147,7 +149,19 @@ def test_the_count_trips_at_eight_requests_in_a_row_at_concurrency_one(
     ],
 )
 def test_probes_back_off_to_once_a_minute(network_wait: int, times: tuple[int, ...]) -> None:
-    assert probe_times(network_wait) == times
+    assert tuple(probe_times(network_wait)) == times
+
+
+def test_early_recovery_does_not_allocate_the_whole_probe_schedule() -> None:
+    # This wait allows 100,000 probes, but only the first two are needed.
+    tracemalloc.start()
+    try:
+        first = tuple(islice(probe_times(6_000_000), 2))
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert first == (5, 10)
+    assert peak < 64 * 1024
 
 
 def _dead_section() -> dict[str, FakePage]:
