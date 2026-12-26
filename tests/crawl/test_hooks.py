@@ -40,7 +40,7 @@ from openlinx.crawl.pages.preparation import (
 from openlinx.crawl.scope import scope_rules
 from openlinx.crawl.urls import NormalizedUrl
 from openlinx.output.reporter import Collected
-from openlinx.services.crawling import CrawlResult
+from openlinx.services.crawling import CrawlOverrides, CrawlResult
 from openlinx.services.hooks import default_hooks
 from openlinx.store.redaction import SecretValues
 from openlinx.store.writer import CrawlWriterReplayError
@@ -173,8 +173,9 @@ def test_a_full_disk_in_a_post_crawl_pass_fails_the_crawl(
     )
 
 
+@pytest.mark.parametrize("resumed", [False, True], ids=["fresh", "resumed"])
 def test_a_rejected_inlink_publication_fails_the_crawl_and_can_be_retried(
-    temp_workspace: TempWorkspace, fixture_site: StartSite
+    temp_workspace: TempWorkspace, fixture_site: StartSite, resumed: bool
 ) -> None:
     site = fixture_site(
         Site({"/": Page(body='<a href="/next">Next</a>'), "/next": Page(body="<p>Next</p>")})
@@ -194,28 +195,42 @@ def test_a_rejected_inlink_publication_fails_the_crawl_and_can_be_retried(
     async def after_publication(context: PassContext) -> None:
         following_passes.append("after inlinks")
 
-    failed = crawl_result(
-        site.url("/"),
-        replace(
-            hooks,
-            passes=(
-                Pass("fault", reject_publication),
-                hooks.passes[0],
-                Pass("after inlinks", after_publication),
-            ),
+    failing = replace(
+        hooks,
+        passes=(
+            Pass("fault", reject_publication),
+            hooks.passes[0],
+            Pass("after inlinks", after_publication),
+            *hooks.passes[1:],
         ),
     )
+    titles = (
+        "SELECT url_path FROM affected_urls JOIN pages USING (url_id) "
+        "WHERE rule_id = 'title-missing' ORDER BY url_path"
+    )
+    if resumed:
+        stopped = crawl_result(site.url("/"), max_urls=1)
+        assert stopped.summary.state == "stopped"
+        assert query(stopped.crawl_file, titles) == [("/",)]
+        failed = continued(stopped, CrawlOverrides(max_urls=None), failing)
+    else:
+        failed = crawl_result(site.url("/"), failing)
+
     inlinks = "SELECT url_path, inlinks FROM pages ORDER BY url_path"
     assert _end_of(failed) == ("failed", "write_failed")
     assert crawl_row(failed.crawl_file)["state"] == "failed"
     assert following_passes == []
-    assert query(failed.crawl_file, inlinks) == [("/", None), ("/next", None)]
+    assert query(failed.crawl_file, inlinks) == [("/", 0 if resumed else None), ("/next", None)]
+    assert query(failed.crawl_file, titles) == ([("/",)] if resumed else [])
+    assert crawl_row(failed.crawl_file)["health_internal_page_count"] == (1 if resumed else None)
 
     result = continued(failed)
 
     assert result.summary.state == "completed"
     assert result.crawl_file == failed.crawl_file
     assert query(result.crawl_file, inlinks) == [("/", 0), ("/next", 1)]
+    assert query(result.crawl_file, titles) == [("/",), ("/next",)]
+    assert crawl_row(result.crawl_file)["health_internal_page_count"] == 2
 
 
 class Found(msgspec.Struct, frozen=True):
