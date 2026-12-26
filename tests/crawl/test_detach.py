@@ -1,12 +1,11 @@
-"""Check the deadline and startup failure through the process boundary."""
+"""Keep detached output and Crawl data in their original Workspace."""
 
 import json
 import subprocess
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
-from datetime import datetime
+from dataclasses import replace
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, Never
 
 import pytest
 
@@ -19,68 +18,15 @@ from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Site
 from tests.support.cli import PROCESS_TIMEOUT
 from tests.support.clock import FakeClock
-from tests.support.crawls import STARTED_AT, create_any_crawl, current_workspace, new_crawl
+from tests.support.crawls import create_any_crawl, current_workspace, new_crawl
 from tests.support.filesystem import file_symlink
 from tests.support.workspace import TempWorkspace
 
 
-@dataclass(frozen=True)
-class PendingChild:
-    pid: int
-    exit_code: int | None
-
-    def poll(self) -> int | None:
-        return self.exit_code
-
-
-@pytest.mark.parametrize("exit_code", [1, None])
-def test_unconfirmed_admission_reports_child_exit_or_deadline(
-    temp_workspace: TempWorkspace, exit_code: int | None
-) -> None:
-    workspace = current_workspace(temp_workspace)
-    directory = temp_workspace.home / ".openlinx" / "workspaces" / "127.0.0.1" / "crawls"
-    reserved_at = STARTED_AT.replace(microsecond=345678)
-    clock = FakeClock(start=reserved_at)
-    argv = ("openlinx", "--", "crawl", "http://127.0.0.1/", "--auth", "user:password", "--detach")
-
-    request = replace(
-        new_crawl(workspace), cwd=temp_workspace.root, command_argv=argv, seeds=[argv[3]]
-    )
-
-    def spawn(
-        args: Sequence[str], environment: dict[str, str], cwd: Path, log: BinaryIO
-    ) -> tuple[PendingChild, bool]:
-        assert cwd == temp_workspace.root
-        assert list(args[:-1]) == ["-P", "-m", "openlinx", "crawl", "--_run-detached"]
-        payload = json.loads(environment["OPENLINX_BACKGROUND_HANDOVER"])
-        assert payload["leaf"] == "crawl"
-        assert payload["command_argv"] == list(argv)
-        assert [payload["crawl_id"]] == list(args[-1:])
-        assert datetime.fromisoformat(payload["reserved_at"]) == reserved_at
-        assert log.writable()
-        if exit_code is None:
-            clock.advance(3.0)
-        return PendingChild(pid=31337, exit_code=exit_code), False
-
-    if exit_code is None:
-        result = detach_new_crawl(request, clock, spawn=spawn)
-        assert Path(result.crawl_file).name == f"127.0.0.1-{result.crawl_id}.sqlite"
-        assert Path(result.log_file).name == f"{result.crawl_id}.log"
-        assert (result.state, result.run, result.pid) == (None, 1, None)
-        assert [warning["code"] for warning in result.warnings] == ["detach_unconfirmed"]
-        assert clock.monotonic() == 10
-    else:
-        with pytest.raises(OpenLinxError) as raised:
-            detach_new_crawl(request, clock, spawn=spawn)
-        assert (raised.value.code, raised.value.exit_code) == ("detach_failed", 1)
-        [log] = list(directory.glob("*.log"))
-        assert str(log) in (raised.value.diagnostic.hint or "")
-        assert clock.monotonic() == 0
-    assert list(directory.glob("*.sqlite")) == []
-
-
 @pytest.mark.parametrize("kind", ["database", "symlink", "hardlink"])
-def test_detached_resume_refuses_an_unsafe_log(temp_workspace: TempWorkspace, kind: str) -> None:
+def test_detached_resume_refuses_an_unsafe_log(
+    temp_workspace: TempWorkspace, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     workspace = current_workspace(temp_workspace)
     file = create_any_crawl(temp_workspace)
     log = file.log_path
@@ -98,11 +44,10 @@ def test_detached_resume_refuses_an_unsafe_log(temp_workspace: TempWorkspace, ki
     selected = resolve_crawl(str(database), workspace=workspace, cwd=temp_workspace.root)
     before = target.read_bytes()
 
-    def spawn(
-        args: Sequence[str], environment: dict[str, str], cwd: Path, log: BinaryIO
-    ) -> tuple[PendingChild, bool]:
+    def forbid_spawn(*args: object, **kwargs: object) -> Never:
         pytest.fail("The child would write output into an unsafe log.")
 
+    monkeypatch.setattr(subprocess, "Popen", forbid_spawn)
     with pytest.raises(OpenLinxError) as caught:
         detach_resume(
             selected,
@@ -110,7 +55,6 @@ def test_detached_resume_refuses_an_unsafe_log(temp_workspace: TempWorkspace, ki
             ("linx", "resume", "--crawl", str(database), "--detach"),
             temp_workspace.root,
             FakeClock(),
-            spawn=spawn,
         )
     assert caught.value.code == "detach_failed"
     assert target.read_bytes() == before
