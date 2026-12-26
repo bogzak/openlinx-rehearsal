@@ -107,6 +107,10 @@ scripts on a POSIX terminal. The [Windows test](../tests/cli/test_help_windows.p
 reads the rendered lines from a private 40-column console. Both installers
 share the [final message assertions](../tests/install/first_run.py).
 
+The [request completion tests](../tests/crawl/test_request_completion.py)
+hold the Writer busy through a Stop or an interleaved set of HTTP responses.
+They check which URLs Resume requests and when the Crawl warns of blocking.
+
 The [live Status tests](../tests/crawl/test_status.py) read a heartbeat during a
 Crawl with a fake clock. The [Status timing tests](../tests/crawl/test_status_timings.py)
 check elapsed time and average rate across runs stored in SQLite.

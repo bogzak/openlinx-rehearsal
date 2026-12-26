@@ -180,20 +180,21 @@ class Requester:
         starts. `on_attempt` hears each attempt's outcome as it ends, so the network pause
         counts a URL before its retries (022-add-fetch-policy D4)."""
         request = Request(url, is_internal=is_internal)
-        while True:
+        first = None
+        while first is None:
             async with self._gated_slots(url, self._new_requests) as passed:
                 if not passed:
                     return NotStarted()
                 if self._limits.start_request(url):
                     start = self._rate.started()
                     report_attempt = partial(on_attempt, start)
-                    outcome, wait = await self._send(request)
-                    report_attempt(outcome)
-                    break
+                    first = start, report_attempt, await self._send(request, report_attempt)
+                    continue
             # A pending robots.txt may hold the remaining room. Its URL may need
             # these very slots, so give them back before waiting for a verdict.
             if not await self._limits.reserve_url(url):
                 return NotStarted()
+        start, report_attempt, (outcome, wait) = first
         retried = await self._retried(request, outcome, wait, report_attempt, ends_at_gate=True)
         if isinstance(retried, NotStarted):
             # Given back unrecorded, so a continue requests it.
@@ -218,7 +219,7 @@ class Requester:
             if not passed:
                 return NotStarted()
             outcome, wait = await self._send(request)
-        retried = await self._retried(request, outcome, wait, _unheard, ends_at_gate=False)
+        retried = await self._retried(request, outcome, wait, None, ends_at_gate=False)
         return retried if isinstance(retried, NotStarted) else retried.outcome
 
     async def request_probe(self, url: NormalizedUrl, *, is_internal: bool) -> ProbeResult:
@@ -247,7 +248,7 @@ class Requester:
         request: Request,
         outcome: FetchResult | FetchFailure,
         wait: float,
-        on_attempt: Callable[[FetchResult | FetchFailure], None],
+        on_attempt: Callable[[FetchResult | FetchFailure], None] | None,
         *,
         ends_at_gate: bool,
     ) -> Attempted | NotStarted:
@@ -285,8 +286,7 @@ class Requester:
                 if not passed:
                     return Attempted(outcome, attempts, gated=True)
                 attempts += 1
-                outcome, wait = await self._send(request, attempt=attempts)
-                on_attempt(outcome)
+                outcome, wait = await self._send(request, on_attempt, attempt=attempts)
         return Attempted(outcome, attempts)
 
     @asynccontextmanager
@@ -346,22 +346,49 @@ class Requester:
         return semaphore
 
     async def _send(
-        self, request: Request, *, attempt: int = 1
+        self,
+        request: Request,
+        on_attempt: Callable[[FetchResult | FetchFailure], None] | None = None,
+        *,
+        attempt: int = 1,
     ) -> tuple[FetchResult | FetchFailure, float]:
         # Waiting for the Writer between admission and dispatch can bunch two starts
         # together or send a request after Stop. Record the hop alongside its watchdog.
-        sending = asyncio.create_task(self._timed_attempt(request, attempt))
+        sending = asyncio.create_task(self._timed_attempt(request, attempt, on_attempt))
+        recording = asyncio.ensure_future(self._on_request_start(request.url))
         try:
-            await self._on_request_start(request.url)
-        except BaseException:
-            # A failed write must end even a stuck fetch and reach the Crawl as a write failure.
-            sending.cancel()
-            await asyncio.gather(sending, return_exceptions=True)
+            await asyncio.shield(recording)
+            return await sending
+        except BaseException as error:
+            # A URL can have its answer when the grace expires with the Writer still busy.
+            completed = (
+                isinstance(error, asyncio.CancelledError)
+                and on_attempt is not None
+                and self._new_requests.is_set
+                and sending.done()
+            )
+            if not completed:
+                # A failed write must end even a stuck fetch.
+                sending.cancel()
+                recording.cancel()
+            await asyncio.gather(sending, recording, return_exceptions=True)
+            # A write failure outranks a simultaneous stop or transport error.
+            if not recording.cancelled():
+                recording.result()
+            if completed:
+                outcome, wait = sending.result()
+                # A due retry stays queued, even at the URL limit once its grace has ended.
+                if isinstance(outcome, FetchResult) and (
+                    attempt > self._retries or not is_retried(outcome)
+                ):
+                    return outcome, wait
             raise
-        return await sending
 
     async def _timed_attempt(
-        self, request: Request, attempt: int
+        self,
+        request: Request,
+        attempt: int,
+        on_attempt: Callable[[FetchResult | FetchFailure], None] | None,
     ) -> tuple[FetchResult | FetchFailure, float]:
         # A Retry-After takes effect as soon as the response arrives, even on a busy Writer.
         started_at = self._clock.now()
@@ -383,11 +410,10 @@ class Requester:
         wait, pause = retry_wait(outcome, attempt, self._clock.now())
         if pause is not None:
             self._gate.pause(host_key(request.url), pause)
+        # A busy Writer can acknowledge starts in a different order than responses arrive.
+        if on_attempt is not None:
+            on_attempt(outcome)
         return outcome, wait
-
-
-def _unheard(outcome: FetchResult | FetchFailure) -> None:
-    """robots.txt's attempts: its verdict is counted, by the engine."""
 
 
 def is_retried(outcome: FetchResult | FetchFailure) -> bool:
