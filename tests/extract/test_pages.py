@@ -717,6 +717,29 @@ def test_bare_and_quoted_empty_hyperlinks_are_stored_to_the_same_page(
     assert query(crawl.crawl_file, "SELECT outlinks, unique_outlinks FROM pages") == [(0, 0)]
 
 
+def test_empty_hyperlink_and_canonical_resolve_against_the_page_base(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    server = fixture_site(
+        Site(
+            routes={
+                "/old": Page(
+                    body='<base href="/other"><link rel="canonical" href=""><a href="">Next</a>'
+                ),
+                "/other": Page(body="<title>Other</title>"),
+            }
+        )
+    )
+    crawl = crawl_result(server.url("/old"), pages=in_process_page_executor)
+
+    assert crawl.summary.state == "completed"
+    assert query(
+        crawl.crawl_file,
+        "SELECT url_path, canonical_url, indexability_status, inlinks, outlinks "
+        "FROM pages ORDER BY url_path",
+    ) == [("/old", server.url("/other"), "canonicalised", 0, 1), ("/other", None, None, 1, 0)]
+
+
 @pytest.mark.parametrize("href", ["href", 'href=""'], ids=["bare", "quoted"])
 def test_empty_canonical_disagrees_with_a_canonical_to_another_page(
     temp_workspace: TempWorkspace, fixture_site: StartSite, href: str

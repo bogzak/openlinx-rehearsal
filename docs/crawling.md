@@ -787,7 +787,8 @@ The Crawl reads Links from every response it parses: an in-Scope 2xx HTML respon
 - On a Page whose encoding is neither UTF-8 nor UTF-16, such as windows-1251, the query is percent-encoded in that encoding, as a browser requests it: `?q=й` becomes `?q=%E9`. The path is always encoded as UTF-8.
 - A relative reference is resolved against the Page's first `<base href>`, and otherwise against the response URL. For `<base href="http://site.test/docs/">`, `href="guide"` is `http://site.test/docs/guide`. A base that is not http or https, such as `javascript:void(0)`, resolves no relative reference, as in a browser.
 - The result is normalised (see URLs).
-- A reference gives no Link when its scheme is not http or https (`mailto:`, `tel:`, `javascript:`, `data:`), when it holds a user name, or when it cannot be resolved or normalised, such as `http://[bad/x` or `//`. An empty `src`, `data` or `poster` names no file and gives no Link; an empty `href` links to the Page itself. The next references on the Page are still read.
+- A reference gives no Link when its scheme is not http or https (`mailto:`, `tel:`, `javascript:`, `data:`), when it holds a user name, or when it cannot be resolved or normalised, such as `http://[bad/x` or `//`. The next references on the Page are still read.
+- An empty `src`, `data`, `poster` or Resource `href` (such as a stylesheet) gives no Link. Other empty `href` values resolve like relative references. For example, with `<base href="/other">`, both `<a href="">` and `<link rel="canonical" href="">` point to `/other`. Without a base, they point to the Page itself.
 
 ### Link types
 
