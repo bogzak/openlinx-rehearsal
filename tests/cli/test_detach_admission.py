@@ -29,7 +29,7 @@ if sys.platform == "win32":
     from tests.support.windows_handover import belongs_to_job, process_handle
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class _Child:
     pid: int
     exit_code: int | None

@@ -38,7 +38,8 @@ def _assert_journal_diagnostic(result: CliResult, path: Path) -> None:
     kept = set(keep.group().split())
     names_both = "journal" in kept and not kept.isdisjoint({"file", "database"})
     assert names_both or kept & {"pair", "both", "them"}, hint
-    assert not re.search(rf"{instruction}(?:delete|discard|remove)\b", hint), hint
+    destructive = r"(?<!not )(?<!never )(?<!n't )\b(?:delete|discard|remove)\b"
+    assert not re.search(destructive, hint), hint
     recover_copy = rf"{instruction}(?:recover|restore) (?:only )?a (?:verified|trusted) copy\b"
     assert re.search(recover_copy, hint), hint
 
