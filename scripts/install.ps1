@@ -1,9 +1,8 @@
 # Install OpenLinx for the current Windows user with uv.
 # A top-level param block rejects a missing -Package value before we can return 2.
 # Bind in this scope so PowerShell still handles switches on either side of the value.
-$optionError = $null
 try {
-    . {
+    $hasPackage, $optionError = . {
         param(
             [switch]$Yes,
             [switch]$NoSkill,
@@ -12,8 +11,8 @@ try {
             [switch]$DryRun,
             [switch]$Help
         )
-        $hasPackage = $PSBoundParameters.ContainsKey('Package')
-        if ($args.Count -gt 0) { $optionError = "unknown option: $($args[0])" }
+        $PSBoundParameters.ContainsKey('Package')
+        if ($args.Count -gt 0) { "unknown option: $($args[0])" }
     } @args
 } catch [System.Management.Automation.ParameterBindingException] {
     $option = "-$($_.Exception.ParameterName)"
@@ -75,10 +74,13 @@ function Show-PathCommand([string]$Directory) {
 }
 
 function Invoke-PathSetup($Layout, [string]$UvPath) {
+    $uvShadowsLinx = $false
     if ($Layout.UvBin -ne $Layout.Bin -and -not (Test-OnPath $Layout.UvBin)) {
         Show-PathCommand $Layout.UvBin
+        # The printed command will put this directory ahead of the current PATH.
+        $uvShadowsLinx = Test-CommandFile $Layout.UvBin 'linx'
     }
-    if (Test-OnPath $Layout.Bin -BeforeLinx) { return }
+    if (-not $uvShadowsLinx -and (Test-OnPath $Layout.Bin -BeforeLinx)) { return }
     if (-not $NoModifyPath -and -not (Test-OnPath $Layout.Bin)) {
         if ($DryRun) {
             'would run: uv tool update-shell'

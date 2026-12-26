@@ -757,6 +757,35 @@ def test_an_earlier_linx_needs_only_a_current_shell_instruction(
     assert lines.index(instruction) < lines.index("would run: linx --version")
 
 
+def test_adding_uv_to_path_keeps_the_tool_bin_ahead_of_an_old_linx(
+    powershell: str, profile: dict[str, str], uv_bin: Path
+) -> None:
+    tools = Path(profile["UV_TOOL_BIN_DIR"])
+    tools.mkdir(parents=True)
+    uv = Path(profile["USERPROFILE"]) / "separate uv"
+    uv.mkdir()
+    shutil.copy2(uv_bin / "uv.exe", uv)
+    for directory in (tools, uv):
+        shutil.copyfile(sys.executable, directory / "linx.exe")
+    profile["UV_INSTALL_DIR"] = str(uv)
+    profile["PATH"] = os.pathsep.join((str(tools), profile["PATH"]))
+
+    plan = _run(powershell, profile, "-File", str(SCRIPT), "-DryRun", "-NoSkill")
+    assert plan.returncode == 0, (plan.stdout, plan.stderr)
+    assert "uv tool update-shell" not in plan.stdout
+    commands = [
+        line.removeprefix("would run: ")
+        for line in plan.stdout.splitlines()
+        if line.startswith("would run: $env:Path = ")
+    ]
+    assert commands == [f'$env:Path = "{uv};$env:Path"', f'$env:Path = "{tools};$env:Path"']
+    resolved = _run(
+        powershell, profile, "-Command", "; ".join([*commands, "(Get-Command linx).Path"])
+    )
+    assert resolved.returncode == 0, resolved.stderr
+    assert resolved.stdout.strip() == str(tools / "linx.exe")
+
+
 def test_windows_package_spec(
     powershell: str, profile_with_uv: dict[str, str], wheel: Path, tmp_path: Path
 ) -> None:
