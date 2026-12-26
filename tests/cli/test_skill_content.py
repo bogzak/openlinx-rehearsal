@@ -183,6 +183,17 @@ def test_large_crawl_finds_a_named_workspace_without_local_markers(installed_ski
     assert "`~/.openlinx/openlinx.toml`" in large
 
 
+def test_large_crawl_uses_the_generated_host_label_for_site_budgets(installed_skill: str) -> None:
+    large = _section(installed_skill, "Large Crawl")
+    for example in (
+        "xn--bcher-kva.example",
+        "ipv6~2001-db8--1",
+        "host~con.example-f184a16e54af9f9f",
+    ):
+        assert f"`{example}`" in large
+    assert "SHA-256" in large
+
+
 def test_codex_network_and_workspace(installed_skill: str) -> None:
     guardrails = _section(installed_skill, "Guardrails")
     assert "Codex" in guardrails

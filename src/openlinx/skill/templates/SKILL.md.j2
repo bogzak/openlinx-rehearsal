@@ -92,6 +92,16 @@ Continue only if it reports {{ product }} {{ version }}.
   For example, `~/{{ data_dir }}/workspaces/shop/crawls/` selects `shop` even without either marker.
 - If the search finds no Workspace or `--workspace` points to the home directory, use the
   first Seed's host label as the name. For example, `shop.example.org:8443` uses `shop.example.org`.
+  Use the lowercase ASCII host without a trailing dot. `bücher.example` becomes `xn--bcher-kva.example`.
+  For IPv6, prefix the compressed address with `ipv6~` and replace colons with hyphens.
+  For example, `[2001:db8::1]` uses `ipv6~2001-db8--1`.
+  A portable name has 1–64 lowercase ASCII letters or digits with dots, underscores or hyphens
+  inside. Adjacent dots and Windows device names are invalid. For other nonportable hosts, use
+  `host~`, the first 40 host characters with each invalid character replaced by `-`, then `-`
+  and the first 16 lowercase hex digits of the full ASCII host's SHA-256 digest.
+  For example, `con.example` uses `host~con.example-f184a16e54af9f9f`.
+  If you cannot establish the site name, confirm the Workspace or budget before launch.
+  For generated names containing `~`, select an existing root by path with `--workspace`.
 - For any named Workspace, check `~/{{ data_dir }}/workspaces/<name>/{{ settings_file }}`.
   Only if the site file is absent, use `~/{{ data_dir }}/{{ settings_file }}`. Never merge the files.
   Read only the budget you need and keep credentials out of chat.
