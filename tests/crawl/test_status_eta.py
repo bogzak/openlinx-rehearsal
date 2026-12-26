@@ -36,5 +36,5 @@ def test_a_positive_depth_allows_a_running_list_crawl_to_discover_urls() -> None
     assert eta_is_lower_bound("list", max_depth=1, running=True)
 
 
-def test_a_finished_crawl_has_no_remaining_discovery() -> None:
+def test_a_non_running_crawl_has_no_remaining_discovery() -> None:
     assert not eta_is_lower_bound("links", max_depth=None, running=False)
