@@ -36,5 +36,19 @@ the [6 December source baseline](https://github.com/openlinx/openlinx/tree/c0162
   compares builds and tests one wheel on Linux, macOS and Windows before
   publication.
 
+### Fixed
+
+- Both installers show how to put the verified `linx` first when another
+  copy takes precedence on PATH. An existing user Skill cannot be the
+  destination for the CLI. PowerShell reports missing `-Package` values
+  with exit code 2.
+- A recovered Seed can still redirect from `www` to the main site after
+  a robots.txt outage. Long network waits now schedule probes as needed.
+- Slow writes no longer bunch request starts together under `--rate`.
+  The last available URL cannot trigger competing robots.txt requests
+  for multiple origins.
+- An overlong Seed reports the 2,000-character URL limit before matching
+  patterns.
+
 See the [candidate notes](docs/releases/v0.1.0rc1.md) for trial instructions,
 known risks and outstanding checks.
