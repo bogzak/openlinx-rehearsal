@@ -15,11 +15,11 @@
 3. **Start a small fix.** Fork the repository if needed, clone your fork and
    open its root. Start from an up-to-date `main`. Check `git status -sb`
    before switching branches. Use `git switch -c fix-<short-name>` with a
-   descriptive name. Follow [Set up](#set-up), then run the checks below.
+   descriptive name. Follow [Set up](#set-up).
 4. **Show the difference.** Reproduce the problem in a test at an
    [agreed seam](docs/testing.md#seams). Confirm it fails for the expected
    reason, fix the cause and rerun that test. Update the relevant docs.
-   Run the [quick checks](#checks) before each commit and the full check before the pull request.
+   Follow the [check schedule](#checks) for the commit and pull request.
 5. **Open a pull request.** Push your branch to your fork and select
    `openlinx/openlinx` and `main` as the base. Link the issue or scenario,
    describe what failed before the fix and include the commands and results.
@@ -28,8 +28,8 @@
 
 ### Check the checkout
 
-After setup, these commands exercise the CLI and the documentation links
-without crawling a website.
+These examples check the CLI and documentation links after setup without
+crawling a website.
 
 ```sh
 uv run --locked linx --version
@@ -45,7 +45,8 @@ For exact update steps, see [Common changes](#common-changes).
 | Where you see the problem | Start here | Contract and tests |
 |---|---|---|
 | A flag, JSON field or exit code | `cli/` → `services/` → `output/` | [CLI](docs/cli.md) · [CLI tests](tests/cli/) · [output tests](tests/output/) |
-| Wrong Workspace or setting | `workspace/`, `services/settings.py` | [Workspace](docs/workspace.md) · [tests](tests/workspace/) |
+| Workspace discovery, `--workspace-name` or settings | `workspace/discovery.py`, `workspace/settings.py`, `services/settings.py` | [Workspace](docs/workspace.md) · [Workspace tests](tests/workspace/) · [named Workspaces](tests/workspace/test_named.py) |
+| `--crawl-name`, the reported `crawl_file` or selection by `--crawl` | `workspace/names.py`, `store/ids.py`, `store/locations.py`, `store/selection.py` | [Crawl files](docs/crawl-store.md#crawl-files) · [CLI flags](tests/cli/test_crawl_names.py) · [filenames](tests/store/test_crawl_names.py) · [paths and ids](tests/store/test_crawl_files.py) · [selection](tests/store/test_selection.py) |
 | A request, redirect, robots.txt or URL in Scope | `crawl/engine/`, `crawl/fetch/`, `crawl/robots/`, `crawl/scope.py` | [Crawling](docs/crawling.md) · [tests](tests/crawl/) |
 | Missing Page data or Link | `crawl/pages/` → `extract/` → `store/` | [Page data](docs/page-data.md) · [tests](tests/extract/) |
 | A Rule or its Affected URLs | `rules/`, `store/rule_queries.py`, `store/issues.py` | [Rules](docs/rules.md) · [tests](tests/rules/) |
@@ -134,7 +135,7 @@ user profile is one example of an unauthorized write.
 New or changed behaviour follows the OpenSpec workflow under `openspec/changes/<id>/`. Each change has a proposal, a design, specs with scenarios and a task list. [ROADMAP.md](ROADMAP.md) lists the changes and what each one owns.
 
 1. `/opsx:propose`: create a change and its planning documents.
-2. `/opsx:apply`: implement it, one task group at a time, on a branch named after the change, such as `000-scaffold-project`. Open a draft pull request into `main` early: CI runs on pull requests, not on pushes to other branches.
+2. `/opsx:apply`: implement it, one task group at a time, on a branch named after the change, such as `000-scaffold-project`. Under the default schedule, open a draft pull request into `main` early. This starts CI, so check the [current schedule](#checks) first.
 3. `/opsx:archive`: when every task is done, merge the change's specs into `openspec/specs/`. Then the pull request is merged into `main`.
 
 - Both agents use the canonical OpenSpec workflows in `.agents/skills/`. Claude Code discovers them through the local `.claude/skills/` aliases created above; `/opsx:*` entries load the same SKILL.md and preserve their arguments.
@@ -165,7 +166,7 @@ Code is written test-first, in vertical slices. [docs/testing.md](docs/testing.m
 1. **Red.** Write one failing test for one scenario at an agreed seam and watch it fail for the right reason.
 2. **Green.** Write only enough code to pass it.
 3. Run the affected tests. Repeat for a closely related scenario or
-   [commit the outcome](#commits-and-pull-requests) after the [quick checks](#checks).
+   [commit the outcome](#commits-and-pull-requests) after the [checks due for this change](#checks).
 
 If a guard test starts green, apply a mutation that breaks the behaviour,
 verify that the test fails for the expected reason, then restore and verify
@@ -198,7 +199,8 @@ A person or an agent can run it. The repository ships no review skill; an agent 
 **During development of `100-add-installers`**, group related work into one
 outcome. Use the smallest local example that exercises the change, or a
 static check for documentation and workflow edits. Share its result with
-reviewers. One coordinator owns any additional runs. Defer the full quick
+reviewers. Keep the [Standards and Spec review](#test-driven-development)
+for each task group. One coordinator owns any additional runs. Defer the full quick
 check list, project suite, installer matrices and hosted jobs until the
 change is ready for a PR or release candidate, unless the owner explicitly
 requests an earlier run. Leave interrupted runs pending. This supersedes
@@ -235,7 +237,10 @@ uv run pytest tests/install/test_sh.py::test_bootstrap_plan_rejects_bin_outside_
 ```
 
 For contributor instructions, OpenSpec guidance or the installer plan,
-run `uv run pytest tests/test_docs_links.py --no-cov`.
+the default check is `uv run pytest tests/test_docs_links.py --no-cov`.
+Under the [focused installer rule](#checks), a static check of this guide
+can compare paths and test names with the checkout and use `git diff --check`
+for whitespace.
 For POSIX installer changes, also run `shellcheck -s sh scripts/install.sh`.
 Verify that each required scenario ran and passed. For OpenSpec or Report
 script changes, run the corresponding gate below.
@@ -316,25 +321,39 @@ repeat-interrupt results on Windows.
 
 A push to any other branch runs nothing until a pull request is open for it.
 
-Each run is a matrix of 9 cells: Ubuntu, macOS and Windows × Python 3.12, 3.13 and 3.14. Each cell runs independently and has a limit of 60 minutes on Ubuntu and macOS or 90 minutes on Windows. On a pull request, a newer push cancels the run still in progress; every run on `main` finishes.
+Each run of [CI](.github/workflows/ci.yml) has nine OS/Python jobs and two
+POSIX installer jobs. A newer push to a pull request cancels its previous
+run in progress. Pushes to `main` do not cancel a run in progress.
 
-Every cell runs these steps in order, all in bash, including on Windows. It stops at the first failure:
+The OS/Python jobs cover Ubuntu, macOS and Windows with Python 3.12, 3.13
+and 3.14. Each runs independently and has a limit of 60 minutes on Ubuntu
+and macOS or 90 minutes on Windows. The steps use Bash unless noted.
 
 1. Check out the code, and install uv with the cell's Python.
 2. `uv sync --locked`, which fails if `uv.lock` is out of date.
 3. Check that the cell really runs its matrix Python, since `.python-version` pins 3.14.
-4. `ruff check .`, then `ruff format --check .`.
+4. `ruff check .`, then `ruff format --check .`. On Windows with Python 3.14,
+   PowerShell also runs PSScriptAnalyzer on `scripts/install.ps1`.
 5. `mypy` (strict).
 6. `pytest` with the 90% coverage gate and the Hypothesis `ci` profile. On Windows,
    [the native check](scripts/check_windows_owner_death.py) reads the JUnit report
-   and requires all six repeat-interrupt cases to pass.
+   even after a pytest failure and requires all six repeat-interrupt cases to pass.
 7. Build the wheel with `uv build`. Run `linx --version` and `openlinx --version`
    from the wheel in isolation. Both must print the same `OpenLinx <version>` line.
 8. Install Node (current LTS) and OpenSpec 1.13.0.
 9. `openspec validate --all --strict`, with telemetry off.
 10. `node --test "tests/js/**/*.test.mjs"`.
 
-`uv run scripts/check.py` runs the gate commands of steps 4–6, 9 and 10 locally. It runs mypy for Windows, Linux and macOS (`--platform win32`, `linux` and `darwin`, each with its own cache) on every host, because some standard-library types differ per platform and CI's other cells would catch what a single OS misses. Pytest runs with the `dev` hypothesis profile. Steps 9 and 10 are skipped when `openspec` or `node` is not on `PATH`.
+The POSIX installer jobs run `tests/install` in fresh profiles on Ubuntu and
+macOS with Python 3.14. Each has a 15-minute limit and checks the JUnit report
+for one passing result per required case. Ubuntu also runs ShellCheck on
+`scripts/install.sh`.
+
+The [local full check](scripts/check.py) runs Ruff, mypy and pytest. It checks
+types for Windows, Linux and macOS (`--platform win32`, `linux` and `darwin`,
+each with its own cache) on every host because standard-library types differ
+by platform. Pytest defaults to the `dev` Hypothesis profile. The script runs
+step 9 if `openspec` is on `PATH` and step 10 if `node` is on `PATH`.
 
 ## Qualifying a release
 
@@ -629,7 +648,15 @@ Register hooks at the composition root; the crawl core takes them as inputs.
 
 - **Terms:** use the terms of [CONTEXT.md](CONTEXT.md) exactly, capitalised as defined there, such as Workspace, Crawl, Page, Issue and Command. This applies in code, tests, docs and commit messages. Test names use them too.
 - **Decisions:** a settled architectural decision is an ADR in [docs/adr/](docs/adr/). Don't reopen a decision that has one. Write a new ADR instead of quietly working around it.
-- **Names:** the module `openlinx.naming` holds every name users see: `COMMAND_NAME` (`linx`), `PACKAGE_NAME` (`openlinx`), `PRODUCT_NAME` (`OpenLinx`), the settings file name, the data folder and the global Workspace folder. Use those constants rather than typing a name in `src/`, and say "the settings file" or "the data folder" in comments. `tests/test_naming.py` fails on the literals `openlinx.toml`, `.openlinx`, `"linx"`, `"openlinx"` and `"OpenLinx"` anywhere else in `src/`; tests keep the literals.
+- **Names.** [openlinx.naming](src/openlinx/naming.py) defines the product names
+  and paths derived from them, including `COMMAND_NAME` (`linx`), `PACKAGE_NAME`
+  (`openlinx`), `PRODUCT_NAME` (`OpenLinx`), the settings file name, the data
+  folder name and the global Workspace's data path. Use those constants in
+  `src/` and say "the settings file" or "the data folder" in comments.
+  [test_naming.py](tests/test_naming.py) rejects the literals `openlinx.toml`,
+  `.openlinx`, `"linx"`, `"openlinx"` and `"OpenLinx"` elsewhere in `src/`.
+  Tests keep the literals. [workspace.names](src/openlinx/workspace/names.py)
+  validates supplied names and derives Crawl labels from the Seed.
 
 ## Code style
 
@@ -654,29 +681,29 @@ Register hooks at the composition root; the crawl core takes them as inputs.
 
   | Module | Non-blank lines | Class (methods) | Next split, or why it stays together |
   |---|---:|---|---|
-  | `cli/crawl.py` | 321 | — | Keep Crawl options and their conversion to a service request with the Command that exposes them. |
-  | `cli/runner.py` | 310 | — | Review invocation, help and failure handling together. They share the Command context and Output. |
-  | `crawl/engine/dispatch.py` | 423 | — | Review depth traversal and URL task admission together, including Stop and redispatch after a network pause. |
+  | `cli/crawl.py` | 339 | — | Keep Crawl options and their conversion to a service request with the Command that exposes them. |
+  | `cli/runner.py` | 320 | — | Review invocation, help and failure handling together. They share the Command context and Output. |
+  | `crawl/engine/dispatch.py` | 433 | — | Review depth traversal and URL task admission together, including Stop and redispatch after a network pause. |
   | `crawl/engine/pause.py` | 353 | `NetworkPause` (17) | Failure counting, probe scheduling and redispatch share the outage state. Review them as one transition sequence. |
   | `crawl/engine/stop.py` | 124 | `StopSignal` (12) | Keep reason precedence and the first-stop notification with the signal whose state they govern. |
-  | `crawl/engine/units.py` | 388 | — | Review each URL outcome with the handler rows and counters recorded by its Writer unit. |
+  | `crawl/engine/units.py` | 393 | — | Review each URL outcome with the handler rows and counters recorded by its Writer unit. |
   | `crawl/fetch/body.py` | 304 | — | Review decoding and truncation together. Every supported content coding goes through the same decoded-size limit. |
-  | `crawl/fetch/politeness.py` | 141 | `RequestLimits` (15) | Review URL admission and host reservations together, including release and reacquisition during retry backoff. |
-  | `crawl/fetch/requester.py` | 358 | `Requester` (14) | Review retry and watchdog paths against slot acquisition, cancellation and release. |
+  | `crawl/fetch/politeness.py` | 171 | `RequestLimits` (17) | Review URL admission and host reservations together, including release and reacquisition during retry backoff. |
+  | `crawl/fetch/requester.py` | 373 | `Requester` (15) | Review retry and watchdog paths against slot acquisition, cancellation and release. |
   | `crawl/pages/links.py` | 310 | — | Keep HTML Link discovery and DOM locations on the same traversal so Link ordinals agree. |
   | `crawl/pages/parse_pool.py` | 584 | `PoolExecutor` (27) | The pool owns workers and their assigned Pages. If the result protocol grows, separate frame reads and decoding from worker retirement. Check that a slow result cannot delay another worker’s deadline or block shutdown. |
   | `extract/serp_advances.py` | 972 | — | Generated glyph advances for one pinned font. Review the generator and font inputs when the table changes. |
   | `extract/serp_fallbacks.py` | 983 | — | Generated fallback advances for code points outside the font data. Review the Unicode inputs and fallback rules. |
   | `extract/unicode_scripts.py` | 1359 | — | Generated Unicode script and character-category ranges. Review the pinned Unicode inputs and generator. |
   | `output/codes.py` | 450 | — | Keep diagnostic codes, levels and exit codes in one registry. Review new entries against the existing code families. |
-  | `services/crawl_planning.py` | 386 | — | Keep Seed, Scope and request policy resolution together for new and continued Crawls. |
-  | `services/crawling.py` | 500 | — | Review Writer admission, Engine shutdown and the final commit together to preserve the Crawl's lifecycle ordering. |
-  | `store/crawls.py` | 584 | — | Review file creation, run admission and status writes against the same Crawl identity and transaction boundaries. |
-  | `store/records.py` | 465 | — | Shared Store records and enumerations are usable without importing SQLAlchemy. Review their shape at the callers. |
+  | `services/crawl_planning.py` | 408 | — | Keep Seed, Scope and request policy resolution together for new and continued Crawls. |
+  | `services/crawling.py` | 507 | — | Review Writer admission, Engine shutdown and the final commit together to preserve the Crawl's lifecycle ordering. |
+  | `store/crawls.py` | 599 | — | Review file creation, run admission and status writes against the same Crawl identity and transaction boundaries. |
+  | `store/records.py` | 475 | — | Shared Store records and enumerations are usable without importing SQLAlchemy. Review their shape at the callers. |
   | `store/schema.py` | 1644 | — | Keep tables, views and constraints together. Separate metadata keeps Seed Redirect Chain snapshots out of the public schema. |
   | `store/urls.py` | 550 | — | Review the frontier, URL outcomes, Scope reclassification and counts together for replay safety. |
   | `store/writer.py` | 637 | `CrawlWriter` (42) | Review the submission window and batch replay as separate responsibilities within the Writer's thread and transaction lifecycle. |
-  | `workspace/settings.py` | 420 | — | Review TOML decoding, validation and precedence together so diagnostics can identify the source of a value. |
+  | `workspace/settings.py` | 432 | — | Review TOML decoding, validation and precedence together so diagnostics can identify the source of a value. |
 
   Run this snippet with the project's Python from the root to refresh the first three
   columns. Review the responsibility in the last column against the source.

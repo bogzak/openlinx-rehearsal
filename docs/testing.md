@@ -14,9 +14,8 @@ overrides the default check schedule below.
 3. **Green:** write only enough code to pass it. Don't anticipate the next test.
 4. **Check the outcome.** Run affected tests as you work. Related scenarios can share
    [one commit](../CONTRIBUTING.md#commits-and-pull-requests) after the
-   [quick checks](../CONTRIBUTING.md#checks). Follow the planned
-   [installer blocks](../CONTRIBUTING.md#after-an-installer-feature-block) for matrix runs.
-5. **Review:** at the end of every task group, [review the commits for Standards and Spec](../CONTRIBUTING.md#test-driven-development), then check and commit any fixes. Run the [full check](../CONTRIBUTING.md#checks) on the clean commit after review and before a pull request. Reuse a passing result on the same clean commit. Keep refactoring outside the red → green loop.
+   [checks due for this change](../CONTRIBUTING.md#checks).
+5. **Review:** at the end of every task group, [review the commits for Standards and Spec](../CONTRIBUTING.md#test-driven-development), then check and commit any fixes. Follow the [shared check schedule](../CONTRIBUTING.md#checks) for full checks, installer blocks and reuse. Keep refactoring outside the red → green loop.
 6. **Check the scenarios.** Run `uv run python scripts/scenario_coverage.py openspec/changes/<id>/specs/<capability>/spec.md --release 0.1` to check for exactly one collected test per scenario through that release. Later scenarios are listed as waiting. Name tests `test_` followed by the scenario title in snake case. Drop the trailing platform tag unless two scenarios differ only by platform. Collection checks the mapping. Native runs are required to verify the tests on each platform.
 
 Work in **vertical slices**, one scenario at a time from test to code. Never write all the tests first and all the code afterwards.

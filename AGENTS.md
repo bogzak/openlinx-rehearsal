@@ -16,7 +16,7 @@ OpenLinx is an open-source, agent-first SEO crawler, run as the `linx` command: 
 
 **During development of `100-add-installers`**, use the
 [focused installer rule](CONTRIBUTING.md#checks) in place of the check
-schedule in steps 4–5. Keep group reviews. A new commit, session or agent
+schedule in steps 3–5. Keep group reviews. A new commit, session or agent
 does not trigger a full run, a matrix or a push.
 
 1. Run `uv sync --locked` once. It installs Python 3.14 and the locked dependencies.
@@ -24,26 +24,31 @@ does not trigger a full run, a matrix or a push.
    to green one scenario at a time. Related scenarios or tasks may share a small
    [commit](CONTRIBUTING.md#commits-and-pull-requests) for one outcome.
 3. While you work, run `uv run pytest <test file>::<test name> --no-cov` for the affected cases.
-4. Before each commit, run all [quick checks and directly affected tests](CONTRIBUTING.md#checks),
-   including tests for consumers of changed shared components. Verify that required scenarios
-   ran and passed. **Before running an installer matrix or triggering CI**, find the planned
-   block in `tasks.md` and check for existing results. Until its last task passes, keep runs
-   focused. Follow the [matrix and rerun rules](CONTRIBUTING.md#after-an-installer-feature-block)
-   for exceptions. A commit or a new session never closes a block by itself.
+4. Follow the [pre-commit checks](CONTRIBUTING.md#checks), including tests
+   for consumers of changed shared components. Verify that required scenarios ran and
+   passed. Before running an installer matrix or triggering CI, check the planned block
+   in `tasks.md` and existing results against the
+   [matrix and rerun rules](CONTRIBUTING.md#after-an-installer-feature-block).
 5. Review each task group for Standards and Spec. Use the [review criteria](CONTRIBUTING.md#test-driven-development)
-   to check that each safeguard earns its complexity. Run `uv run scripts/check.py` on the clean
-   commit after review and fixes, and before a pull request. Reuse a successful full check
-   only for the same clean commit. Run one full check at a time on a shared machine.
+   to check that each safeguard earns its complexity. Follow the
+   [check schedule](CONTRIBUTING.md#checks) for when to run or reuse a full check.
 6. When a check fails, fix the cause it points at. Never weaken a test, a guard or a lint rule to get green.
 
 ## Rules a check enforces (its message says the fix)
 
-- **ruff:** no `print`, `sys.stdout`, `sys.stderr` or echo outside `openlinx.output`. No event-loop policies. `typer._click` only in `openlinx.cli.click_compat`. A `# noqa` names its rule. Lines of at most 100 characters.
+- **ruff:** route CLI output through `openlinx.output`. Only `openlinx.cli.runner` passes
+  the `sys.stdout` and `sys.stderr` buffers to `Output`. Do not use `print` or the
+  Click and Typer echo helpers in `src/`. No event-loop policies. `typer._click` only in
+  `openlinx.cli.click_compat`. A `# noqa` names its rule. Lines of at most 100 characters.
 - **mypy:** strict mypy for 3.12. A `# type: ignore` must name its code.
-- **`tests/test_code_style.py`:** frozen records only, no class hierarchy of our own, a bound on every memo, sqlalchemy only in `openlinx.store` (and the schema service), no typer or `openlinx.cli` outside `openlinx.cli`, no relative import (ruff's `TID252`), and the crawl core never imports its plugins.
+- **`tests/test_code_style.py`:** frozen records only, no class hierarchy of our own,
+  a bound on every memo, SQLAlchemy only in `openlinx.store` and the schema service.
+  Only the CLI and its `openlinx.__main__` entry point import Typer or `openlinx.cli`.
+  No relative imports (ruff's `TID252`). The crawl core never imports its plugins.
 - **`tests/cli/test_commands.py`:** an option that mirrors a setting has the setting's name, default and bounds, and every `[crawl]` field has an option.
 - **`tests/cli/test_startup.py`:** `--help` loads only its allowlist, so heavy imports go inside the function body.
-- **`tests/test_naming.py`:** the three names, the settings file and the data folder come from `openlinx.naming`, never typed as literals in `src/`.
+- **`tests/test_naming.py`:** the command, package and product names, settings filename
+  and data folder name come from `openlinx.naming`, never typed as literals elsewhere in `src/`.
 - **`tests/test_dependencies.py`:** a new runtime dependency goes into `tests/dependency_allowlist.txt`. Telemetry and LLM SDKs are refused.
 - **Schema contract tests:** a table or column goes into `openlinx.store.schema` and `docs/schema.md` in the same commit.
 - **`tests/workspace/test_tables.py`:** settings tables follow the table rules, and every option's setting exists.
@@ -72,22 +77,16 @@ does not trigger a full run, a matrix or a push.
 | URLs, Scope, Links, `linx crawl` | [docs/crawling.md](docs/crawling.md) |
 | output, paging, diagnostics, exit codes | [docs/cli.md](docs/cli.md), or run `linx commands` |
 | settings, `linx init`, Workspaces | [docs/workspace.md](docs/workspace.md), [architecture "Settings"](docs/architecture.md#settings) |
-| the crawl file: tables, writing, reading | [docs/schema.md](docs/schema.md), [docs/crawl-store.md](docs/crawl-store.md) |
+| Crawl filenames, selection and storage | [docs/crawl-store.md](docs/crawl-store.md), [docs/schema.md](docs/schema.md) |
 | tests: seams, helpers, the fixture site | [docs/testing.md](docs/testing.md), [tests/fixture_site/README.md](tests/fixture_site/README.md) |
 
 For a first task, follow the [module and test map](CONTRIBUTING.md#find-the-code-and-its-tests)
 and the [worked example](CONTRIBUTING.md#check-the-checkout). When another
 person or agent will continue, leave a [reproducible handoff](CONTRIBUTING.md#hand-off-a-change).
 
-Packages under `src/openlinx/`:
-- `cli/`: the Command adapters.
-- `services/`: the logic behind them.
-- `crawl/`: the engine, Fetcher, Scope, Links and robots.txt.
-- `store/`: the crawl file.
-- `output/`: formats, the code registry and the Reporter.
-- `workspace/`: Workspaces and settings.
-
-An empty package stays a placeholder until the planned change named in its docstring.
+See [Package layout](docs/architecture.md#package-layout) for the packages
+under [src/openlinx/](src/openlinx/). An empty package stays a placeholder until
+the planned change named in its docstring.
 
 **Reading a design citation.** When a citation supports the constraint or tradeoff explained beside it, `020-add-crawl-core D5` (or `020 D5`) points to `### D5.` in that change’s `design.md`. Archived designs live under `openspec/changes/archive/<date>-<id>/design.md`; active ones under `openspec/changes/<id>/design.md`. The citation supplements the explanation; it does not replace it.
 
