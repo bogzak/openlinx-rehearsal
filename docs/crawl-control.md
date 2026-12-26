@@ -200,11 +200,17 @@ again from the resuming process.
 If Resume reports `secrets_required` (exit 2), start a new Crawl with the
 same Seed. Set the indicated credential in the
 [site's own settings file](workspace.md#which-settings-file-applies).
-For a legacy or copied file with no site Workspace, run `linx init` in a
-separate folder and store the setting there. Avoid global credentials as
-other sites can inherit them. Editing settings cannot restore the redacted
-values in the old Crawl. The CLI does not accept `--auth`, `--header` or
-`--proxy` on Resume in v0.1.
+An explicit `--workspace` or `--workspace-name` can select a local or named
+Workspace for the new Crawl even when the file is a copy. Without either
+flag, Resume suggests a discovered Workspace only if the resolved file is
+in its `crawls/` folder. Global selection can identify a named Workspace
+from that folder.
+
+For an external copy or a legacy file with no known site Workspace, run
+`linx init` in a separate empty folder and store the setting there. Avoid
+global credentials as other sites can inherit them. Editing settings
+cannot restore the redacted values in the old Crawl. The CLI does not
+accept `--auth`, `--header` or `--proxy` on Resume in v0.1.
 
 If the Crawl reached its URL limit, follow the hint from Status or
 `limit_reached` and pass a higher `--max-urls`. Use `--concurrency` or `--rate`

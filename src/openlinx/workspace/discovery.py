@@ -191,10 +191,12 @@ def _resolve_paths(path: Path, home: Path) -> tuple[Path, Path]:
     return current.resolve(), home
 
 
-def recovery_workspace(workspace: Workspace, file: Path) -> Workspace | None:
-    """Never suggest sharing a Crawl's credentials across unrelated sites."""
+def recovery_workspace(
+    workspace: Workspace, file: Path, *, explicit: bool = False
+) -> Workspace | None:
+    """Only an explicit choice can associate an external copy with a Workspace."""
     if not workspace.is_global:
-        return workspace
+        return workspace if explicit or file.parent == workspace.crawls_dir else None
     root = file.parent.parent
     if (
         root.parent == workspace.data_dir / "workspaces"

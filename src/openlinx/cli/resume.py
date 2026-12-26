@@ -115,7 +115,11 @@ def resume(
             raise
         diagnostic = error.diagnostic
         key = diagnostic.details["key"]
-        recovery = recovery_workspace(workspace, selected.path)
+        recovery = None
+        if selected.identity is not None:
+            recovery = recovery_workspace(
+                workspace, selected.identity.path, explicit=selected.workspace_root is not None
+            )
         where = (
             f"the Workspace settings file {recovery.settings_file}"
             if recovery is not None

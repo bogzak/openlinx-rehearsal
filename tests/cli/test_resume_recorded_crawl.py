@@ -8,13 +8,15 @@ from pathlib import Path
 
 import pytest
 
+from openlinx.store.records import CrawlFile
 from tests.fixture_site.hosts import FixtureResolver
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Site
 from tests.fixture_site.server import ServerHandle
 from tests.support.cli import run_cli, run_cli_process
 from tests.support.crawl_barriers import await_end
-from tests.support.crawls import crawl_row, query
+from tests.support.crawls import crawl_row, create_any_crawl, query
+from tests.support.filesystem import file_symlink
 from tests.support.proxy import StartProxy
 from tests.support.rules import copy_rules_preview
 from tests.support.workspace import TempWorkspace
@@ -220,6 +222,72 @@ def test_resume_requires_fresh_secrets_before_launch(
     assert file.read_bytes() == before
 
 
+def _interrupted_crawl_with_auth(temp_workspace: TempWorkspace) -> CrawlFile:
+    source = create_any_crawl(
+        temp_workspace,
+        seeds=["http://127.0.0.1/"],
+        config={"crawl": {"auth": "***"}, "request_policy": {"custom_user_agent": False}},
+    )
+    assert run_cli("status", "--crawl", source.id).json()["state"] == "interrupted"
+    return source
+
+
+def test_resume_points_to_the_local_workspace_for_its_own_crawl(
+    temp_workspace: TempWorkspace,
+) -> None:
+    assert run_cli("init").exit_code == 0
+    source = _interrupted_crawl_with_auth(temp_workspace)
+
+    result = run_cli("resume", "--crawl", str(source.path))
+
+    [error] = result.errors()
+    assert (result.exit_code, error["code"]) == (2, "secrets_required")
+    _assert_recovery_hint(
+        error["message"], error["hint"], "auth", temp_workspace.root / "openlinx.toml"
+    )
+
+
+@pytest.mark.parametrize("detached", [False, True], ids=["foreground", "background"])
+@pytest.mark.parametrize("selection", ["local", "named", "symlink"])
+def test_resume_of_an_external_copy_avoids_the_discovered_workspace(
+    temp_workspace: TempWorkspace,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    selection: str,
+    *,
+    detached: bool,
+) -> None:
+    source = _interrupted_crawl_with_auth(temp_workspace)
+    file = tmp_path / "copy.sqlite"
+    with closing(sqlite3.connect(source.path)) as original, closing(sqlite3.connect(file)) as copy:
+        original.backup(copy)
+    options = ["--workspace-name", "unrelated"] if selection == "named" else []
+    other = run_cli("init", *options).json()
+    monkeypatch.chdir(other["workspace"])
+    reference = file
+    if selection == "symlink":
+        reference = Path(other["data_dir"]) / "crawls" / file.name
+        file_symlink(reference, str(file))
+    before = file.read_bytes()
+    flags = ["--detach"] if detached else []
+
+    result = run_cli_process("resume", "--crawl", str(reference), *flags)
+
+    assert result.exit_code == 2, result.stderr
+    assert result.stdout == b""
+    [error] = result.stderr_json_lines()
+    assert (error["level"], error["code"]) == ("error", "secrets_required")
+    assert error["details"] == {"key": "crawl.auth"}
+    assert file.read_bytes() == before
+    assert query(file, "SELECT id, end_state, requested_count FROM crawl_runs") == [
+        (1, "interrupted", 0)
+    ]
+    assert not file.with_name(f"{source.id}.log").exists()
+    assert other["settings_file"] not in error["hint"]
+    assert str(temp_workspace.home / ".openlinx" / "openlinx.toml") not in error["hint"]
+    _assert_recovery_hint(error["message"], error["hint"], "auth", None)
+
+
 def test_global_resume_points_to_the_site_settings(
     temp_workspace: TempWorkspace, fixture_site: StartSite
 ) -> None:
@@ -257,7 +325,7 @@ def test_global_resume_points_to_the_site_settings(
     assert str(data / "openlinx.toml") not in legacy_error["hint"]
 
 
-def _assert_recovery_hint(message: str, hint: str, key: str, settings: Path) -> None:
+def _assert_recovery_hint(message: str, hint: str, key: str, settings: Path | None) -> None:
     credential = {
         "auth": r"Basic Auth(?: credentials)?",
         "header": r"sensitive header values",
@@ -273,7 +341,10 @@ def _assert_recovery_hint(message: str, hint: str, key: str, settings: Path) -> 
     assert re.search(sentence, message, re.IGNORECASE), message
     setting_names = re.findall(r"(?<![\w.-])crawl(?:\.[\w-]+)+", hint)
     assert f"crawl.{key}" in setting_names, hint
-    assert str(settings) in hint, hint
+    if settings is None:
+        assert "linx init" in hint, hint
+    else:
+        assert str(settings) in hint, hint
     assert re.search(r"\b(?:start|begin) (?:a new|another) Crawl\b", hint, re.IGNORECASE), hint
     assert re.search(r"\blinx crawl\b", hint), hint
     assert not re.search(r"\blinx resume\b|--(?:auth|header|proxy)\b", hint), hint
