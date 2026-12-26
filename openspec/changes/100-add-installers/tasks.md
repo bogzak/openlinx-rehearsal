@@ -14,11 +14,15 @@ or release candidate, including where earlier sections specify group checks.
 Use the [installer matrix rules](../../../CONTRIBUTING.md#after-an-installer-feature-block)
 at that point.
 
-Installer tests live in `tests/install/` and run in the CI install job on Windows, macOS and Linux. Each run uses:
-- the real scripts
-- real uv, either absent from PATH or installed
-- a wheel built from the checkout (`<wheel>`), passed with `--package`
-- a new temporary home folder, with uv's folders inside it
+Installer tests live in `tests/install/`. The regular CI jobs include the applicable
+tests on each OS. The separate `install-posix` job runs on Linux and macOS. Real
+PowerShell installations need a disposable Windows account and the
+[Windows test setup](../../../docs/testing.md#boundary-doubles). See group 6 for
+the release workflow's four fresh installations of the same wheel.
+
+The tests use real scripts and a temporary home. Installation cases use real uv
+and a wheel built from the checkout (`<wheel>`) with `--package`. Bootstrap
+cases start without uv on PATH. Preview and argument tests need no installation.
 
 Our CLI is never replaced, and no fake `claude` or `codex` program is used: agents are detected by their folders.
 

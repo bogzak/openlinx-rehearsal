@@ -152,13 +152,20 @@ Keep the Standards and Spec review for every group.
 - [x] 7.1 Drive "Script output equals the installed Skill" (install-and-packaging seam) with `scripts/generate_skill.py`, which calls the generator module.
 - [x] 7.2 Drive "Stale files are removed" (install-and-packaging seam).
 - [x] 7.3 Drive "Foreign folder is kept" (install-and-packaging seam).
-- [ ] 7.4 (085 release commit) Drive "One Skill in the plugin" (install-and-packaging seam). Commit `skills/openlinx/` as written by `scripts/generate_skill.py skills/openlinx`, and add `skills/** text eol=lf` to `.gitattributes`.
-- [ ] 7.5 (v0.2) Drive "Plugin manifest" (install-and-packaging seam) by adding `.claude-plugin/plugin.json` with the `OWNER/REPO` placeholders.
+- [ ] 7.4 (085 release commit) Update the repository copy at `skills/openlinx/` with
+  `scripts/generate_skill.py skills/openlinx`. Keep `skills/** text eol=lf` in
+  `.gitattributes`. Verify the committed bytes in 7.8.
+- [ ] 7.5 (v0.2) Drive "Plugin manifest" and "One Skill in the plugin (v0.2)"
+  (install-and-packaging seam) with `.claude-plugin/plugin.json` and the Skill from 7.4.
 - [ ] 7.6 (v0.2) Drive "Marketplace manifest" (install-and-packaging seam) by adding `.claude-plugin/marketplace.json`.
 - [ ] 7.7 (v0.2) Drive "Copy and plugin share one version" (install-and-packaging seam).
-- [ ] 7.8 (085 release gate) Drive "Copy matches the generator at a release tag" (install-and-packaging seam) with a test marked `release`, which the release workflow of `085-add-release` runs. Check it on a commit whose copy was just regenerated, and again after changing one byte of the copy, when it must fail.
+- [ ] 7.8 (085 release gate) Drive "Copy matches the generator at a release tag"
+  at the install-and-packaging seam. `scripts/release.py verify-skill` checks the
+  committed copy in the release workflow. The ordinary suite exercises the same
+  command against a fresh copy, a one-byte edit, a missing file and an extra file.
+  Record the result for the release commit.
 - [ ] 7.9 (v0.2) Docs: write README sections for the Claude Code plugin (`claude plugin marketplace add OWNER/REPO`, `claude plugin install openlinx@openlinx`), the Codex plugin (`codex plugin marketplace add OWNER/REPO`) and other agents (`npx skills add OWNER/REPO --skill openlinx`). Check each by hand against a local clone and record the results in the PR.
-- [ ] 7.10 (085 release docs) Document `scripts/generate_skill.py skills/openlinx` and `scripts/release.py verify-skill` in `docs/releasing.md`. Defer the plugin version step to the v0.2 marketplace release.
+- [x] 7.10 (085 release docs) Document `scripts/generate_skill.py skills/openlinx` and `scripts/release.py verify-skill` in `docs/releasing.md`. Defer the plugin version step to the v0.2 marketplace release.
 - [ ] 7.11 Review: run the code-review skill on group 7's commits, then refactor with affected checks green.
 
 ## 8. `linx doctor` framework and local checks
