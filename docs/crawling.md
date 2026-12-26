@@ -848,6 +848,9 @@ The Crawl reads the robots directives of every parsed Page from two sources:
 | `meta_robots` | the `content` of every `<meta name="robots">`, in any letter case, joined with `, ` in document order |
 | `x_robots_tag` | every `X-Robots-Tag` response header, joined with `, ` in the order received |
 
+- For a robots `<meta>`, only ASCII whitespace is trimmed from the name and
+  collapsed in the content. A no-break space stays part of the text, so
+  `nofollow&nbsp;` does not stop the Crawl from following a Link.
 - Directives are comma-separated tokens, compared without case: `NOINDEX` is `noindex`, and `none` means `noindex, nofollow`.
 - A header value that starts with a name and a colon, such as `googlebot: noindex`, applies only to the crawler it names. It applies to this Crawl when the name equals the robots user-agent token (`openlinx` by default), compared without case.
 - `unavailable_after:`, `max-snippet:`, `max-image-preview:` and `max-video-preview:` are directives with a value, not crawler names: `unavailable_after: 25 Jun 2030 15:00:00 PST, noindex` gives `noindex`.

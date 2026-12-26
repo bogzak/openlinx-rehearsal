@@ -161,6 +161,35 @@ def test_quoted_greater_than_in_meta_keeps_duplicate_pages_together(
     ) == [("exact-duplicate", 2), ("title-duplicate", 2)]
 
 
+def test_non_breaking_spaces_do_not_turn_meta_text_into_robots_directives(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    server = fixture_site(
+        Site(
+            routes={
+                "/": Page(
+                    body=(
+                        '<meta name="robots&nbsp;" content="none">'
+                        '<meta name="robots" content="  noindex&nbsp;,  &nbsp;nofollow ">'
+                        '<a href="/ok">Link</a>'
+                    )
+                ),
+                "/ok": Page(body="<title>Reached</title>"),
+            }
+        )
+    )
+
+    file = crawl_result(server.url("/"), pages=in_process_page_executor).crawl_file
+
+    assert query(
+        file,
+        "SELECT meta_robots, meta_robots_noindex, meta_robots_nofollow, indexability "
+        "FROM pages WHERE address = ?",
+        [server.url("/")],
+    ) == [("noindex\xa0, \xa0nofollow", 0, 0, "indexable")]
+    assert [request.path for request in server.requests] == ["/robots.txt", "/", "/ok"]
+
+
 def test_crawl_stores_the_width_of_the_normalised_first_meta_description(
     temp_workspace: TempWorkspace, fixture_site: StartSite
 ) -> None:
