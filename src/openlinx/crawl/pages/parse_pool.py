@@ -225,6 +225,7 @@ class PoolExecutor:
         self._waiting: deque[tuple[_Work, asyncio.Future[PreparedPage]]] = deque()
         # Each ended worker's retirement, which starts its replacement.
         self._retiring: set[asyncio.Task[None]] = set()
+        self._work_or_close = asyncio.Event()
         self._started = False
         self._closing = False
         self._close_task: asyncio.Task[None] | None = None
@@ -264,13 +265,24 @@ class PoolExecutor:
             raise self._broken
         future: asyncio.Future[PreparedPage] = asyncio.get_running_loop().create_future()
         self._waiting.append(((url, response), future))
+        self._work_or_close.set()
         self._dispatch()
-        return await future
+        try:
+            return await future
+        except asyncio.CancelledError:
+            # At the end of the stop grace a Pass can still delay close() indefinitely.
+            for worker, held in self._busy.items():
+                if held.future is future and not self._closing:
+                    worker.process.kill()
+                    self._ended(worker)
+                    break
+            raise
 
     async def close(self) -> None:
         """Stop all workers, even when a Page or a worker startup has stalled."""
         if self._close_task is None:
             self._closing = True
+            self._work_or_close.set()
             self._close_task = asyncio.create_task(self._close())
         await asyncio.shield(self._close_task)
 
@@ -366,7 +378,7 @@ class PoolExecutor:
         self._reading[worker] = asyncio.create_task(self._receive(worker))
         self._send(worker, self._settings)
 
-    async def _retire(self, worker: _Worker) -> None:
+    async def _retire(self, worker: _Worker, *, cancelled: bool) -> None:
         """Closes what an ended worker leaves, then starts its replacement (design D3)."""
         name = worker.process.name
         pid = worker.process.pid
@@ -384,6 +396,11 @@ class PoolExecutor:
             failure.__cause__ = error
             self._break(failure)
             return
+        # A cancelled Page may be the last work of a stopped Crawl. Only replace
+        # its worker if another Page needs the pool.
+        if cancelled and not self._closing and all(future.done() for _, future in self._waiting):
+            self._work_or_close.clear()
+            await self._work_or_close.wait()
         if self._closing or self._broken is not None:
             return
         try:
@@ -622,7 +639,8 @@ class PoolExecutor:
         if self._closing:
             return
         # The Pages waiting meanwhile wait for its replacement (design D3).
-        retiring = asyncio.ensure_future(self._retire(worker))
+        cancelled = held is not None and held.future.cancelled()
+        retiring = asyncio.ensure_future(self._retire(worker, cancelled=cancelled))
         self._retiring.add(retiring)
         retiring.add_done_callback(self._retiring.discard)
 

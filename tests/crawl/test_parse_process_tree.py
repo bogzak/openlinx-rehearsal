@@ -1,5 +1,6 @@
 """Exercise foreground shutdown with PID identities and a real blocked Page."""
 
+import asyncio
 import json
 import os
 import signal
@@ -7,18 +8,28 @@ import subprocess
 import sys
 from collections.abc import Callable, Collection
 from contextlib import ExitStack, suppress
+from dataclasses import replace
 from errno import ENXIO
+from functools import partial
 from pathlib import Path
 from time import monotonic, monotonic_ns, sleep
 
 import psutil
 import pytest
 
+from openlinx.clock import SystemClock
+from openlinx.crawl.engine.hooks import Pass, PassContext
+from openlinx.crawl.pages.parse_pool import PoolExecutor
+from openlinx.crawl.pages.preparation import extractor
+from openlinx.services.hooks import default_hooks
+from tests.crawl.parse_process_fixture import Notes, Probe, prepare
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Site
 from tests.fixture_site.server import ServerHandle
 from tests.support.cli import REPO_ROOT
+from tests.support.crawling import crawl_result
 from tests.support.crawls import crawl_row, query
+from tests.support.fetcher import FakeFetcher, FakePage
 from tests.support.processes import python_command
 from tests.support.workspace import TempWorkspace
 
@@ -71,6 +82,66 @@ def _is_blocked(worker: psutil.Process) -> None:
         raise AssertionError(f"worker {worker.pid} did not enter native read")
     else:
         assert _running(worker)
+
+
+def _crawl_with_held_pass(folder: Path) -> int:
+    async def hold(context: PassContext) -> None:
+        (folder / "first_pass").write_text("started", encoding="ascii")
+        await asyncio.to_thread(_observed, folder / "release")
+
+    hooks = default_hooks()
+    probe = extractor("probe", prepare, Probe(folder, "grace"))
+    result = crawl_result(
+        "http://127.0.0.1/hang",
+        replace(
+            hooks,
+            extractors=(*hooks.extractors, probe),
+            passes=(Pass("hold", hold), *hooks.passes),
+        ),
+        pages=partial(PoolExecutor, workers=1),
+        fetcher=FakeFetcher(SystemClock(), {"/hang": FakePage("Hung preparation")}),
+        reporter=Notes(folder),
+    )
+    return 130 if result.summary.stop_reason == "interrupt" else 0
+
+
+@pytest.mark.slow
+def test_an_interrupt_ends_a_busy_worker_while_the_first_pass_is_held(
+    temp_workspace: TempWorkspace, tmp_path: Path
+) -> None:
+    command = python_command("-m", __name__, str(tmp_path))
+    pythonpath = os.pathsep.join((str(REPO_ROOT / "src"), str(REPO_ROOT)))
+    group = 0
+    if sys.platform == "win32":
+        group = subprocess.CREATE_NEW_PROCESS_GROUP
+    children: list[psutil.Process] = []
+    with subprocess.Popen(
+        command.argv,
+        env={**(command.env or os.environ), "PYTHONPATH": pythonpath},
+        creationflags=group,
+        start_new_session=sys.platform != "win32",
+    ) as process:
+        try:
+            file = Path(_observed(tmp_path / "crawl_file"))
+            pid = int(_observed(tmp_path / "blocked"))
+            children = psutil.Process(process.pid).children(recursive=True)
+            worker = next(child for child in children if child.pid == pid)
+            _is_blocked(worker)
+            started = monotonic()
+            _interrupt(process)
+            assert _observed(tmp_path / "stopping") == "interrupt"
+            assert _running(worker)
+            _ended([worker], 14)
+            assert 9 <= monotonic() - started < 14
+            assert _observed(tmp_path / "first_pass") == "started"
+            assert process.poll() is None
+            (tmp_path / "release").write_text("continue", encoding="ascii")
+            assert process.wait(timeout=10) == 130
+            assert query(file, "SELECT url, fetch_state, parsed, parse_error FROM urls") == [
+                ("http://127.0.0.1/hang", "queued", 0, None)
+            ]
+        finally:
+            _cleanup_interrupted_tree(process, children)
 
 
 @pytest.mark.slow
@@ -847,3 +918,7 @@ if os.environ.get("OPENLINX_TEST_SPAWN_NAME") == "parse-worker-guard":
             assert query(file, states) == expected
         finally:
             _cleanup_interrupted_tree(process, children)
+
+
+if __name__ == "__main__":
+    raise SystemExit(_crawl_with_held_pass(Path(sys.argv[1])))
