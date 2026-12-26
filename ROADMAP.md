@@ -58,6 +58,7 @@ for the source revisions and checks. List and Sitemap modes belong to the
 | 080 | `080-add-agent-skill` | `agent-skill`, `diagnostics` | `skill install`, `doctor` | The candidate includes both Commands. Doctor checks proxy settings. The generated Skill includes tagged installer commands. Final Skill preservation tests and client walkthroughs remain open. |
 | 100 | [`100-add-installers`](openspec/changes/100-add-installers/tasks.md) | `installation` | `install.sh`, `install.ps1` | Both [installers](docs/installation.md) support a local wheel. Checks of the final wheel in fresh profiles on Linux, macOS and both Windows PowerShell hosts remain open. |
 | 105 | [`105-add-first-run`](openspec/changes/105-add-first-run/tasks.md) | `first-run`, `cli-contract`, `workspace` | `linx`, `openlinx`, both installers | [Terminal help](docs/cli.md#find-a-command) and successful installs show how to start a small Crawl. Native Windows results remain open. |
+| 106 | [`106-name-crawl-files`](openspec/changes/106-name-crawl-files/tasks.md) | `workspace`, `crawl-store`, `cli-contract` | `crawl --crawl-name`, `--workspace-name`, `--crawl` | Before the first RC, give new files recognisable site names, group global Crawls by host and keep existing files readable. |
 | 085 | [`085-add-release`](openspec/changes/085-add-release/tasks.md) | tag, wheel, Skill and native smoke | none (release workflow) | Packaging and native smoke checks exist. Final candidate checks, release settings, publication and verification remain open. |
 
 With uv installed, one command [installs the CLI from a pinned GitHub archive](README.md#install)
@@ -279,6 +280,11 @@ If a change needs something another change owns, it depends on that change inste
 - **100-add-installers** (v0.1):
   - The scripts bootstrap uv if needed, select Python 3.14, install the CLI, set up PATH, run `linx doctor` and ask before installing the Skill. They ship with 085's GitHub release.
   - **Installer exit codes** are their own: 0 ok, 1 failed, 2 usage, 10 installed but `doctor` failed.
+- **106-name-crawl-files** (v0.1):
+  - The Seed host names new crawl files and groups them under the global data folder.
+  - Explicit names, local projects and old files share the same selection and control rules.
+  - Keep the existing Crawl id, SQLite schema and direct access by file path.
+
 - **110-add-ci-gate** (v0.2; not drafted yet): SEO regression testing in CI, "SEO checks that block a bad deploy, the way tests do".
   - Crawl Diff (`diff A B`), pulled forward from v0.3. The diff Report stays in v0.3.
   - `--fail-on <issue|warning|opportunity>`: a non-zero exit when the new Crawl has new Issues of that Issue Type or a more severe one, compared with a baseline Crawl. The exit code is decided when 110 is drafted.
