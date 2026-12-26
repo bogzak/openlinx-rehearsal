@@ -11,6 +11,7 @@ def test_missing_compiled_dependency() -> None:
         location="/opt/tool/site-packages/openlinx",
         python_version=(3, 14),
         sqlite_version="3.37.0",
+        sqlite_json=True,
         import_errors={
             "selectolax.lexbor": "DLL load failed",
             "msgspec": "No module named 'msgspec'",
@@ -37,6 +38,7 @@ def test_working_zstd_provider_for_the_running_python(
         location="/opt/tool/site-packages/openlinx",
         python_version=python_version,
         sqlite_version="3.37.0",
+        sqlite_json=True,
         import_errors={failed_provider: "No module", "zstandard": "No module"},
     )
 
@@ -55,6 +57,7 @@ def test_missing_zstd_provider_names_the_selected_module(
         location="/opt/tool/site-packages/openlinx",
         python_version=python_version,
         sqlite_version="3.37.0",
+        sqlite_json=True,
         import_errors={selected_provider: "No module"},
     )
 
@@ -73,6 +76,7 @@ def test_sqlite_older_than_3_37(sqlite_version: str, expected_status: str) -> No
         location="/opt/tool/site-packages/openlinx",
         python_version=(3, 14),
         sqlite_version=sqlite_version,
+        sqlite_json=True,
         import_errors={},
     )
 
@@ -88,9 +92,31 @@ def test_package_reports_both_an_old_sqlite_and_a_failed_import() -> None:
         location="/opt/tool/site-packages/openlinx",
         python_version=(3, 14),
         sqlite_version="3.36.0",
+        sqlite_json=True,
         import_errors={"selectolax.lexbor": "DLL load failed"},
     )
 
     assert check.status == "fail"
     assert "SQLite 3.36.0" in check.message
     assert "selectolax.lexbor" in check.message
+
+
+def test_sqlite_without_working_json_functions() -> None:
+    check = package_check(
+        version="0.1.0",
+        location="/opt/tool/site-packages/openlinx",
+        python_version=(3, 14),
+        sqlite_version="3.37.0",
+        sqlite_json=False,
+        import_errors={},
+    )
+
+    assert check.status == "fail"
+    assert "sqlite" in check.message.casefold()
+    assert "json" in check.message.casefold()
+    assert check.hint == "uv tool install --python 3.14 --reinstall openlinx"
+    assert check.details == {
+        "version": "0.1.0",
+        "location": "/opt/tool/site-packages/openlinx",
+        "sqlite_version": "3.37.0",
+    }
