@@ -153,7 +153,9 @@ inlink sort values. A URL entering or leaving the Issue can change the
 results without invalidating the cursor.
 
 The default format is JSON. `--format jsonl` streams the items as JSON Lines and
-`--format table` displays the Rule and its Affected URLs. Use `--crawl` and
+`--format table` shows the recorded Rule before its Affected URLs. The Rule
+remains visible when no URL matches the filter. Use `--limit 0` to request
+only the count. Use `--crawl` and
 `--workspace` to select the Crawl. The `--type`, `--priority` and `--category`
 filters apply to [`linx issues` without a Rule ID](#list-issues).
 
