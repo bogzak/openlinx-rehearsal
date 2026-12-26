@@ -74,6 +74,22 @@ function Show-PathCommand([string]$Directory) {
     $prefix + '$env:Path = "' + $quoted + ';$env:Path"'
 }
 
+function Invoke-PathSetup($Layout, [string]$UvPath) {
+    if ($Layout.UvBin -ne $Layout.Bin -and -not (Test-OnPath $Layout.UvBin)) {
+        Show-PathCommand $Layout.UvBin
+    }
+    if (Test-OnPath $Layout.Bin -BeforeLinx) { return }
+    if (-not $NoModifyPath -and -not (Test-OnPath $Layout.Bin)) {
+        if ($DryRun) {
+            'would run: uv tool update-shell'
+        } else {
+            & $UvPath tool update-shell
+            if ($LASTEXITCODE -ne 0) { throw 'user PATH update failed' }
+        }
+    }
+    Show-PathCommand $Layout.Bin
+}
+
 function Test-OpenLinxPackage([string]$Spec) {
     # uv validates the version and wheel contents when the file is actually installed.
     if ($Spec -match '\A[ \t]*openlinx[ \t]*==[ \t]*v?[0-9][a-z0-9.!+_-]*[ \t]*\z') {
@@ -404,15 +420,7 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
         if (-not ($state -and $state.Keep)) {
             "would run: uv tool install --python $PythonVersion $selection"
         }
-        if ($paths.UvBin -ne $paths.Bin -and -not (Test-OnPath $paths.UvBin)) {
-            Show-PathCommand $paths.UvBin
-        }
-        if (-not (Test-OnPath $paths.Bin -BeforeLinx)) {
-            if (-not $NoModifyPath -and -not (Test-OnPath $paths.Bin)) {
-                'would run: uv tool update-shell'
-            }
-            Show-PathCommand $paths.Bin
-        }
+        Invoke-PathSetup $paths $uv
         'would run: linx --version'
         'would run: linx doctor --format table'
         Show-SkillPlan
@@ -497,17 +505,8 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
         }
 
         '==> Check PATH'
-        if ($paths.UvBin -ne $toolBin -and -not (Test-OnPath $paths.UvBin)) {
-            Show-PathCommand $paths.UvBin
-        }
-        if (-not (Test-OnPath $toolBin -BeforeLinx)) {
-            if (-not $NoModifyPath -and -not (Test-OnPath $toolBin)) {
-                $hint = 'check your user PATH or retry with -NoModifyPath'
-                & $uv tool update-shell
-                if ($LASTEXITCODE -ne 0) { throw 'user PATH update failed' }
-            }
-            Show-PathCommand $toolBin
-        }
+        $hint = 'check your user PATH or retry with -NoModifyPath'
+        Invoke-PathSetup $paths $uv
 
         '==> Verify the CLI'
         $linx = [IO.Path]::Combine($toolBin, 'linx.exe')
