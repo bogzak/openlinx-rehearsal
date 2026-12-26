@@ -16,7 +16,7 @@ for 1.2 still needs a Windows result.
 - [x] 1.3 Drive “Simple terminal”, “Colour disabled on a terminal” and “Terminal signals leave agent output alone” at seam 1. Check the plain name, absence of escape bytes where required and identical `linx commands` output.
 - [x] 1.4 Protect “Redirected help is complete”, “Usage names the script that ran” and “Nested help stays complete” at seam 1. Compare file and pipe bytes to full help captured before the change at the same width. Verify nested help still starts with usage.
 - [x] 1.5 Document the guide and full help in `docs/cli.md`. Match the examples and script names against the seam 1 results.
-- [ ] 1.6 Review the group commits for Standards and Spec. Confirm the guide has no input, network or Workspace side effects and preserves the existing help and version paths. Refactor with affected checks green.
+- [x] 1.6 Review the group commits for Standards and Spec. Confirm the guide has no input, network or Workspace side effects and preserves the existing help and version paths. Refactor with affected checks green.
 
 ## 2. Final message in both installers
 
@@ -31,7 +31,7 @@ installer checks. Closing the block alone does not trigger a matrix.
 - [ ] 2.4 Drive the same four Skill scenarios from 2.3 for PowerShell at seam 8. Check the final text against the actual destinations and preserve the deferred command.
 - [ ] 2.5 Protect “Preview”, “Doctor failure” and “Requested Skill fails” in both installers at seam 8. Check the plan or diagnostics, statuses 0, 10 and 1 and absence of success text. Keep help and invalid-option paths outside the final message.
 - [ ] 2.6 Update the README and `docs/installation.md` for the successful install and the first Crawl. Compare the examples to both seam 8 results and verify that the guide never starts a Crawl. This closes the block.
-- [ ] 2.7 Review the group commits for Standards and Spec. Check result ordering, unchanged consent, failure and shell behaviour, and parity with the CLI examples. Refactor with affected checks green. Follow the shared check schedule before PR or candidate qualification.
+- [x] 2.7 Review the group commits for Standards and Spec. Check result ordering, unchanged consent, failure and shell behaviour, and parity with the CLI examples. Refactor with affected checks green. Follow the shared check schedule before PR or candidate qualification.
 
 The scripts and guide use the same four examples. Linux sh ran with a
 local wheel. PowerShell output and preview paths were checked with pwsh

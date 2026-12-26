@@ -132,7 +132,7 @@ function Find-UnsafeDirectory {
 function Assert-OutsideSkill([string]$Directory) {
     $path = [IO.Path]::GetFullPath($Directory).TrimEnd('\') + '\'
     foreach ($agent in '.agents', '.claude') {
-        $skill = [IO.Path]::Combine($env:USERPROFILE, $agent, 'skills', 'openlinx')
+        $skill = [IO.Path]::GetFullPath("$env:USERPROFILE\$agent\skills\openlinx")
         if ($path.StartsWith("$skill\", [StringComparison]::OrdinalIgnoreCase) -and
             [IO.Directory]::Exists($skill)) {
             throw 'choose a uv directory outside the existing OpenLinx Skill'

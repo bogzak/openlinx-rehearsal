@@ -331,7 +331,7 @@ def test_tool_bin_cannot_write_into_an_existing_skill(
     skill = home / ".claude/skills/openlinx"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("My edits", encoding="utf-8")
-    env = {**profile, "UV_TOOL_BIN_DIR": str(skill)}
+    env = {**profile, "USERPROFILE": home.as_posix(), "UV_TOOL_BIN_DIR": str(skill)}
     before = _profile_tree(home)
     args = ("-File", str(SCRIPT), "-NoSkill", "-NoModifyPath")
     preview = _run(powershell, env, *args, "-DryRun")

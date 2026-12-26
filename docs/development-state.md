@@ -90,7 +90,10 @@ boundaries between shell scripts, uv, the CLI and the release workflow.
    Linux, macOS and Windows hosts.
 4. **First run (105).** The [first run tasks](../openspec/changes/105-add-first-run/tasks.md)
    cover root help and the final installer message. Linux has focused results
-   for terminal help and the sh script with a local wheel. Check the Windows
+   for terminal help and the sh script with a local wheel. Standards and
+   Spec reviews covered both groups. The scripts now print a PATH command
+   when another `linx` takes precedence and reject uv tool destinations
+   inside existing user Skills. Check the Windows
    console and both PowerShell hosts during native qualification. The earlier
    Windows results above predate the final message.
 5. **Acceptance (085.5.4–5.5).** Review the final SHA, tree, checks and
