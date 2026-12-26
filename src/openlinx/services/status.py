@@ -97,11 +97,18 @@ def _status_counts(
     )
 
 
-def _eta_s(queued: int, rate: float | None, max_urls: int | None, requested: int) -> int | None:
+def eta_seconds(
+    queued: int, rate: float | None, *, max_urls: int | None, requested: int
+) -> int | None:
     if rate is None or rate <= 0:
         return None
     remaining = queued if max_urls is None else min(queued, max(0, max_urls - requested))
     return round(remaining / rate)
+
+
+def eta_is_lower_bound(mode: CrawlMode, *, max_depth: int | None, running: bool) -> bool:
+    """Only a running Crawl that can discover more URLs may grow its queue."""
+    return running and (mode == "links" or (max_depth or 0) > 0)
 
 
 def _elapsed_s(runs: tuple[RunTiming, ...], *, running: bool, now: datetime) -> float | None:
@@ -172,7 +179,7 @@ def show_status(
         requested = run.requested_count if run is not None else None
         # A draft file with a heartbeat but no request budget can report settled requests.
         used = urls.fetched + urls.errors if requested is None else requested
-        eta_s = _eta_s(urls.queued, snapshot.rate, snapshot.max_urls, used)
+        eta_s = eta_seconds(urls.queued, snapshot.rate, max_urls=snapshot.max_urls, requested=used)
     hint = None
     if snapshot.runs:
         hint = _next_command(
@@ -203,8 +210,9 @@ def show_status(
         average_rate=average_rate,
         average_rate_is_approximate=approximate,
         eta_s=eta_s,
-        eta_is_lower_bound=running
-        and (summary.crawl_mode == "links" or (snapshot.max_depth or 0) > 0),
+        eta_is_lower_bound=eta_is_lower_bound(
+            summary.crawl_mode, max_depth=snapshot.max_depth, running=running
+        ),
         max_urls=snapshot.max_urls,
         pid=run.pid if run is not None else None,
         detached=run.detached if run is not None else None,

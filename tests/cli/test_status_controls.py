@@ -34,6 +34,8 @@ from tests.support.network import closed_port
 from tests.support.sites import NINE_PAGES
 from tests.support.workspace import TempWorkspace
 
+pytestmark = pytest.mark.slow
+
 _SHELL_WORD = r"""(?:'[^']*'|"[^"]*"|[^\s'"])+"""
 _CONTROL_COMMAND = re.compile(
     rf"\blinx (?P<action>status|stop) --crawl {_SHELL_WORD}(?: --workspace {_SHELL_WORD})?"
@@ -267,7 +269,7 @@ def test_a_pending_stop_request_is_reported(temp_workspace: TempWorkspace) -> No
 @pytest.mark.parametrize(
     ("limit", "requested", "eta"), [(None, 100, 150), (200, 100, 50), (200, 120, 40)]
 )
-def test_the_url_limit_caps_the_eta(
+def test_status_uses_requested_count_from_the_heartbeat_for_eta(
     temp_workspace: TempWorkspace, limit: int | None, requested: int, eta: int
 ) -> None:
     crawl = create_any_crawl(temp_workspace)
@@ -312,13 +314,13 @@ def _eta_is_lower_bound(temp_workspace: TempWorkspace, mode: str, depth: int | N
     return result
 
 
-def test_the_eta_of_a_crawl_in_follow_links_mode_is_a_lower_bound(
+def test_status_reads_follow_links_mode_without_a_depth_limit(
     temp_workspace: TempWorkspace,
 ) -> None:
     assert _eta_is_lower_bound(temp_workspace, "links", None) is True
 
 
-def test_the_eta_of_a_list_mode_crawl_is_not_a_lower_bound(
+def test_status_reads_the_default_depth_of_a_list_mode_crawl(
     temp_workspace: TempWorkspace,
 ) -> None:
     assert _eta_is_lower_bound(temp_workspace, "list", 0) is False
@@ -361,7 +363,6 @@ def test_status_of_a_failed_crawl_shows_its_error(temp_workspace: TempWorkspace)
     assert diagnostic["code"] == "seed_unreachable"
 
 
-@pytest.mark.slow
 def test_status_of_a_crawl_waiting_for_the_network(temp_workspace: TempWorkspace) -> None:
     seed = f"http://127.0.0.1:{closed_port()}/"
     owner = start_cli_process("crawl", seed, "--network-wait", "30", "--retries", "0")

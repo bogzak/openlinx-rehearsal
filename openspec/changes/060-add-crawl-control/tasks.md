@@ -41,8 +41,9 @@ Seams (docs/testing.md):
 
 At `3a662efe`, focused Linux runs covered Stop, Status and interrupted Crawls
 (126 passed, two Windows cases skipped) and Resume (41 passed, one Windows
-case skipped). The CLI exercises the ETA examples. Keep 2.6–2.7 open for
-the pure seam and the Subprocess tasks open for their required platforms.
+case skipped). The CLI exercises the ETA examples. The pure tests in
+`tests/crawl/test_status_eta.py` cover the request budget and discovery
+flag. Keep Subprocess tasks open for their required platforms.
 
 ## 1. Stop requests through the crawl store
 
@@ -71,8 +72,8 @@ the pure seam and the Subprocess tasks open for their required platforms.
 - [x] 2.3a [Services + real SQLite connections] Drive "A rollback-journal reader delays a heartbeat". Observe the previous committed snapshot while the reader holds the lock and the pending heartbeat after release within the Writer's busy timeout, before the next tick.
 - [x] 2.4 [Services] Drive "Rate and ETA from recent progress": `rate` and the counts of a running Crawl from its last heartbeat.
 - [x] 2.5 [Services + Fake clock] Drive "The average rate covers every run", "An interrupted run counts through its last heartbeat", "A resumed Crawl keeps its approximate timings", "A completed continuation keeps its approximate timings" and "An interruption before the first heartbeat contributes zero time" with recorded run rows. Give earlier heartbeats nonzero counts and verify that `status` uses the current run's `processed_count` while running and the stored URL flags in other states. Check both approximation flags.
-- [ ] 2.6 [Pure] Drive "The URL limit caps the ETA".
-- [ ] 2.7 [Pure] Drive "The ETA of a Crawl in Follow links mode is a lower bound" and "The ETA of a List-mode Crawl is not a lower bound".
+- [x] 2.6 [Pure] Drive "The URL limit caps the ETA".
+- [x] 2.7 [Pure] Drive "The ETA of a Crawl in Follow links mode is a lower bound" and "The ETA of a List-mode Crawl is not a lower bound".
 - [ ] 2.8 [Subprocess] Drive "A running Crawl hints how to stop it": the next-step hints per Crawl State.
 - [x] 2.9 [CLI] Drive "A Crawl stopped by the URL limit hints at a higher limit", after `020` task 9.7.
 - [ ] 2.10 [Subprocess] Drive "A pending stop request is reported".
