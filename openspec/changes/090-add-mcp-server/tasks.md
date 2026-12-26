@@ -3,7 +3,11 @@
 Drive each scenario from red to green. [Related tasks for one outcome](../../../CONTRIBUTING.md#commits-and-pull-requests) may share one commit. Use the release scope in proposal.md. The v0.1.1 tools include `crawl_resume`. List, Sitemap, dry run, the Report tools and the plugin are v0.2.
 1. Write the failing test at the named seam (docs/testing.md) and watch it fail for the right reason.
 2. Write only enough code to make it pass.
-3. Run the [quick checks](../../../CONTRIBUTING.md#checks) and the affected tests.
+3. Run the [checks due for this change](../../../CONTRIBUTING.md#checks) and the affected tests.
+
+Follow the [shared check schedule](../../../CONTRIBUTING.md#checks) for group reviews,
+full checks and CI. During installer development, the focused rule applies.
+Keep the Standards and Spec review for every group.
 
 MCP-seam tests use an in-process MCP client session. Crawls in tests always target the local fixture site. No test doubles are used in this change.
 
@@ -13,7 +17,7 @@ MCP-seam tests use an in-process MCP client session. Crawls in tests always targ
 - [ ] 1.2 Drive "Exit when the client disconnects" (CLI seam, with a real subprocess on Windows, macOS and Linux).
 - [ ] 1.3 Drive "The MCP server does not print the notice" (CLI seam, with a real subprocess). Add `mcp` to the skip list of the outdated-Skill check of `080-add-agent-skill`.
 - [ ] 1.4 Docs: create `docs/mcp.md` with what the server is and how to start it with `linx mcp [--workspace <path>]`.
-- [ ] 1.5 Review: run the code-review skill on group 1's commits, then refactor with the whole suite green.
+- [ ] 1.5 Review: run the code-review skill on group 1's commits, then refactor with affected checks green.
 
 ## 2. Registry, parity and error mapping
 
@@ -27,7 +31,7 @@ MCP-seam tests use an in-process MCP client session. Crawls in tests always targ
 - [ ] 2.8 Drive "Invalid input" (MCP seam) by mapping schema violations to the CLI's usage-error code.
 - [ ] 2.9 Drive "Server survives errors" (MCP seam).
 - [ ] 2.10 Docs: explain in `docs/mcp.md` that results are the CLI's JSON and that errors are the CLI's diagnostics.
-- [ ] 2.11 Review: run the code-review skill on group 2's commits, then refactor with the whole suite green.
+- [ ] 2.11 Review: run the code-review skill on group 2's commits, then refactor with affected checks green.
 
 ## 3. Workspace and crawl_start
 
@@ -43,7 +47,7 @@ MCP-seam tests use an in-process MCP client session. Crawls in tests always targ
 - [ ] 3.10 Drive "Global Workspace by default" (MCP seam, with a temporary home folder).
 - [ ] 3.11 Drive "Windows global Workspace" (MCP seam, in the Windows CI job).
 - [ ] 3.12 Docs: add a "Workspace" section to `docs/mcp.md`: the `--workspace` argument and the fallback rules.
-- [ ] 3.13 Review: run the code-review skill on group 3's commits, then refactor with the whole suite green.
+- [ ] 3.13 Review: run the code-review skill on group 3's commits, then refactor with affected checks green.
 
 ## 4. Polling and crawl control
 
@@ -55,7 +59,7 @@ MCP-seam tests use an in-process MCP client session. Crawls in tests always targ
 - [ ] 4.6 Drive "Stop" (MCP seam, with `delay`) for `crawl_stop`.
 - [ ] 4.7 Drive "Resume" (MCP seam, with `delay`) for `crawl_resume` as `resume --detach`.
 - [ ] 4.8 Docs: add a "Long Crawls" section to `docs/mcp.md`: detached Crawls, polling, stop and resume.
-- [ ] 4.9 Review: run the code-review skill on group 4's commits, then refactor with the whole suite green.
+- [ ] 4.9 Review: run the code-review skill on group 4's commits, then refactor with affected checks green.
 
 ## 5. Paging and query tools
 
@@ -70,7 +74,7 @@ MCP-seam tests use an in-process MCP client session. Crawls in tests always targ
 - [ ] 5.9 Drive "UTF-8 on Windows" (CLI seam, with a real subprocess and console code page 437 in the Windows CI job).
 - [ ] 5.10 Drive "Schema" (MCP seam).
 - [ ] 5.11 Docs: add the tool reference table (tool, Command, inputs) to `docs/mcp.md`.
-- [ ] 5.12 Review: run the code-review skill on group 5's commits, then refactor with the whole suite green.
+- [ ] 5.12 Review: run the code-review skill on group 5's commits, then refactor with affected checks green.
 
 ## 6. Read-only sql
 
@@ -78,7 +82,7 @@ MCP-seam tests use an in-process MCP client session. Crawls in tests always targ
 - [ ] 6.2 Drive "Crawl file unchanged" (MCP seam).
 - [ ] 6.3 Drive "Attach is rejected" (MCP seam).
 - [ ] 6.4 Docs: add an "SQL through MCP" note (read-only; use with `schema`) to `docs/mcp.md`.
-- [ ] 6.5 Review: run the code-review skill on group 6's commits, then refactor with the whole suite green.
+- [ ] 6.5 Review: run the code-review skill on group 6's commits, then refactor with affected checks green.
 
 ## 7. Report, report_brief and doctor tools, and write confinement
 
@@ -95,7 +99,7 @@ MCP-seam tests use an in-process MCP client session. Crawls in tests always targ
 - [ ] 7.11 Drive "Server Workspace" (MCP seam).
 - [ ] 7.12 Drive "File-system audit" (MCP seam). Snapshot `<tmp>/home`, `<tmp>/cwd`, `<tmp>/ws` and `<tmp>/out`, call every tool once, and compare.
 - [ ] 7.13 Docs: add "Reports from an MCP client" (inline notes, `dest`, `open`) to `docs/mcp.md`.
-- [ ] 7.14 Review: run the code-review skill on group 7's commits, then refactor with the whole suite green.
+- [ ] 7.14 Review: run the code-review skill on group 7's commits, then refactor with affected checks green.
 
 ## 8. Tool list, annotations and instructions
 
@@ -106,7 +110,7 @@ MCP-seam tests use an in-process MCP client session. Crawls in tests always targ
 - [ ] 8.5 Drive "Unknown estimate is handed off" (MCP seam).
 - [ ] 8.6 Drive "crawl_start description" (MCP seam).
 - [ ] 8.7 Docs: add "Guidance for agents without the Skill" to `docs/mcp.md`, quoting the server instructions.
-- [ ] 8.8 Review: run the code-review skill on group 8's commits, then refactor with the whole suite green.
+- [ ] 8.8 Review: run the code-review skill on group 8's commits, then refactor with affected checks green.
 
 ## 9. Claude Desktop bundle
 
@@ -120,7 +124,7 @@ MCP-seam tests use an in-process MCP client session. Crawls in tests always targ
 - [ ] 9.8 Drive "Bundle built in the release" (install-and-packaging seam). The `build` job of `.github/workflows/release.yml` runs `scripts/build_mcpb.py` before it writes `SHA256SUMS`.
 - [ ] 9.9 Drive "Bundle is a release asset" (install-and-packaging seam). The `github-release` job attaches `openlinx-<version>.mcpb`.
 - [ ] 9.10 Docs: add a "Claude Desktop" section to `docs/mcp.md`, and the `.mcpb` to the release assets in `docs/releasing.md`. Check it by hand on Windows and macOS: install the bundle, keep the default Workspace setting, then run a small `crawl_start`, `crawl_status` and `summary`. Exercise dry run and `report` in v0.2. Record the results in the PR.
-- [ ] 9.11 Review: run the code-review skill on group 9's commits, then refactor with the whole suite green.
+- [ ] 9.11 Review: run the code-review skill on group 9's commits, then refactor with affected checks green.
 
 ## 10. Plugin config and client snippets
 
@@ -129,4 +133,4 @@ MCP-seam tests use an in-process MCP client session. Crawls in tests always targ
 - [ ] 10.3 Drive "JSON snippets" (install-and-packaging seam) for Cursor, VS Code and Gemini CLI.
 - [ ] 10.4 Drive "Claude Code, Workspace and Windows notes" (install-and-packaging seam).
 - [ ] 10.5 Docs: add the README pointer to `docs/mcp.md`, and check the snippets in Codex and in Cursor or VS Code. In v0.2 add a CONTRIBUTING note about the project-level `.mcp.json` and check the plugin in Claude Code. Record the results in the PR.
-- [ ] 10.6 Review: run the code-review skill on group 10's commits and on the whole change, then refactor with the whole suite green.
+- [ ] 10.6 Review: run the code-review skill on group 10's commits and on the whole change, then refactor with affected checks green.

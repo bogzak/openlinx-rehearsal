@@ -196,4 +196,4 @@ for 7.2 after the production files match the original build.
 - [ ] 7.1 Drive "Rehearsal stays separate" at seam 8. Verify a fork-only TestPyPI rehearsal with a matching version, Skill, tag and OIDC binding. Disable production publication in the fork before pushing any rehearsal tag. Keep production credentials and destinations inaccessible. Record evidence when an external rehearsal is authorized.
 - [ ] 7.2 Drive "Published commands select the tag" at seam 8 on three platforms. Start without an installed CLI in an empty profile and check the exact release URLs with `--yes --no-skill` or `-Yes -NoSkill`, then the installed version. Only this post-publication job may be non-blocking.
 - [x] 7.3 Add the rehearsal, comparison with the build outputs and post-release failure procedure to `docs/releasing.md`.
-- [ ] 7.4 Review the group and the whole change on Standards and Spec axes. Refactor with the full suite green. Leave final release acceptance with 085.
+- [ ] 7.4 Review the group and the whole change on Standards and Spec axes. Refactor with affected checks green. Leave final release acceptance with 085.

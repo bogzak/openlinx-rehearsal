@@ -1,6 +1,11 @@
-Each task is one red → green slice and one commit (see docs/testing.md).
+Drive [one red → green slice](../../../docs/testing.md#the-loop) at a time.
 - **Red:** write the failing test for the named scenario at the named seam and watch it fail for the right reason.
-- **Green:** write only the code that makes it pass, then run the [quick checks](../../../CONTRIBUTING.md#checks) and the affected tests.
+- **Green:** write only the code that makes it pass, then run the [checks due for this change](../../../CONTRIBUTING.md#checks) and the affected tests.
+
+Follow the [shared check schedule](../../../CONTRIBUTING.md#checks) for group reviews,
+full checks and CI. During installer development, the focused rule applies.
+Related tasks may share a [commit for one outcome](../../../CONTRIBUTING.md#commits-and-pull-requests).
+Keep the Standards and Spec review for every group.
 
 Seams: 1 CLI, 2 services and store API, 4 pure-logic modules (including the Page extractor), 6 store contract. "Seam 3+6" means crawl the fixture site, then read the documented tables read-only.
 
@@ -199,7 +204,7 @@ Task 13.4 ships in v0.1. The remaining tasks follow in v0.2.
 - [x] 13.4 (v0.1, before the snippet Rule in `040`) Drive "Meta description pixel width" at seam 3+6 and "Unlisted combining marks add no width" and "Meta description pixel width rounds halves up" at seam 4. Generate the bundled Liberation Sans advance table and Unicode fallback data with their notices. Fill `meta_description_1_width_px` and document the method in `docs/page-data.md` and the measured column in `docs/schema.md`.
 - [ ] 13.5 (v0.2) Drive "Widths of second elements" at seam 4, and fill `title_2_width_px` and `meta_description_2_width_px`.
 - [ ] 13.6 (v0.2) Docs: extend `docs/page-data.md` with the remaining measured widths. Drop the `Filled from v0.2. ` prefix from the descriptions of both title width columns and the second meta description width column, and take them out of the list of later columns in the spec.
-- [ ] 13.7 (v0.2) Review: run the code-review skill on group 13's commits, then refactor with the whole suite green.
+- [ ] 13.7 (v0.2) Review: run the code-review skill on group 13's commits, then refactor with affected checks green.
 
 ## 14. (v0.2) Syllables, readability and language detection
 
@@ -215,7 +220,7 @@ Task 13.4 ships in v0.1. The remaining tasks follow in v0.2.
 - [ ] 14.10 (v0.2) Drive "Language detection is off by default" at seam 3+6, a guard that passes once the setting exists: detection runs only when it is on.
 - [ ] 14.11 (v0.2) Drive "Detected language is not used for readability" at seam 3+6.
 - [ ] 14.12 (v0.2) Docs: add the syllable rules, the readability table and bands, and the detected language column to `docs/page-data.md`. Drop the `Filled from v0.2. ` prefix from the descriptions of the columns this group fills, and take them out of the list of later columns in the spec.
-- [ ] 14.13 (v0.2) Review: run the code-review skill on group 14's commits, then refactor with the whole suite green.
+- [ ] 14.13 (v0.2) Review: run the code-review skill on group 14's commits, then refactor with affected checks green.
 
 ## 15. (v0.2) HTTP version and raw HTML storage
 
@@ -227,4 +232,4 @@ Task 13.4 ships in v0.1. The remaining tasks follow in v0.2.
 - [ ] 15.6 (v0.2) Drive "Flag overrides openlinx.toml" at seam 1 plus a store-contract read, and add `[crawl] store_html`.
 - [ ] 15.7 (v0.2) Drive "Encoding of stored HTML" at seam 3+6.
 - [ ] 15.8 (v0.2) Docs: add the storage decision, what `resume` keeps, and how to decompress a stored frame to `docs/page-data.md`. Drop the `Filled from v0.2. ` prefix from the descriptions of `page_sources` and `pages.http_version`, and take `http_version` out of the list of later columns in the spec.
-- [ ] 15.9 (v0.2) Review: run the code-review skill on group 15's commits, then refactor with the whole suite green.
+- [ ] 15.9 (v0.2) Review: run the code-review skill on group 15's commits, then refactor with affected checks green.
