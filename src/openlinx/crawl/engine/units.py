@@ -61,7 +61,11 @@ async def unit_of(run: Run, queued: QueuedUrl, decision: ScopeDecision) -> Recor
     so a URL found on several Pages is recorded once (020-add-crawl-core D1)."""
     # The Seed's Redirect Chain is depth 0: a redirect target keeps its source's depth.
     in_chain = run.seed_chain.holds(queued)
-    recorded = await _recorded(run, queued, decision, in_chain)
+    try:
+        recorded = await _recorded(run, queued, decision, in_chain)
+    finally:
+        # A skip, failed robots.txt or Stop may leave a reservation unspent.
+        run.limits.release_url(queued.url)
     # A pause can re-queue the Seed after its robots.txt error is recorded. Leave that
     # decision to the end of depth 0. A terminal response closed the chain in _fetched.
     if (
@@ -86,7 +90,7 @@ async def _recorded(
     if skip_reason is None:
         # A verdict already requested decides the URL before the limit, which guards only a
         # new request.
-        if not robots.requested(queued.url) and run.limits.refuse_if_full():
+        if not robots.requested(queued.url) and not await run.limits.reserve_url(queued.url):
             return None
         # Before the URL's own host slot, which the robots.txt request of its origin takes.
         origin_robots = await robots.robots_of(queued.url)

@@ -180,15 +180,20 @@ class Requester:
         starts. `on_attempt` hears each attempt's outcome as it ends, so the network pause
         counts a URL before its retries (022-add-fetch-policy D4)."""
         request = Request(url, is_internal=is_internal)
-        async with self._gated_slots(url, self._new_requests) as passed:
-            # Refused with its turn under --rate already taken, and never given back: after a
-            # stop or at the limit, no request starts again.
-            if not passed or not self._limits.start_request():
+        while True:
+            async with self._gated_slots(url, self._new_requests) as passed:
+                if not passed:
+                    return NotStarted()
+                if self._limits.start_request(url):
+                    start = self._rate.started()
+                    report_attempt = partial(on_attempt, start)
+                    outcome, wait = await self._send(request)
+                    report_attempt(outcome)
+                    break
+            # A pending robots.txt may hold the remaining room. Its URL may need
+            # these very slots, so give them back before waiting for a verdict.
+            if not await self._limits.reserve_url(url):
                 return NotStarted()
-            start = self._rate.started()
-            report_attempt = partial(on_attempt, start)
-            outcome, wait = await self._send(request)
-            report_attempt(outcome)
         retried = await self._retried(request, outcome, wait, report_attempt, ends_at_gate=True)
         if isinstance(retried, NotStarted):
             # Given back unrecorded, so a continue requests it.
