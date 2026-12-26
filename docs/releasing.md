@@ -11,6 +11,11 @@ results for the candidate and complete the
 [isolated rehearsal](#rehearse-on-testpypi-in-a-fork). Check the
 [public commands](#confirm-the-public-commands) only after both destinations
 have the verified files.
+Keep the pre-tag and post-publication evidence separate. Task 085.5.4
+covers both stages. Record its build, native and tag protection checks
+before tagging. Finish its destination and published hash checks after
+publication, along with the public installer checks in 100.7.2. Record
+the final review in 085.5.5.
 See the [release checkpoint](development-state.md#release-checkpoint).
 
 ## Prepare the release commit
@@ -343,6 +348,12 @@ reported by `uv tool dir --bin`.
    including the edit. Both builds report
    `OpenLinx 0.1.0rc1`, so the installer can say `linx is already up to date`.
    Confirm that `linx --help` in the same terminal now shows `First Crawl`.
+4. Check that `linx commands` lists `--workspace-name` for `crawl` even
+   though the preserved `SKILL.md` lacks that option. Follow the
+   [Skill refresh procedure](skill.md#how-the-agent-checks-the-cli).
+   Verify that the edit survives in the backup, the fresh instructions
+   cover site settings and the six generated files match the release copy.
+   Repeat the migration for the Codex target in a separate profile.
 
 If a public command fails, keep the working archive command in the README.
 Record the affected host, URL, status and diagnostic. Compare the downloaded
