@@ -116,13 +116,13 @@ flag. Keep Subprocess tasks open for their required platforms.
 
 ## 5. Background Crawls
 
-- [ ] 5.1 [Services] Drive "A reserved id is drawn again" (`crawl-store`): the id draw counts `<id>.lock` and `<id>.log` as taken.
-- [ ] 5.2 [Services] Drive "A chosen id is created once" (`crawl-store`): `create_crawl` with a chosen id, and `crawl_id_taken` when the exclusive create finds `<id>.sqlite`.
-- [ ] 5.3 [Services] Guard "Id from the start time", "A taken id is drawn again" and "Character set" (`crawl-store`, unchanged from `015`): `015`'s tests for them still pass after the id draw counts `<id>.lock` and `<id>.log`. No new test; run them and name them in the commit.
+- [x] 5.1 [Services] Drive "A reserved id is drawn again" (`crawl-store`): the id draw counts `<id>.lock` and `<id>.log` as taken.
+- [x] 5.2 [Services] Drive "A chosen id is created once" (`crawl-store`): `create_crawl` with a chosen id, and `crawl_id_taken` when the exclusive create finds `<id>.sqlite`.
+- [x] 5.3 [Services] Guard "Id from the start time", "A taken id is drawn again" and "Character set" (`crawl-store`, unchanged from `015`): `015`'s tests for them still pass after the id draw counts `<id>.lock` and `<id>.log`. No new test; run them and name them in the commit.
 - [ ] 5.4 [Subprocess] Drive "Detach returns while the Crawl runs": spawn the hidden `--_run-detached` entry point from the real interpreter (design D4), have the child create the Crawl with the id the parent chose through `020`'s Crawl Service, and wait for its run row, whose `pid` the parent prints.
 - [ ] 5.5 [Subprocess] Drive "The background Crawl runs to its end".
 - [ ] 5.6 [Subprocess] Drive "The log file holds the progress events": reserve the id by creating `<id>.log` exclusively, and send the child's stdout and stderr to it.
-- [ ] 5.7 [3+6] Drive "A detached run is marked".
+- [x] 5.7 [3+6] Drive "A detached run is marked".
 - [ ] 5.8 [Subprocess, Windows in CI] Drive "Detach prints absolute Windows paths (Windows)".
 - [x] 5.9 [CLI + Spawn double] Drive "A background process that dies at start is reported": `detach_failed`.
 - [x] 5.10 [CLI + Spawn double + Fake clock] Drive "A slow start is reported, not hidden": `detach_unconfirmed`.
@@ -141,7 +141,7 @@ flag. Keep Subprocess tasks open for their required platforms.
 - [x] 6.1 Verify that every `#### Scenario:` that groups 1–5 drive, in `specs/crawl-control/spec.md` and `specs/crawl-store/spec.md` (its three new ones included), has exactly one test named after it, with a small script over the test ids. The scenarios of groups 7–11 are checked when their release builds them.
 - [ ] 6.2 [Subprocess] The end-to-end CI test on Windows, macOS and Linux (ROADMAP, 060-min): `crawl --detach` → `status` → `issues`, with a `sql` query while the Crawl is still running, then `stop`, after `050`'s `issues` and `sql`.
 - [ ] 6.3 Verify that the whole suite, including the subprocess scenarios, passes in CI on Windows, macOS and Linux × Python 3.12–3.14 with the coverage gate.
-- [ ] 6.4 **Guard:** every v0.1 code this change declares (design D14) is listed by `linx commands` with its level and exit code, at the CLI seam. The v0.2 codes join the guard in the slices that raise them.
+- [x] 6.4 **Guard:** every v0.1 code this change declares (design D14) is listed by `linx commands` with its level and exit code, at the CLI seam. The v0.2 codes join the guard in the slices that raise them.
 - [ ] 6.5 Review: run the code-review skill on groups 1–6 against `specs/crawl-control/spec.md`, then refactor with affected checks green.
 
 ## 7. (v0.1.1) Crawls started without a command line
