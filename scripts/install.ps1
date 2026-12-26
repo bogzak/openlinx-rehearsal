@@ -1,12 +1,28 @@
 # Install OpenLinx for the current Windows user with uv.
-param(
-    [switch]$Yes,
-    [switch]$NoSkill,
-    [string]$Package,
-    [switch]$NoModifyPath,
-    [switch]$DryRun,
-    [switch]$Help
-)
+# A top-level param block rejects a missing -Package value before we can return 2.
+# Bind in this scope so PowerShell still handles switches on either side of the value.
+$optionError = $null
+try {
+    . {
+        param(
+            [switch]$Yes,
+            [switch]$NoSkill,
+            [string]$Package,
+            [switch]$NoModifyPath,
+            [switch]$DryRun,
+            [switch]$Help
+        )
+        $hasPackage = $PSBoundParameters.ContainsKey('Package')
+        if ($args.Count -gt 0) { $optionError = "unknown option: $($args[0])" }
+    } @args
+} catch [System.Management.Automation.ParameterBindingException] {
+    $option = "-$($_.Exception.ParameterName)"
+    $optionError = if ($_.FullyQualifiedErrorId -eq 'ParameterAlreadyBound') {
+        "duplicate option: $option"
+    } else {
+        "missing or invalid value for $option"
+    }
+}
 
 $PythonVersion = '3.14'
 $MinimumUv = [version]'0.9.0'
@@ -32,10 +48,22 @@ function Get-UvVersion([string]$UvPath) {
     return [version]$Matches[1]
 }
 
-function Test-OnPath([string]$Directory) {
+function Test-CommandFile([string]$Directory, [string]$Name) {
+    # Get-Command can stall on a missing command in a fresh Windows PowerShell profile.
+    if (-not $Directory) { return $false }
+    foreach ($extension in @('.ps1') + ($env:PATHEXT -split ';')) {
+        if (-not $extension) { continue }
+        $file = [IO.Path]::Combine($Directory.Trim('"'), "$Name$extension")
+        if ([IO.File]::Exists($file)) { return $true }
+    }
+    return $false
+}
+
+function Test-OnPath([string]$Directory, [switch]$BeforeLinx) {
     $wanted = $Directory.Replace('/', '\').TrimEnd('\')
     foreach ($entry in $env:PATH -split ';') {
         if ($entry.Trim('"').Replace('/', '\').TrimEnd('\') -eq $wanted) { return $true }
+        if ($BeforeLinx -and (Test-CommandFile $entry 'linx')) { return $false }
     }
     return $false
 }
@@ -193,15 +221,8 @@ function Get-ToolState([string]$UvPath, [string]$Tool) {
 
 function Test-AgentPresent([string]$Name) {
     if ([IO.Directory]::Exists("$env:USERPROFILE\.$Name")) { return $true }
-    # Get-Command can stall on a missing command in a fresh Windows PowerShell profile.
-    $extensions = @('.ps1') + ($env:PATHEXT -split ';')
     foreach ($directory in $env:PATH -split ';') {
-        if (-not $directory) { continue }
-        foreach ($extension in $extensions) {
-            if (-not $extension) { continue }
-            $file = [IO.Path]::Combine($directory.Trim('"'), "$Name$extension")
-            if ([IO.File]::Exists($file)) { return $true }
-        }
+        if (Test-CommandFile $directory $Name) { return $true }
     }
     return $false
 }
@@ -292,12 +313,12 @@ $bootstrap = {
     exit $LASTEXITCODE
 }
 
-if ($args.Count -gt 0) {
-    [Console]::Error.WriteLine("error: unknown option: $($args[0])")
+if ($optionError) {
+    [Console]::Error.WriteLine("error: $optionError")
     [Console]::Error.WriteLine('hint: run with -Help for available options')
     [Console]::Error.WriteLine($usage)
     $status = 2
-} elseif ($PSBoundParameters.ContainsKey('Package') -and
+} elseif ($hasPackage -and
           ([string]::IsNullOrWhiteSpace($Package) -or $Package.StartsWith('-'))) {
     [Console]::Error.WriteLine('error: -Package requires a wheel path or a pinned version')
     [Console]::Error.WriteLine('hint: start a relative path with ./ if it begins with a dash')
@@ -322,8 +343,7 @@ Crawl data in %USERPROFILE%\.openlinx and project .openlinx folders stays until 
 To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninstallation
 '@)
     $status = 0
-} elseif ($DryRun -and $PSBoundParameters.ContainsKey('Package') -and
-          -not (Test-OpenLinxPackage $Package)) {
+} elseif ($DryRun -and $hasPackage -and -not (Test-OpenLinxPackage $Package)) {
     'would run: [Console]::Error.WriteLine("error: expected a local OpenLinx wheel or an exact OpenLinx version`nhint: use -Package <wheel> or -Package openlinx==<version>")'
     $status = 0
 } elseif (($unsafe = Find-UnsafeDirectory)) {
@@ -354,7 +374,7 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
         }
         $hint = 'check uv tool list or reinstall with -Package'
         $state = Get-ToolState $uv $paths.Tool
-        $selection = if ($PSBoundParameters.ContainsKey('Package')) {
+        $selection = if ($hasPackage) {
             '--reinstall ' + (Format-PackageArgument $Package)
         } else {
             "openlinx==$OpenLinxVersion"
@@ -365,8 +385,10 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
         if ($paths.UvBin -ne $paths.Bin -and -not (Test-OnPath $paths.UvBin)) {
             Show-PathCommand $paths.UvBin
         }
-        if (-not (Test-OnPath $paths.Bin)) {
-            if (-not $NoModifyPath) { 'would run: uv tool update-shell' }
+        if (-not (Test-OnPath $paths.Bin -BeforeLinx)) {
+            if (-not $NoModifyPath -and -not (Test-OnPath $paths.Bin)) {
+                'would run: uv tool update-shell'
+            }
             Show-PathCommand $paths.Bin
         }
         'would run: linx --version'
@@ -415,6 +437,8 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
         }
         $hint = 'install uv 0.9.0 or later and run the installer again'
         if ((Get-UvVersion $uv) -lt $MinimumUv) {
+            $hint = 'check the uv directories under %USERPROFILE%'
+            $null = Get-InstallLayout $uv
             $hint = Get-InstallHint 'update uv with your package manager and run the installer again'
             if (-not (Test-ProfilePath $uv)) { throw 'cannot update uv outside the user profile' }
             '==> Update uv'
@@ -452,8 +476,8 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
         if ($paths.UvBin -ne $toolBin -and -not (Test-OnPath $paths.UvBin)) {
             Show-PathCommand $paths.UvBin
         }
-        if (-not (Test-OnPath $toolBin)) {
-            if (-not $NoModifyPath) {
+        if (-not (Test-OnPath $toolBin -BeforeLinx)) {
+            if (-not $NoModifyPath -and -not (Test-OnPath $toolBin)) {
                 $hint = 'check your user PATH or retry with -NoModifyPath'
                 & $uv tool update-shell
                 if ($LASTEXITCODE -ne 0) { throw 'user PATH update failed' }

@@ -37,7 +37,10 @@ See [Troubleshooting](#troubleshooting) if the command fails.
 The sh and PowerShell scripts in this checkout finish a successful install
 with the version they verified and `Doctor  Passed`. If uv kept a newer
 version, that version appears here. Follow the printed PATH instruction
-first if you want to use the current terminal.
+first if you want to use the current terminal. If a different `linx` comes
+earlier on PATH, this command puts the verified installation first in
+this terminal. For future terminals, move the uv tool directory ahead of
+the other copy in your PATH.
 
 The Skill result tells you what happened for each detected agent.
 `Installed` means the script added the Skill. `Preserved` means it left

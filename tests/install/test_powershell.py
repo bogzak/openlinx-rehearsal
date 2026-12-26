@@ -122,6 +122,38 @@ def test_unknown_option_in_powershell(powershell: str, profile: dict[str, str]) 
     assert _profile_tree(home) == before
 
 
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ("-Package",),
+        ("-Package", ""),
+        ("-Package", "-NoSkill", "openlinx==1"),
+        ("-Package", "openlinx==1", "-Package", "openlinx==2"),
+    ],
+    ids=["missing", "empty", "interrupted", "duplicate"],
+)
+def test_package_requires_one_value_in_powershell(
+    powershell: str, profile: dict[str, str], arguments: tuple[str, ...]
+) -> None:
+    home = Path(profile["USERPROFILE"])
+    before = _profile_tree(home)
+    direct = _run(powershell, profile, "-File", str(SCRIPT), "-DryRun", *arguments)
+    options = " ".join(arg or "''" for arg in arguments)
+    block = _run_block(
+        powershell, profile, f"-DryRun {options}", "Write-Output ('after ' + $LASTEXITCODE)"
+    )
+    for result in (direct, block):
+        assert result.returncode == 2, (result.stdout, result.stderr)
+        error, hint, usage = result.stderr.splitlines()
+        assert error.startswith("error:")
+        assert "-Package" in error
+        assert hint.startswith("hint: ")
+        assert usage.startswith("usage: ")
+    assert direct.stdout == ""
+    assert block.stdout.splitlines() == ["after 2"]
+    assert _profile_tree(home) == before
+
+
 def _run_block(
     powershell: str,
     profile: dict[str, str],
@@ -287,6 +319,16 @@ def test_powershell_help(powershell: str, profile: dict[str, str]) -> None:
     assert _profile_tree(home) == before
 
 
+def _make_junction(command: str, alias: Path, outside: Path) -> None:
+    subprocess.run(
+        f'"{command}" /d /v:off /c mklink /J "%TEST_ALIAS%" "%TEST_TARGET%"',
+        env={**os.environ, "TEST_ALIAS": str(alias), "TEST_TARGET": str(outside)},
+        capture_output=True,
+        check=True,
+        timeout=10,
+    )
+
+
 @pytest.mark.parametrize("variable", ["UV_INSTALL_DIR", "UV_TOOL_BIN_DIR", "UV_CACHE_DIR"])
 def test_windows_rejects_writes_outside_the_profile(
     powershell: str,
@@ -301,14 +343,7 @@ def test_windows_rejects_writes_outside_the_profile(
     target = outside / "missing"
     if variable == "UV_CACHE_DIR":
         alias = home / "redirect"
-        command = profile["ComSpec"]
-        subprocess.run(
-            f'"{command}" /d /v:off /c mklink /J "%TEST_ALIAS%" "%TEST_TARGET%"',
-            env={**os.environ, "TEST_ALIAS": str(alias), "TEST_TARGET": str(outside)},
-            capture_output=True,
-            check=True,
-            timeout=10,
-        )
+        _make_junction(profile["ComSpec"], alias, outside)
         target = alias / "missing"
     env = dict(profile if variable == "UV_INSTALL_DIR" else profile_with_uv)
     env[variable] = str(target)
@@ -410,6 +445,21 @@ def test_windows_uv_too_old(powershell: str, profile: dict[str, str], wheel: Pat
     assert "==> Install OpenLinx" not in result.stdout
     assert not Path(profile["UV_TOOL_DIR"]).exists()
     assert uv.read_bytes() == before[uv.relative_to(home)]
+
+    tools = Path(profile["UV_TOOL_DIR"])
+    tools.mkdir(parents=True)
+    outside = home.parent / "outside"
+    outside.mkdir()
+    _make_junction(profile["ComSpec"], tools / "openlinx", outside)
+    preview = _run(powershell, profile, *args, "-DryRun")
+    assert preview.returncode == 0, (preview.stdout, preview.stderr)
+    assert "inside the user profile" in preview.stdout
+    assert "would run: uv self update" not in preview.stdout
+    blocked = _run(powershell, profile, *args)
+    assert blocked.returncode == 1, (blocked.stdout, blocked.stderr)
+    assert "inside the user profile" in blocked.stderr
+    assert "==> Update uv" not in blocked.stdout
+    assert _profile_tree(outside) == {}
 
 
 def test_uv_in_user_bin_needs_no_download(
@@ -618,6 +668,23 @@ def test_tool_bin_already_on_path(powershell: str, profile_with_uv: dict[str, st
         "would run: linx --version",
         "would run: linx doctor --format table",
     ]
+
+
+def test_an_earlier_linx_needs_only_a_current_shell_instruction(
+    powershell: str, profile_with_uv: dict[str, str], tmp_path: Path
+) -> None:
+    env = profile_with_uv
+    tools = env["UV_TOOL_BIN_DIR"]
+    other = tmp_path / "other bin"
+    other.mkdir()
+    shutil.copyfile(sys.executable, other / "linx.exe")
+    env["PATH"] = os.pathsep.join((str(other), env["PATH"], tools))
+    result = _run(powershell, env, "-File", str(SCRIPT), "-DryRun", "-NoSkill")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    lines = result.stdout.splitlines()
+    assert "would run: uv tool update-shell" not in lines
+    instruction = f'would run: $env:Path = "{tools};$env:Path"'
+    assert lines.index(instruction) < lines.index("would run: linx --version")
 
 
 def test_windows_package_spec(

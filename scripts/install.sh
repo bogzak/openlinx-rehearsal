@@ -162,6 +162,11 @@ tool_bin_on_path() (
         normalize_path_entry "${rest%%:*}"
         rest=${rest#*:}
         [ "$normalized" = "$wanted" ] && return 0
+        # A previous executable wins even if the tool directory is already on PATH.
+        if [ "${1:-}" = before-linx ] && [ -f "${normalized:-.}/linx" ] &&
+            [ -x "${normalized:-.}/linx" ]; then
+            return 1
+        fi
     done
     return 1
 )
@@ -271,8 +276,8 @@ print_plan() {
     elif [ "$action" = install ]; then
         printf 'would run: uv tool install --python %s openlinx==%s\n' "$PYTHON_VERSION" "$OPENLINX_VERSION"
     fi
-    if ! tool_bin_on_path; then
-        if [ "$modify_path" = yes ]; then
+    if ! tool_bin_on_path before-linx; then
+        if [ "$modify_path" = yes ] && ! tool_bin_on_path; then
             printf '%s\n' 'would run: uv tool update-shell'
         fi
         # The user may paste this line into a shell that expands the real PATH.
@@ -675,8 +680,8 @@ elif [ "$action" = install ]; then
         install_failed 'OpenLinx installation failed' "check the package and Python $PYTHON_VERSION"
 fi
 step 'Check PATH'
-if ! tool_bin_on_path; then
-    if [ "$modify_path" = yes ]; then
+if ! tool_bin_on_path before-linx; then
+    if [ "$modify_path" = yes ] && ! tool_bin_on_path; then
         update_shell
     fi
     printf "export PATH=\"%s:\$PATH\"\n" "$(escape_for_quotes "$bin")"

@@ -903,6 +903,22 @@ def test_path_update_planned(
         assert f'would run: export PATH="{tools}:$PATH"' in lines
 
 
+def test_an_earlier_linx_needs_only_a_current_shell_instruction(
+    with_uv: dict[str, str], tmp_path: Path
+) -> None:
+    tools = with_uv["UV_TOOL_BIN_DIR"]
+    other = tmp_path / "other bin"
+    other.mkdir()
+    (other / "linx").symlink_to(sys.executable)
+    with_uv["PATH"] = os.pathsep.join((str(other), with_uv["PATH"], tools))
+    result = run_sh(with_uv, "--dry-run", "--no-skill")
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert "would run: uv tool update-shell" not in lines
+    instruction = f'would run: export PATH="{tools}:$PATH"'
+    assert lines.index(instruction) < lines.index("would run: linx --version")
+
+
 @pytest.mark.parametrize("startup_shell", [None, "/bin/dash"], ids=["default", "dash"])
 def test_path_left_alone_on_request(
     with_uv: dict[str, str], isolated_home: Path, startup_shell: str | None
