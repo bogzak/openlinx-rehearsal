@@ -946,6 +946,90 @@ def test_changes_at_rename_preserve_local_files(
         assert os.fsencode(folder) in process.stderr
 
 
+_REQUIRE_MISSING_AT_PUBLISH = """
+import runpy
+import sys
+from pathlib import Path
+
+mode, target_name, competing_name = sys.argv[1:]
+target = Path(target_name)
+competing = Path(competing_name)
+
+def on_audit(event, args):
+    if mode == 'unavailable' and event == 'ctypes.dlsym':
+        if args[1] in ('renameat2', 'renamex_np'):
+            raise AttributeError('Exclusive rename symbol unavailable')
+    if mode == 'competing' and event == 'os.rename':
+        source, destination, *_ = args
+        if Path(source).name == 'incoming' and Path(destination) == target:
+            competing.rename(target)
+
+sys.addaudithook(on_audit)
+sys.argv = ['openlinx', 'skill', 'install', '--target', 'codex', '--require-missing']
+runpy.run_module('openlinx', run_name='__main__')
+"""
+
+
+@pytest.mark.skipif(
+    sys.platform not in ("linux", "darwin", "win32"), reason="Supported Skill rename platforms"
+)
+def test_require_missing_preserves_the_directory_created_at_publish(
+    locations: tuple[Path, Path],
+) -> None:
+    home, _ = locations
+    folder = home / ".agents/skills/openlinx"
+    competing = folder.with_name("competing")
+    if sys.platform == "win32":
+        expected = _write_old_skill(competing, "0.0.1")
+        expected["references/old.md"] = b"Keep my edited reference\r\n"
+        (competing / "references/old.md").write_bytes(expected["references/old.md"])
+    else:
+        # A nonempty directory would also block ordinary POSIX rename.
+        competing.mkdir(parents=True)
+        expected = {}
+    original_directory = competing.stat()
+
+    _assert_require_missing_publish_failed(folder, competing, "competing")
+
+    assert not competing.exists()
+    assert os.path.samestat(original_directory, folder.stat())
+    assert _files(folder) == expected
+    if not expected:
+        assert not list(folder.iterdir())
+
+
+@pytest.mark.skipif(
+    sys.platform not in ("linux", "darwin"), reason="POSIX exclusive rename symbol lookup"
+)
+def test_require_missing_fails_when_exclusive_rename_is_unavailable(
+    locations: tuple[Path, Path],
+) -> None:
+    home, _ = locations
+    folder = home / ".agents/skills/openlinx"
+    competing = folder.with_name("competing")
+
+    message = _assert_require_missing_publish_failed(folder, competing, "unavailable")
+
+    assert "Exclusive rename is unavailable" in message
+    assert not folder.exists()
+
+
+def _assert_require_missing_publish_failed(folder: Path, competing: Path, mode: str) -> str:
+    command = python_command("-c", _REQUIRE_MISSING_AT_PUBLISH, mode, str(folder), str(competing))
+    process = subprocess.run(
+        command.argv, env=command.env, capture_output=True, check=False, timeout=30
+    )
+    result = CliResult(process.returncode, process.stdout, process.stderr)
+
+    assert result.exit_code == 1, (result.stdout, result.stderr)
+    (target,) = result.json()["targets"]
+    assert target["status"] == "failed"
+    assert target["error"]["code"] == "skill_write_failed"
+    assert [error["code"] for error in result.errors()] == ["skill_install_incomplete"]
+    assert not list(folder.parent.parent.glob(".openlinx-staging-*"))
+    return str(target["error"]["message"])
+
+
 _EDIT_OPEN_SKILL_BEFORE_PUBLISH = """
 import runpy
 import sys

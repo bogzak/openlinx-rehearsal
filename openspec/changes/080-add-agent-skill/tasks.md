@@ -55,6 +55,8 @@ Every task is one red → green slice and one commit whose message names its sce
 - [ ] 2.8f Drive "Require missing preserves a late empty directory on POSIX" at CLI seam 1.
   Create the directory at the final rename boundary on Linux and macOS. Check its identity
   and contents after failure. Verify refusal if the filesystem lacks an exclusive rename.
+  Linux passed the final rename race and the refusal when libc lacks the exclusive rename
+  symbol. macOS and refusal from a filesystem without exclusive rename support remain open.
 - [ ] 2.8g Drive "Require missing preserves a late Skill on Windows" at CLI seam 1 on Windows.
   Check the entire competing tree after the attempted install.
 - [x] 2.8h Drive "Require missing conflicts with force" at CLI seam 1. Check exit 2, the
