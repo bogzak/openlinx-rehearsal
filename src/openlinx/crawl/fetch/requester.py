@@ -345,17 +345,24 @@ class Requester:
     ) -> tuple[FetchResult | FetchFailure, float]:
         # Waiting for the Writer between admission and dispatch can bunch two starts
         # together or send a request after Stop. Record the hop alongside its watchdog.
-        started_at = self._clock.now()
-        recording = asyncio.ensure_future(self._on_request_start(request.url))
+        sending = asyncio.create_task(self._timed_attempt(request, attempt))
         try:
-            fetch = await first_of(
-                self._fetcher.fetch(request), self._clock.sleep(self._watchdog_seconds)
-            )
+            await self._on_request_start(request.url)
         except BaseException:
-            recording.cancel()
-            await asyncio.gather(recording, return_exceptions=True)
+            # A failed write must end even a stuck fetch and reach the Crawl as a write failure.
+            sending.cancel()
+            await asyncio.gather(sending, return_exceptions=True)
             raise
-        await recording
+        return await sending
+
+    async def _timed_attempt(
+        self, request: Request, attempt: int
+    ) -> tuple[FetchResult | FetchFailure, float]:
+        # A Retry-After takes effect as soon as the response arrives, even on a busy Writer.
+        started_at = self._clock.now()
+        fetch = await first_of(
+            self._fetcher.fetch(request), self._clock.sleep(self._watchdog_seconds)
+        )
         if not fetch.cancelled():
             outcome = fetch.result()
             # Both URL and robots consumers may retain or quote the transport's error text.
