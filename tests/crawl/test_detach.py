@@ -1,6 +1,7 @@
 """Check the deadline and startup failure through the process boundary."""
 
 import json
+import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -11,10 +12,11 @@ import pytest
 
 from openlinx.output.diagnostics import OpenLinxError
 from openlinx.services.detach import detach_new_crawl, detach_resume
+from openlinx.services.detach_process import spawn_detached
 from openlinx.store.selection import resolve_crawl
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Site
-from tests.support.cli import run_cli_process
+from tests.support.cli import PROCESS_TIMEOUT
 from tests.support.clock import FakeClock
 from tests.support.crawls import STARTED_AT, create_any_crawl, current_workspace, new_crawl
 from tests.support.filesystem import file_symlink
@@ -124,16 +126,26 @@ def test_a_new_local_workspace_cannot_redirect_a_detached_crawl(
 
     def spawn(
         args: Sequence[str], environment: dict[str, str], cwd: Path, log: BinaryIO
-    ) -> tuple[PendingChild, bool]:
+    ) -> tuple[subprocess.Popen[bytes], bool]:
         (cwd / "openlinx.toml").write_text("", encoding="utf-8")
-        child = run_cli_process(*args[2:], env=environment)
-        assert child.exit_code == 1, child.stderr
-        assert child.errors()[0]["code"] == "detach_failed"
-        return PendingChild(pid=31337, exit_code=child.exit_code), False
+        child, job_may_end = spawn_detached(args, environment, cwd, log)
+        # Let the real child finish before the parent's fake clock advances.
+        try:
+            assert child.wait(timeout=PROCESS_TIMEOUT) == 1
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait(timeout=PROCESS_TIMEOUT)
+        return child, job_may_end
 
     with pytest.raises(OpenLinxError) as caught:
         detach_new_crawl(request, FakeClock(start=STARTED_AT), spawn=spawn)
     assert caught.value.code == "detach_failed"
+    directory = temp_workspace.home / ".openlinx" / "workspaces" / "127.0.0.1" / "crawls"
+    [log_file] = directory.glob("*.log")
+    assert str(log_file) in (caught.value.diagnostic.hint or "")
+    records = [json.loads(line) for line in log_file.read_bytes().splitlines()]
+    assert [r["code"] for r in records if r.get("level") == "error"] == ["detach_failed"]
     assert not (temp_workspace.root / ".openlinx").exists()
     assert not list(temp_workspace.home.rglob("*.sqlite"))
     assert not site.requests

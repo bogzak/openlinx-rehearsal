@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
 
+import psutil
 import pytest
 
 from openlinx.clock import SystemClock
@@ -139,6 +140,8 @@ class _Completed:
     admission: dict[str, Any]
     status: dict[str, Any]
     requests: Counter[str]
+    authenticated: bool
+    secret_on_command_line: bool
     events: list[str]
     run: tuple[Any, ...]
 
@@ -146,19 +149,42 @@ class _Completed:
 @pytest.fixture(scope="module")
 def completed_background(detached_workspace: Path, module_fixture_site: StartSite) -> _Completed:
     site = module_fixture_site(
-        Site({"/": Page(body='<a href="/a">Next</a>'), "/a": Page(body="<title>Last</title>")})
+        Site(
+            {
+                "/": Page(body='<a href="/a">Next</a>', after="/release"),
+                "/a": Page(body="<title>Last</title>"),
+                "/release": Page(body="ready"),
+            }
+        )
     )
     with pytest.MonkeyPatch.context() as monkeypatch:
         _isolated(monkeypatch, detached_workspace / "completed")
-        admission = _result(run_cli_process("crawl", site.url("/"), "--detach"))
+        admission = _result(
+            run_cli_process("crawl", site.url("/"), "--auth", "alice:s3cret", "--detach")
+        )
         file, log = Path(admission["crawl_file"]), Path(admission["log_file"])
+        try:
+            pid = admission["pid"]
+            assert isinstance(pid, int)
+            assert pid > 0
+            argv = psutil.Process(pid).cmdline()
+            assert argv
+            # Keep the command line out of pytest's failure report even on a leak.
+            secret_on_command_line = any("s3cret" in arg for arg in argv)
+        finally:
+            pass_barrier(site, "/release")
         await_end(file, "completed")
         status = _result(run_cli_process("status", "--crawl", admission["crawl_id"]))
         [run] = query(file, "SELECT id, pid, detached FROM crawl_runs")
         return _Completed(
             admission=admission,
             status=status,
-            requests=Counter(request.path for request in site.requests),
+            requests=Counter(r.path for r in site.requests if r.path != "/release"),
+            authenticated=any(
+                r.path == "/" and r.headers.get("Authorization") == "Basic YWxpY2U6czNjcmV0"
+                for r in site.requests
+            ),
+            secret_on_command_line=secret_on_command_line,
             events=_events(log),
             run=run,
         )
@@ -193,6 +219,11 @@ def test_the_log_file_holds_the_progress_events(completed_background: _Completed
 
 def test_a_detached_run_is_marked(completed_background: _Completed) -> None:
     assert completed_background.run == (1, completed_background.admission["pid"], 1)
+
+
+def test_a_secret_is_not_on_the_background_command_line(completed_background: _Completed) -> None:
+    assert completed_background.authenticated
+    assert not completed_background.secret_on_command_line
 
 
 @dataclass(frozen=True, kw_only=True)

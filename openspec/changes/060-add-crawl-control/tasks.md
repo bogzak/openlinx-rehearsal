@@ -144,7 +144,7 @@ Seams (docs/testing.md):
 - [ ] 8.1 [CLI] Drive "Redacted credentials must be given again": `secrets_required` for secrets that came from flags.
 - [ ] 8.2 [HTTP] Drive "Credentials given again are used".
 - [ ] 8.3 [HTTP] Drive "Credentials from openlinx.toml are read again".
-- [ ] 8.4 **v0.1, with group 5** [Subprocess] Drive "A secret is not on the background command line": secrets handed over in one environment variable, which the child removes after reading.
+- [x] 8.4 **v0.1, with group 5** [Subprocess] Drive "A secret is not on the background command line": secrets handed over in one environment variable, which the child removes after reading.
 - [ ] 8.5 Docs: document the credential overrides of `resume` and secrets in `docs/crawl-control.md`.
 - [ ] 8.6 Review: run the code-review skill on group 8's commits, then refactor with the whole suite green.
 
