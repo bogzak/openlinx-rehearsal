@@ -757,6 +757,21 @@ def test_a_seed_outside_the_scope_is_rejected(temp_workspace: TempWorkspace) -> 
     ) == (2, ["seed_out_of_scope"], [])
 
 
+def test_an_overlong_seed_reports_the_url_limit_before_patterns(
+    temp_workspace: TempWorkspace,
+) -> None:
+    seed = "http://site.test/".ljust(2001, "a")
+    result = run_cli("crawl", seed)
+
+    assert result.exit_code == 2
+    (error,) = result.errors()
+    assert error["code"] == "seed_out_of_scope"
+    reason = f"{error['message']} {error['hint']}"
+    assert re.search(r"\b2,?000[ -]characters?\b", reason, re.I)
+    assert "--include" not in reason
+    assert not list(temp_workspace.home.rglob("*.sqlite"))
+
+
 def test_a_seed_that_matches_no_include_pattern_is_rejected(temp_workspace: TempWorkspace) -> None:
     result = run_cli("crawl", "http://site.test/", "--include", "/blog/")
 

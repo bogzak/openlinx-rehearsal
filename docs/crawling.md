@@ -629,7 +629,11 @@ The `response_headers` table keeps the headers of each URL whose last attempt go
 
 ### URL length
 
-A URL longer than 2,000 characters, counted on the normalised URL with its non-ASCII characters percent-encoded, is not requested: it is recorded with `fetch_state` = `skipped` and `skip_reason` = `url_too_long`, before any `--include` or `--exclude` pattern is matched against it.
+OpenLinx checks the 2,000-character limit on the normalised URL with non-ASCII
+characters percent-encoded, before matching `--include` or `--exclude` patterns.
+An overlong Seed is rejected with `seed_out_of_scope` before a crawl file is
+created. An overlong URL discovered during a Crawl is recorded with
+`fetch_state` = `skipped` and `skip_reason` = `url_too_long` without a request.
 
 ### Explicit proxy
 

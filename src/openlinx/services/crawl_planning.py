@@ -15,7 +15,7 @@ from openlinx.crawl.fetch.fetcher import (
     FetchPolicy,
 )
 from openlinx.crawl.fetch.proxy import SECRET_KEYS, ProxyVariables
-from openlinx.crawl.scope import ScopeDecision, ScopeRules, scope_rules
+from openlinx.crawl.scope import MAX_URL_LENGTH, ScopeDecision, ScopeRules, scope_rules
 from openlinx.crawl.setting_rules import as_headers
 from openlinx.crawl.settings import CrawlSettings
 from openlinx.crawl.urls import (
@@ -380,7 +380,13 @@ def _with_subdomains(flags: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[s
 
 
 def _seed_out_of_scope(seed: NormalizedUrl, decision: ScopeDecision) -> OpenLinxError:
-    # A Seed is always internal and inside its own folder: only the patterns leave it out.
+    if decision.skip_reason == "url_too_long":
+        return OpenLinxError(
+            SEED_OUT_OF_SCOPE,
+            f"The normalised Seed exceeds the {MAX_URL_LENGTH:,}-character URL limit.",
+            hint="Use a shorter Seed.",
+            details={"seed": seed},
+        )
     why = (
         "it matches an --exclude pattern"
         if decision.skip_reason == "excluded"
