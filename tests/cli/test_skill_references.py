@@ -7,19 +7,14 @@ import pytest
 
 from openlinx.services.schema_doc import parse_tables
 from tests.support.cli import run_cli
+from tests.support.skill import install_project_skill, skill_section
 from tests.support.workspace import TempWorkspace
 
 
 @pytest.fixture
 def sql_reference(temp_workspace: TempWorkspace) -> str:
-    result = run_cli("skill", "install", "--project", "--target", "codex")
-    assert result.exit_code == 0, result.stderr
-    path = temp_workspace.root / ".agents/skills/openlinx/references/sql-schema.md"
+    path = install_project_skill(temp_workspace.root) / "references/sql-schema.md"
     return path.read_text(encoding="utf-8")
-
-
-def _section(reference: str, title: str) -> str:
-    return reference.split(f"\n## {title}\n", 1)[1].split("\n## ", 1)[0].strip()
 
 
 def _assert_claim(text: str, pattern: str) -> None:
@@ -43,7 +38,7 @@ def test_every_index_is_documented(sql_reference: str) -> None:
         assert indexes[name] == table["indexes"], name
         if table["kind"] == "table":
             # An omitted notice and an explicit absence both parse as an empty list.
-            section = _section(sql_reference, f"Table `{name}`")
+            section = skill_section(sql_reference, f"Table `{name}`")
             lines = {line.strip().removesuffix(".").lower() for line in section.splitlines()}
             assert ("no secondary index" in lines) == (not table["indexes"]), name
 
@@ -55,7 +50,7 @@ def test_every_reference_is_in_the_joins_section(sql_reference: str) -> None:
         for column in table["columns"]
         if column["references"] is not None
     ]
-    joins = _section(sql_reference, "Joins").replace("`", "")
+    joins = skill_section(sql_reference, "Joins").replace("`", "")
     actual = [line.removeprefix("- ") for line in joins.splitlines() if line]
     assert sorted(actual) == sorted(expected)
 
@@ -81,7 +76,7 @@ def test_sql_reference_limits_read_only_statements(sql_reference: str) -> None:
 
 
 def test_url_and_address_section(sql_reference: str) -> None:
-    section = _section(sql_reference, "URL and address")
+    section = skill_section(sql_reference, "URL and address")
     assert {
         "urls.url",
         "pages.address",
@@ -93,7 +88,7 @@ def test_url_and_address_section(sql_reference: str) -> None:
 
 
 def test_link_query_uses_the_source_page_encoding(sql_reference: str) -> None:
-    section = _section(sql_reference, "URL and address")
+    section = skill_section(sql_reference, "URL and address")
     _assert_claim(
         section,
         r"(?:Its|The|A Link's) query (?:uses|is (?:percent-)?encoded in) "
@@ -106,7 +101,7 @@ def test_link_query_uses_the_source_page_encoding(sql_reference: str) -> None:
 
 
 def test_pages_and_resources_section(sql_reference: str) -> None:
-    section = _section(sql_reference, "Pages and Resources")
+    section = skill_section(sql_reference, "Pages and Resources")
     names = set(re.findall(r"`([^`]+)`", section))
     assert {"pages", "urls", "image", "css", "javascript", "video", "audio", "media"} <= names
 
@@ -127,7 +122,7 @@ def test_issue_freshness_check_distinguishes_opposite_advice() -> None:
 
 
 def test_cost_of_queries_section(sql_reference: str) -> None:
-    cost = _section(sql_reference, "Cost of queries")
+    cost = skill_section(sql_reference, "Cost of queries")
     assert "`issues`" in cost
     assert "`affected_urls`" in cost
     _assert_issue_freshness(cost)

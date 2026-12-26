@@ -1,7 +1,21 @@
-"""Read the installed Codex project Skill and check the version advice shared with releases."""
+"""Install and inspect the project Skill and check the version advice shared with releases."""
 
 import re
 from pathlib import Path
+
+from tests.support.cli import run_cli
+
+
+def install_project_skill(project: Path) -> Path:
+    result = run_cli("skill", "install", "--project", "--target", "codex")
+    assert result.exit_code == 0, result.stderr
+    return project / ".agents/skills/openlinx"
+
+
+def skill_section(text: str, heading: str) -> str:
+    _, marker, rest = text.partition(f"\n## {heading}\n")
+    assert marker, heading
+    return rest.partition("\n## ")[0].strip()
 
 
 def skill_files(folder: Path) -> dict[str, bytes]:

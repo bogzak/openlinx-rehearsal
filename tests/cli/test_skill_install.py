@@ -20,6 +20,7 @@ from openlinx.output.writer import Document, Output
 from tests.support.cli import CliResult, run_cli, run_cli_process
 from tests.support.permissions import unwritable_folder
 from tests.support.processes import python_command
+from tests.support.skill import skill_files
 
 _FILES = [
     "SKILL.md",
@@ -43,14 +44,6 @@ def locations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Pa
     return home, project
 
 
-def _files(path: Path) -> dict[str, bytes]:
-    return {
-        item.relative_to(path).as_posix(): item.read_bytes()
-        for item in path.rglob("*")
-        if item.is_file()
-    }
-
-
 def _installed_version() -> str:
     return run_cli("--version").stdout.decode("utf-8").split()[1]
 
@@ -67,7 +60,7 @@ def _write_old_skill(folder: Path, version: str) -> dict[str, bytes]:
         f'---\nmetadata: {{generator: openlinx, version: "{version}"}}\n---\nUser edit\n'.encode()
     )
     (folder / "references" / "old.md").write_bytes(b"Old article\r\n")
-    return _files(folder)
+    return skill_files(folder)
 
 
 def test_fresh_install_result(locations: tuple[Path, Path]) -> None:
@@ -99,9 +92,9 @@ def test_fresh_install_result(locations: tuple[Path, Path]) -> None:
             },
         ],
     }
-    installed = _files(claude)
+    installed = skill_files(claude)
     assert sorted(installed) == _FILES
-    assert installed == _files(codex)
+    assert installed == skill_files(codex)
     for content in installed.values():
         assert b"\r" not in content
         assert b"Ana Lopez" not in content
@@ -144,9 +137,9 @@ def test_require_missing_creates_a_skill(locations: tuple[Path, Path]) -> None:
     )
     assert generation.returncode == 0, generation.stderr
 
-    installed = _files(folder)
+    installed = skill_files(folder)
     assert sorted(installed) == _FILES
-    assert installed == _files(reference)
+    assert installed == skill_files(reference)
     _, frontmatter, _ = installed["SKILL.md"].split(b"---\n", 2)
     metadata = yaml.safe_load(frontmatter).get("metadata", {})
     assert metadata.get("generator") == "openlinx"
@@ -173,13 +166,13 @@ def test_project_install(locations: tuple[Path, Path]) -> None:
             "previous_version": None,
         }
     ]
-    assert sorted(_files(folder)) == _FILES
+    assert sorted(skill_files(folder)) == _FILES
     assert not list(home.iterdir())
     assert not (project / ".claude").exists()
 
 
 @pytest.mark.parametrize("release", ["0.0.1", "same"])
-def test_upgrade_replaces_the_whole_generated_skill(
+def test_upgrade_replaces_an_older_skill_and_removes_stale_files(
     locations: tuple[Path, Path], release: str
 ) -> None:
     home, _ = locations
@@ -201,10 +194,10 @@ def test_upgrade_replaces_the_whole_generated_skill(
         "status": "updated",
         "previous_version": version,
     }
-    installed = _files(folder)
+    installed = skill_files(folder)
     _assert_current_skill(installed)
     assert installed["SKILL.md"] != previous["SKILL.md"]
-    assert _files(sibling) == {"SKILL.md": b"Mine\r\n"}
+    assert skill_files(sibling) == {"SKILL.md": b"Mine\r\n"}
     assert sorted(item.name for item in folder.parent.iterdir()) == ["another-skill", "openlinx"]
     assert sorted(item.name for item in folder.parent.parent.iterdir()) == ["skills"]
 
@@ -221,7 +214,7 @@ def test_require_missing_refuses_an_edited_skill(
     initial = run_cli("skill", "install", "--target", "claude")
     assert initial.exit_code == 0, initial.stderr
     version = _installed_version()
-    generated = _files(folder)
+    generated = skill_files(folder)
     assert sorted(generated) == _FILES
     edited = {**generated, "references/recipes.md": b"Personal SQL recipes\r\n"}
     (folder / "references/recipes.md").write_bytes(edited["references/recipes.md"])
@@ -269,7 +262,7 @@ def test_require_missing_refuses_an_edited_skill(
                 "previous_version": None,
             }
         )
-        assert _files(codex) == generated
+        assert skill_files(codex) == generated
         assert list(codex.parent.parent.iterdir()) == [codex.parent]
     else:
         assert not (home / ".agents").exists()
@@ -284,7 +277,7 @@ def test_require_missing_refuses_an_edited_skill(
     assert (failure["level"], failure["code"]) == ("error", "skill_install_incomplete")
     assert failure["details"] == {"targets": ["claude"]}
     assert os.path.samestat(identity, folder.lstat())
-    assert _files(folder) == edited
+    assert skill_files(folder) == edited
     assert not list((folder / "empty").iterdir())
     assert list(folder.parent.iterdir()) == [folder]
     assert list(folder.parent.parent.iterdir()) == [folder.parent]
@@ -294,14 +287,14 @@ def test_require_missing_refuses_an_edited_skill(
     assert ordinary.exit_code == 0, ordinary.stderr
     (updated,) = ordinary.json()["targets"]
     assert (updated["status"], updated["previous_version"]) == ("updated", version)
-    updated_files = _files(control)
+    updated_files = skill_files(control)
     _assert_current_skill(updated_files)
     assert updated_files == generated
     assert not (control / "empty").exists()
-    assert _files(folder) == edited
+    assert skill_files(folder) == edited
 
 
-def test_incomplete_install_reports_both_targets(locations: tuple[Path, Path]) -> None:
+def test_incomplete_install(locations: tuple[Path, Path]) -> None:
     home, _ = locations
     folder = home / ".agents/skills/openlinx"
     previous = _write_old_skill(folder, "999.0.0")
@@ -329,8 +322,8 @@ def test_incomplete_install_reports_both_targets(locations: tuple[Path, Path]) -
     assert [(diag["level"], diag["code"]) for diag in result.stderr_json_lines()] == [
         ("error", "skill_install_incomplete")
     ]
-    assert sorted(_files(home / ".claude/skills/openlinx")) == _FILES
-    assert _files(folder) == previous
+    assert sorted(skill_files(home / ".claude/skills/openlinx")) == _FILES
+    assert skill_files(folder) == previous
 
 
 def test_cleanup_failure_uses_the_selected_reporter(
@@ -360,7 +353,7 @@ def test_cleanup_failure_uses_the_selected_reporter(
     assert isinstance(result, Document)
     assert result.error is None
     assert result.value["targets"][0]["status"] == "installed"
-    assert sorted(_files(agent / "skills/openlinx")) == _FILES
+    assert sorted(skill_files(agent / "skills/openlinx")) == _FILES
     assert not list(home.iterdir())
     (remnant,) = removals
     assert remnant.is_dir()
@@ -402,7 +395,7 @@ runpy.run_module('openlinx', run_name='__main__')
 @pytest.mark.parametrize("agent_dir", [".claude", ".agents"], ids=["claude", "codex"])
 @pytest.mark.parametrize("upgrade", [False, True], ids=["empty-staging", "partial-backup"])
 @pytest.mark.slow
-def test_cleanup_failure_keeps_successful_install_and_names_the_remnant(
+def test_filesystem_refuses_staging_cleanup_after_a_successful_swap(
     locations: tuple[Path, Path], agent_dir: str, upgrade: bool
 ) -> None:
     home, _ = locations
@@ -436,9 +429,9 @@ def test_cleanup_failure_keeps_successful_install_and_names_the_remnant(
         }
         for name, skill in zip(("claude", "codex"), skills, strict=True)
     ]
-    installed = _files(skills[0])
+    installed = skill_files(skills[0])
     _assert_current_skill(installed)
-    assert installed == _files(skills[1])
+    assert installed == skill_files(skills[1])
     (warning,) = result.stderr_json_lines()
     assert (warning["level"], warning["code"]) == ("warning", "skill_cleanup_failed")
     remnant = Path(warning["details"]["path"])
@@ -449,7 +442,7 @@ def test_cleanup_failure_keeps_successful_install_and_names_the_remnant(
     assert str(remnant) in warning["hint"]
     assert "remove" in warning["hint"].lower()
     expected_remnant = {"previous/SKILL.md": old["SKILL.md"]} if upgrade else {}
-    assert _files(remnant) == expected_remnant
+    assert skill_files(remnant) == expected_remnant
 
     retry = run_cli("skill", "install")
 
@@ -459,64 +452,119 @@ def test_cleanup_failure_keeps_successful_install_and_names_the_remnant(
         {**target, "status": "updated", "previous_version": retry.json()["version"]}
         for target in targets
     ]
-    assert installed == _files(skills[0]) == _files(skills[1])
+    assert installed == skill_files(skills[0]) == skill_files(skills[1])
     assert remnant.is_dir()
-    assert _files(remnant) == expected_remnant
-    assert _files(unrelated) == {"notes.md": b"Another operation\r\n"}
+    assert skill_files(remnant) == expected_remnant
+    assert skill_files(unrelated) == {"notes.md": b"Another operation\r\n"}
 
 
-@pytest.mark.parametrize("force", [False, True])
-@pytest.mark.parametrize("version", [None, "999.0.0"], ids=["hand-made", "newer"])
-def test_force_controls_replacement_of_user_files(
-    locations: tuple[Path, Path], force: bool, version: str | None
-) -> None:
+def test_newer_skill_is_kept(locations: tuple[Path, Path]) -> None:
     home, _ = locations
     folder = home / ".agents/skills/openlinx"
-    if version is None:
-        folder.mkdir(parents=True)
-        (folder / "SKILL.md").write_bytes(b"---\nname: openlinx\n---\nUser text\r\n")
-        (folder / "notes.txt").write_bytes(b"Keep this")
-        previous = _files(folder)
-    else:
-        previous = _write_old_skill(folder, version)
-    args = ("--force",) if force else ()
+    previous = _write_old_skill(folder, "999.0.0")
 
-    result = run_cli("skill", "install", "--target", "codex", *args)
+    result = run_cli("skill", "install", "--target", "codex")
 
-    expected = {
-        "target": "codex",
-        "scope": "user",
-        "path": str(folder),
-        "status": "updated" if force else "skipped",
-        "previous_version": version,
-    }
-    if force:
-        assert result.exit_code == 0, result.stderr
-        installed = _files(folder)
-        _assert_current_skill(installed)
-        assert installed["SKILL.md"] != previous["SKILL.md"]
-    else:
-        expected["reason"] = "not_generated" if version is None else "newer_installed"
-        assert result.exit_code == 1
-        assert _files(folder) == previous
-    assert result.json()["targets"] == [expected]
+    assert result.exit_code == 1
+    assert skill_files(folder) == previous
+    assert result.json()["targets"] == [
+        {
+            "target": "codex",
+            "scope": "user",
+            "path": str(folder),
+            "status": "skipped",
+            "previous_version": "999.0.0",
+            "reason": "newer_installed",
+        }
+    ]
 
 
-@pytest.mark.parametrize(
-    ("args", "code"), [(("install", "--target", "cursor"), "invalid_value"), ((), "usage_error")]
-)
-def test_usage_error_writes_nothing(
-    locations: tuple[Path, Path], args: tuple[str, ...], code: str
+def _write_hand_made_skill(folder: Path) -> dict[str, bytes]:
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_bytes(b"---\nname: openlinx\n---\nUser text\r\n")
+    (folder / "notes.txt").write_bytes(b"Keep this")
+    return skill_files(folder)
+
+
+@pytest.mark.parametrize(("target", "agent_dir"), [("claude", ".claude"), ("codex", ".agents")])
+def test_hand_made_skill_is_kept(locations: tuple[Path, Path], target: str, agent_dir: str) -> None:
+    home, _ = locations
+    folder = home / agent_dir / "skills/openlinx"
+    previous = _write_hand_made_skill(folder)
+
+    result = run_cli("skill", "install", "--target", target)
+
+    assert result.exit_code == 1
+    assert skill_files(folder) == previous
+    assert result.json()["targets"] == [
+        {
+            "target": target,
+            "scope": "user",
+            "path": str(folder),
+            "status": "skipped",
+            "previous_version": None,
+            "reason": "not_generated",
+        }
+    ]
+
+
+def _assert_forced_update(
+    result: CliResult, folder: Path, previous: dict[str, bytes], version: str | None
 ) -> None:
+    assert result.exit_code == 0, result.stderr
+    installed = skill_files(folder)
+    _assert_current_skill(installed)
+    assert installed["SKILL.md"] != previous["SKILL.md"]
+    assert result.json()["targets"] == [
+        {
+            "target": "codex",
+            "scope": "user",
+            "path": str(folder),
+            "status": "updated",
+            "previous_version": version,
+        }
+    ]
+
+
+def test_force_replaces_a_newer_skill(locations: tuple[Path, Path]) -> None:
+    home, _ = locations
+    folder = home / ".agents/skills/openlinx"
+    previous = _write_old_skill(folder, "999.0.0")
+
+    result = run_cli("skill", "install", "--target", "codex", "--force")
+
+    _assert_forced_update(result, folder, previous, "999.0.0")
+
+
+def test_force_replaces_a_hand_made_skill(locations: tuple[Path, Path]) -> None:
+    home, _ = locations
+    folder = home / ".agents/skills/openlinx"
+    previous = _write_hand_made_skill(folder)
+
+    result = run_cli("skill", "install", "--target", "codex", "--force")
+
+    _assert_forced_update(result, folder, previous, None)
+
+
+def _assert_usage_error(result: CliResult, locations: tuple[Path, Path], code: str) -> None:
     home, project = locations
-
-    result = run_cli("skill", *args)
-
     assert result.exit_code == 2
     assert result.stdout == b""
     assert [diag["code"] for diag in result.errors()] == [code]
     assert not list(home.iterdir())
     assert not list(project.iterdir())
+
+
+def test_unknown_target(locations: tuple[Path, Path]) -> None:
+    result = run_cli("skill", "install", "--target", "cursor")
+
+    _assert_usage_error(result, locations, "invalid_value")
+
+
+def test_skill_without_a_subcommand(locations: tuple[Path, Path]) -> None:
+    result = run_cli("skill")
+
+    _assert_usage_error(result, locations, "usage_error")
 
 
 @pytest.mark.parametrize(
@@ -575,7 +623,7 @@ def test_force_refuses_a_file_at_the_destination(locations: tuple[Path, Path]) -
 
 
 @pytest.mark.parametrize("relative", [".agents", ".agents/skills", ".agents/skills/openlinx"])
-def test_force_refuses_links_in_the_managed_location(
+def test_a_managed_path_contains_a_symbolic_link(
     locations: tuple[Path, Path], relative: str
 ) -> None:
     home, project = locations
@@ -592,9 +640,18 @@ def test_force_refuses_links_in_the_managed_location(
     result = run_cli("skill", "install", "--project", "--force", "--target", "codex")
 
     assert result.exit_code == 1
+    assert result.json()["targets"][0]["status"] == "failed"
     assert result.json()["targets"][0]["error"]["code"] == "skill_write_failed"
     assert link.is_symlink()
-    assert _files(outside) == {"notes.txt": b"Unrelated"}
+    assert link.samefile(outside)
+    assert skill_files(outside) == {"notes.txt": b"Unrelated"}
+
+
+def _install_with_locked_file(target: Path) -> CliResult:
+    with (target / "SKILL.md").open("rb") as held:
+        result = run_cli_process("skill", "install", "--target", "claude", env=os.environ)
+        assert b"0.0.1" in held.read()
+    return result
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows handle sharing restricts renames")
@@ -604,14 +661,27 @@ def test_locked_file_on_windows(locations: tuple[Path, Path]) -> None:
     target = home / ".claude/skills/openlinx"
     previous = _write_old_skill(target, "0.0.1")
 
-    with (target / "SKILL.md").open("rb") as held:
-        result = run_cli_process("skill", "install", "--target", "claude", env=os.environ)
-        assert b"0.0.1" in held.read()
+    result = _install_with_locked_file(target)
 
-    _assert_skill_write_failed(result, target)
-    assert _files(target) == previous
+    assert result.exit_code == 1
+    (receipt,) = result.json()["targets"]
+    assert receipt["status"] == "failed"
+    assert receipt["path"] == str(target)
+    assert skill_files(target) == previous
     assert list(target.parent.iterdir()) == [target]
     assert list(target.parent.parent.iterdir()) == [target.parent]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows handle sharing restricts renames")
+@pytest.mark.slow
+def test_target_error_in_the_diagnostic_shape(locations: tuple[Path, Path]) -> None:
+    home, _ = locations
+    target = home / ".claude/skills/openlinx"
+    _write_old_skill(target, "0.0.1")
+
+    result = _install_with_locked_file(target)
+
+    _assert_skill_write_failed(result, target)
 
 
 def test_stdout_and_exit_code_are_unchanged(locations: tuple[Path, Path]) -> None:
@@ -659,7 +729,7 @@ def test_stdout_and_exit_code_are_unchanged(locations: tuple[Path, Path]) -> Non
     }
     for folder in previous:
         assert str(folder) in warning["message"]
-        assert _files(folder) == previous[folder]
+        assert skill_files(folder) == previous[folder]
     assert "0.0.1" in warning["message"]
     assert failure.exit_code == baseline_error.exit_code
     assert failure.stdout == baseline_error.stdout
@@ -747,7 +817,7 @@ def test_plain_compatibility_preserves_the_outdated_skill_notice_and_upgrade(
     assert install.exit_code == 0, install.stdout
     (target,) = install.json()["targets"]
     assert (target["status"], target["previous_version"]) == ("updated", "0.0.1")
-    _assert_current_skill(_files(folder))
+    _assert_current_skill(skill_files(folder))
 
 
 def test_stamp_beyond_4_kib_is_ignored(locations: tuple[Path, Path]) -> None:
@@ -821,7 +891,7 @@ def test_require_missing_rejects_an_occupied_project_path(
         assert not list(folder.iterdir())
     else:
         assert row["previous_version"] == kind
-        assert _files(folder) == original
+        assert skill_files(folder) == original
 
 
 @pytest.mark.parametrize(
@@ -846,16 +916,16 @@ def test_ambiguous_plain_text_keeps_hand_made_files(
         encoding="utf-8",
     )
     (folder / "notes.md").write_bytes(b"Keep this")
-    previous = _files(folder)
+    previous = skill_files(folder)
 
     result = run_cli("skill", "install", "--target", "claude")
 
-    assert _files(folder) == previous
+    assert skill_files(folder) == previous
     assert result.exit_code == 1
     assert result.json()["targets"][0]["reason"] == "not_generated"
 
 
-def test_nested_metadata_keeps_hand_made_files(locations: tuple[Path, Path]) -> None:
+def test_a_nested_metadata_map_resembles_a_generated_stamp(locations: tuple[Path, Path]) -> None:
     home, _ = locations
     folder = home / ".agents/skills/openlinx"
     folder.mkdir(parents=True)
@@ -864,17 +934,17 @@ def test_nested_metadata_keeps_hand_made_files(locations: tuple[Path, Path]) -> 
         b'    version: "0.0.1"\n---\nUser authored content\n'
     )
     (folder / "notes.md").write_bytes(b"Keep this")
-    previous = _files(folder)
+    previous = skill_files(folder)
 
     result = run_cli("skill", "install", "--target", "codex")
 
     assert result.exit_code == 1
     assert result.json()["targets"][0]["reason"] == "not_generated"
-    assert _files(folder) == previous
+    assert skill_files(folder) == previous
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory modes control unlink")
-def test_read_only_subdirectory_keeps_the_complete_previous_skill(
+def test_the_old_skill_includes_an_unwritable_directory(
     locations: tuple[Path, Path],
 ) -> None:
     home, _ = locations
@@ -884,13 +954,14 @@ def test_read_only_subdirectory_keeps_the_complete_previous_skill(
     with unwritable_folder(folder / "references"):
         result = run_cli("skill", "install", "--target", "claude")
         assert result.exit_code == 1
+        assert result.json()["targets"][0]["status"] == "failed"
         assert result.json()["targets"][0]["error"]["code"] == "skill_write_failed"
-        assert _files(folder) == previous
+        assert skill_files(folder) == previous
         assert list(folder.parent.iterdir()) == [folder]
         assert list(folder.parent.parent.iterdir()) == [folder.parent]
 
 
-def test_commas_inside_a_metadata_value_keep_hand_made_files(
+def test_an_inline_metadata_value_resembles_a_generated_stamp(
     locations: tuple[Path, Path],
 ) -> None:
     home, _ = locations
@@ -901,13 +972,13 @@ def test_commas_inside_a_metadata_value_keep_hand_made_files(
         b'version: 0.0.1, owner: author"}\n---\nUser authored content\n'
     )
     (folder / "notes.md").write_bytes(b"Keep this")
-    previous = _files(folder)
+    previous = skill_files(folder)
 
     result = run_cli("skill", "install", "--target", "codex")
 
     assert result.exit_code == 1
     assert result.json()["targets"][0]["reason"] == "not_generated"
-    assert _files(folder) == previous
+    assert skill_files(folder) == previous
 
 
 @pytest.mark.parametrize(
@@ -930,12 +1001,12 @@ def test_ambiguous_metadata_keeps_hand_made_files(
         b"---\nname: openlinx\ndescription: My work\nmetadata:\n" + metadata + b"---\nMy text\n"
     )
     (folder / "notes.md").write_bytes(b"Author notes\r\n")
-    previous = _files(folder)
+    previous = skill_files(folder)
 
     ordinary = run_cli_process("commands")
     result = run_cli_process("skill", "install", "--target", "codex", "--project")
 
-    assert _files(folder) == previous
+    assert skill_files(folder) == previous
     assert ordinary.exit_code == 0
     assert ordinary.stderr == b""
     assert result.exit_code == 1, result.stdout
@@ -963,11 +1034,11 @@ def test_numeric_stamp_keeps_hand_made_files(locations: tuple[Path, Path], metad
     folder.mkdir(parents=True)
     (folder / "SKILL.md").write_bytes(b"---\n" + metadata + b"---\nManual content\n")
     (folder / "keep.txt").write_bytes(b"Keep local edits\r\n")
-    before = _files(folder)
+    before = skill_files(folder)
 
     result = run_cli_process("skill", "install", "--target", "codex")
 
-    assert _files(folder) == before
+    assert skill_files(folder) == before
     assert result.exit_code == 1, result.stdout
     (target,) = result.json()["targets"]
     assert (target["status"], target["reason"], target["previous_version"]) == (
@@ -1051,15 +1122,15 @@ def test_changes_at_rename_preserve_local_files(
     saved = folder.with_name("saved-original")
     if mode != "populate":
         assert saved.is_dir()
-        assert _files(saved) == original
+        assert skill_files(saved) == original
     assert not prepared.exists()
     if occupied:
-        assert _files(folder) == {"new-arrival.txt": b"Another edit\n"}
+        assert skill_files(folder) == {"new-arrival.txt": b"Another edit\n"}
         (stage,) = folder.parent.parent.glob(".openlinx-staging-*")
-        assert _files(stage / "previous") == replacement
+        assert skill_files(stage / "previous") == replacement
         error_text = str(stage / "previous")
     else:
-        assert _files(folder) == replacement
+        assert skill_files(folder) == replacement
         assert not list(folder.parent.parent.glob(".openlinx-staging-*"))
         error_text = "destination changed"
     assert process.returncode == 1, (process.stdout, process.stderr)
@@ -1101,33 +1172,45 @@ runpy.run_module('openlinx', run_name='__main__')
 
 
 @pytest.mark.skipif(
-    sys.platform not in ("linux", "darwin", "win32"), reason="Supported Skill rename platforms"
+    sys.platform not in ("linux", "darwin"), reason="POSIX exclusive directory rename"
 )
 @pytest.mark.slow
-def test_require_missing_preserves_the_directory_created_at_publish(
+def test_require_missing_preserves_a_late_empty_directory_on_posix(
     locations: tuple[Path, Path],
 ) -> None:
     home, _ = locations
     folder = home / ".agents/skills/openlinx"
     competing = folder.with_name("competing")
-    expected: dict[str, bytes]
-    if sys.platform == "win32":
-        expected = _write_old_skill(competing, "0.0.1")
-        expected["references/old.md"] = b"Keep my edited reference\r\n"
-        (competing / "references/old.md").write_bytes(expected["references/old.md"])
-    else:
-        # A nonempty directory would also block ordinary POSIX rename.
-        competing.mkdir(parents=True)
-        expected = {}
+    # A nonempty directory would also block ordinary POSIX rename.
+    competing.mkdir(parents=True)
     original_directory = competing.stat()
 
     _assert_require_missing_publish_failed(folder, competing, "competing")
 
     assert not competing.exists()
     assert os.path.samestat(original_directory, folder.stat())
-    assert _files(folder) == expected
-    if not expected:
-        assert not list(folder.iterdir())
+    assert skill_files(folder) == {}
+    assert not list(folder.iterdir())
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows directory rename semantics")
+@pytest.mark.slow
+def test_require_missing_preserves_a_late_skill_on_windows(
+    locations: tuple[Path, Path],
+) -> None:
+    home, _ = locations
+    folder = home / ".agents/skills/openlinx"
+    competing = folder.with_name("competing")
+    expected = _write_old_skill(competing, "0.0.1")
+    expected["references/old.md"] = b"Keep my edited reference\r\n"
+    (competing / "references/old.md").write_bytes(expected["references/old.md"])
+    original_directory = competing.stat()
+
+    _assert_require_missing_publish_failed(folder, competing, "competing")
+
+    assert not competing.exists()
+    assert os.path.samestat(original_directory, folder.stat())
+    assert skill_files(folder) == expected
 
 
 @pytest.mark.skipif(
@@ -1203,7 +1286,7 @@ def test_edit_of_moved_stamp_keeps_backup_after_publish(locations: tuple[Path, P
     result = CliResult(process.returncode, process.stdout, process.stderr)
 
     assert result.exit_code == 0, (result.stdout, result.stderr)
-    installed = _files(folder)
+    installed = skill_files(folder)
     _assert_current_skill(installed)
     assert b'version: "' + result.json()["version"].encode() + b'"' in installed["SKILL.md"]
     (target,) = result.json()["targets"]
@@ -1212,7 +1295,7 @@ def test_edit_of_moved_stamp_keeps_backup_after_publish(locations: tuple[Path, P
     assert len(stages) == 1, "The moved Skill and its late edit must survive cleanup"
     (stage,) = stages
     backup = stage / "previous"
-    assert _files(backup) == {**old, "SKILL.md": old["SKILL.md"].replace(b"0.0.1", b"999.0.0")}
+    assert skill_files(backup) == {**old, "SKILL.md": old["SKILL.md"].replace(b"0.0.1", b"999.0.0")}
     (warning,) = result.stderr_json_lines()
     assert (warning["level"], warning["code"]) == ("warning", "skill_cleanup_failed")
     assert warning["details"] == {"path": str(stage), "target": "codex"}
@@ -1246,11 +1329,11 @@ def test_separators_in_quoted_values_keep_author_files(
     content = bom + ending.join(("---", "name: openlinx", metadata, "---", "Authored body", ""))
     (folder / "SKILL.md").write_bytes(content.encode("utf-8"))
     (folder / "notes.md").write_bytes(b"Author notes\r\n")
-    previous = _files(folder)
+    previous = skill_files(folder)
 
     result = run_cli("skill", "install", "--target", "codex")
 
-    assert _files(folder) == previous
+    assert skill_files(folder) == previous
     assert result.exit_code == 1
     target = result.json()["targets"][0]
     assert (target["status"], target["reason"], target["previous_version"]) == (
@@ -1266,7 +1349,7 @@ def test_separators_in_quoted_values_keep_author_files(
 @pytest.mark.parametrize(
     "description", ["An older generated Skill", "(SEO) An older generated Skill"]
 )
-def test_recognised_stamp_updates_existing_skill(
+def test_an_older_generated_skill_has_a_plain_description_with_spaces(
     locations: tuple[Path, Path], ending: str, bom: str, shape: str, description: str
 ) -> None:
     home, _ = locations
@@ -1295,4 +1378,4 @@ def test_recognised_stamp_updates_existing_skill(
     assert result.exit_code == 0, result.stderr
     target = result.json()["targets"][0]
     assert (target["status"], target["previous_version"]) == ("updated", "0.0.1")
-    _assert_current_skill(_files(folder))
+    _assert_current_skill(skill_files(folder))
