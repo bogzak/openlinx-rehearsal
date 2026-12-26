@@ -21,6 +21,7 @@ from openlinx.output.codes import CRAWL_BUSY, DETACH_FAILED, DETACH_UNCONFIRMED,
 from openlinx.output.crawl_hints import crawl_control_arguments
 from openlinx.output.diagnostics import Diagnostic, OpenLinxError
 from openlinx.services.detach_process import spawn_detached
+from openlinx.store.claim import writer_claim_held
 from openlinx.store.ids import crawl_path, is_crawl_id
 from openlinx.store.records import CrawlFile, NewCrawl
 from openlinx.store.run_launch import read_admitted_run, reserve_crawl_log
@@ -29,6 +30,9 @@ _HANDOVER = "OPENLINX_BACKGROUND_HANDOVER"
 _PRIVATE_FLAG = "--_run-detached"
 _POLL_SECONDS = 0.1
 _START_WINDOW = 10.0
+# Private child status. Public exit 5 also covers SQLite contention. The shared
+# append-only log cannot identify which concurrent Resume emitted a diagnostic.
+RESUME_LOCKED_EXIT = 75
 
 type DetachedLeaf = Literal["crawl", "resume"]
 
@@ -277,7 +281,9 @@ async def _await_admission(
     while clock.monotonic() < deadline:
         # Observe exit before opening the snapshot. A child that commits and immediately
         # exits must still be confirmed by its persisted run.
-        exited = process.poll() is not None
+        exit_code = process.poll()
+        if previous_run and exit_code == RESUME_LOCKED_EXIT:
+            raise writer_claim_held(selected)
         try:
             row = read_admitted_run(selected, pid=process.pid, previous_run=previous_run)
         except OpenLinxError as error:
@@ -289,7 +295,7 @@ async def _await_admission(
                 return None
             if row is not None:
                 return row
-            if exited:
+            if exit_code is not None:
                 raise _detach_failed(selected, log)
         remaining = deadline - clock.monotonic()
         if remaining <= 0:
