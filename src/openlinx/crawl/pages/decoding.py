@@ -119,6 +119,10 @@ _PRESCAN = re.compile(
     rf"(?P<attrs>(?:[\t\n\x0c\r /=]|{_ATTRIBUTE.pattern})*+)(?P<end>>|\Z)",
     re.DOTALL,
 )
+_TEXT_END = {
+    name: re.compile(rf"</{name}(?=[\t\n\x0c\r />])[^>]*>", re.ASCII | re.IGNORECASE)
+    for name in ("script", "style", "title", "textarea", "iframe", "xmp", "noembed", "noframes")
+}
 _CONTENT_CHARSET = re.compile(
     rf"""charset{_SPACES}={_SPACES}["']?([^"';\t\n\x0c\r ]+)""", re.IGNORECASE
 )
@@ -168,8 +172,21 @@ def _content_type_encoding(content_type: str) -> str | None:
 
 
 def _meta_encoding(head: bytes) -> str | None:
-    for tag in _PRESCAN.finditer(head.decode("latin-1")):
-        if tag["end"] != ">" or tag["name"].lower() != "meta":
+    text = head.decode("latin-1")
+    offset = 0
+    while tag := _PRESCAN.search(text, offset):
+        offset = tag.end()
+        if tag["end"] != ">":
+            continue
+        element = tag["name"].lower()
+        # A string in a script can contain an entire, valid-looking declaration.
+        if element in _TEXT_END:
+            closing = _TEXT_END[element].search(text, offset)
+            if closing is None:
+                return None
+            offset = closing.end()
+            continue
+        if element != "meta":
             continue
         attributes: dict[str, str] = {}
         for attribute in _ATTRIBUTE.finditer(tag["attrs"]):

@@ -96,8 +96,14 @@ def test_robots_meta_controls_only_links_of_the_page_it_applies_to(
             "<meta charset=windows-1252><title>тест</title>".encode(),
             "/next?q=%D0%B9",
         ),
+        (
+            "text/html",
+            """<script>let tag = '<meta charset=windows-1252>'</script>
+            <title>тест</title>""".encode(),
+            "/next?q=%D0%B9",
+        ),
     ],
-    ids=["empty-charset", "quoted-note"],
+    ids=["empty-charset", "quoted-note", "script-text"],
 )
 def test_crawl_uses_the_applicable_charset_for_page_text_and_links(
     temp_workspace: TempWorkspace,

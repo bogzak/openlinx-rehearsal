@@ -100,18 +100,29 @@ def test_html_is_decoded_by_the_first_source_that_applies(
     assert (decoded.text, decoded.encoding) == expected
 
 
+@pytest.mark.parametrize("element", ["script", "style", "title", "textarea"])
+def test_text_that_looks_like_a_meta_element_does_not_hide_a_later_declaration(
+    element: str,
+) -> None:
+    html = (
+        f'<{element} data-name=">"></{element}other><meta charset=windows-1252>'
+        f"</{element.upper()} ><meta charset=windows-1251><p>тест</p>"
+    )
+    decoded = decode_html(html.encode("cp1251"), None)
+    assert (decoded.text, decoded.encoding) == (html, "windows-1251")
+
+
 @pytest.mark.parametrize(
     ("opening", "closing"),
     [
         ('<div title="', '">'),
+        ("<script>", "</script>"),
         ("<meta name=description content='", "'>"),
         ("<!-- ", "-->"),
     ],
-    ids=["double-quoted", "single-quoted", "comment"],
+    ids=["double-quoted", "script", "single-quoted", "comment"],
 )
-def test_meta_in_an_attribute_or_comment_crossing_the_prescan_limit_is_ignored(
-    opening: str, closing: str
-) -> None:
+def test_embedded_meta_crossing_the_prescan_limit_is_ignored(opening: str, closing: str) -> None:
     head = (opening + "<meta charset=koi8-r>").ljust(1024)
     html = head + closing + "<title>Привет</title>"
 
