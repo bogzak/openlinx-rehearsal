@@ -82,7 +82,9 @@ def test_robots_meta_controls_only_links_of_the_page_it_applies_to(
     )
 
 
-@pytest.mark.parametrize("workers", [0, 1], ids=["in-process", "pool"])
+@pytest.mark.parametrize(
+    "workers", [0, pytest.param(1, marks=pytest.mark.slow)], ids=["in-process", "pool"]
+)
 @pytest.mark.parametrize(
     ("content_type", "body", "encoded_next"),
     [
@@ -102,8 +104,14 @@ def test_robots_meta_controls_only_links_of_the_page_it_applies_to(
             <title>тест</title>""".encode(),
             "/next?q=%D0%B9",
         ),
+        (
+            "text/html",
+            b"<noscript><script></noscript><meta charset=windows-1251>"
+            b"<title>\xf2\xe5\xf1\xf2</title>",
+            "/next?q=%E9",
+        ),
     ],
-    ids=["empty-charset", "quoted-note", "script-text"],
+    ids=["empty-charset", "quoted-note", "script-text", "script-in-noscript"],
 )
 def test_crawl_uses_the_applicable_charset_for_page_text_and_links(
     temp_workspace: TempWorkspace,

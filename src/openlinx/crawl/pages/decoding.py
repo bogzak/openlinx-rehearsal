@@ -121,7 +121,17 @@ _PRESCAN = re.compile(
 )
 _TEXT_END = {
     name: re.compile(rf"</{name}(?=[\t\n\x0c\r />])[^>]*>", re.ASCII | re.IGNORECASE)
-    for name in ("script", "style", "title", "textarea", "iframe", "xmp", "noembed", "noframes")
+    for name in (
+        "script",
+        "noscript",
+        "style",
+        "title",
+        "textarea",
+        "iframe",
+        "xmp",
+        "noembed",
+        "noframes",
+    )
 }
 _CONTENT_CHARSET = re.compile(
     rf"""charset{_SPACES}={_SPACES}["']?([^"';\t\n\x0c\r ]+)""", re.IGNORECASE
@@ -179,7 +189,7 @@ def _meta_encoding(head: bytes) -> str | None:
         if tag["end"] != ">":
             continue
         element = tag["name"].lower()
-        # A string in a script can contain an entire, valid-looking declaration.
+        # Match Page preparation with scripting enabled. Tags in noscript are text too.
         if element in _TEXT_END:
             closing = _TEXT_END[element].search(text, offset)
             if closing is None:
