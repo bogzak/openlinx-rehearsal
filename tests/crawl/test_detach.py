@@ -50,7 +50,7 @@ def test_unconfirmed_admission_reports_child_exit_or_deadline(
         args: Sequence[str], environment: dict[str, str], cwd: Path, log: BinaryIO
     ) -> tuple[PendingChild, bool]:
         assert cwd == temp_workspace.root
-        assert list(args[:-1]) == ["-m", "openlinx", "crawl", "--_run-detached"]
+        assert list(args[:-1]) == ["-P", "-m", "openlinx", "crawl", "--_run-detached"]
         payload = json.loads(environment["OPENLINX_BACKGROUND_HANDOVER"])
         assert payload["leaf"] == "crawl"
         assert payload["command_argv"] == list(argv)

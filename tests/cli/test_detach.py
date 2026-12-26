@@ -20,7 +20,12 @@ from openlinx.services.detach_process import spawn_detached
 from openlinx.store.records import CrawlFile
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Site
-from tests.support.cli import CRAWL_PROCESS_TIMEOUT, PROCESS_TIMEOUT, CliResult, run_cli_process
+from tests.support.cli import (
+    CRAWL_PROCESS_TIMEOUT,
+    PROCESS_TIMEOUT,
+    CliResult,
+    run_cli_process,
+)
 from tests.support.crawl_barriers import await_end, await_pages, pass_barrier
 from tests.support.crawls import create_crawl_at, current_workspace, new_crawl, query
 from tests.support.isolation import PROXY_VARIABLES
@@ -385,6 +390,35 @@ def test_detach_stop_and_resume_across_processes(background_handover: _HandOff) 
     assert background_handover.final_status["state"] == "completed"
     assert background_handover.pages == background_handover.expected_pages
     assert background_handover.events.count("crawl_started") == 2
+
+
+def test_detached_children_use_the_installed_package_in_a_workspace_with_openlinx_py(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    site = fixture_site(
+        Site({"/": Page(body='<a href="/more">More</a>'), "/more": Page(body="<p>More</p>")})
+    )
+    (temp_workspace.root / "openlinx.py").touch()
+    # Start the parent via its installed entry point so only the child's import is at risk.
+    linx = Path(sys.executable).with_name("linx.exe" if sys.platform == "win32" else "linx")
+
+    def detach(*args: str) -> dict[str, Any]:
+        reply = subprocess.run(
+            [linx, *args, "--detach"], capture_output=True, timeout=CRAWL_PROCESS_TIMEOUT
+        )
+        return _result(CliResult(reply.returncode, reply.stdout, reply.stderr))
+
+    initial = detach("crawl", site.url("/"), "--max-urls", "1")
+    file = Path(initial["crawl_file"])
+    await_end(file, "stopped")
+    resumed = detach("resume", "--crawl", str(file), "--max-urls", "3")
+    await_end(file, "completed")
+
+    assert query(file, "SELECT pid, detached, end_state FROM crawl_runs ORDER BY id") == [
+        (initial["pid"], 1, "stopped"),
+        (resumed["pid"], 1, "completed"),
+    ]
+    assert query(file, "SELECT url_path FROM pages ORDER BY url_path") == [("/",), ("/more",)]
 
 
 @pytest.mark.parametrize("selection", ["id", "path", "symlink"])

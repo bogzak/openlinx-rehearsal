@@ -226,7 +226,7 @@ def _launch(
     environment = {**os.environ, _HANDOVER: json.dumps(msgspec.to_builtins(handover))}
     try:
         process, job_may_end = spawn(
-            ["-m", PACKAGE_NAME, leaf, _PRIVATE_FLAG, selected.id], environment, cwd, stream
+            ["-P", "-m", PACKAGE_NAME, leaf, _PRIVATE_FLAG, selected.id], environment, cwd, stream
         )
     except OSError as error:
         raise _detach_failed(selected, log) from error

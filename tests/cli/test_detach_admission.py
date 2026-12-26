@@ -56,7 +56,7 @@ def _detach(
         **process_options: Any,
     ) -> _Child:
         assert cwd == workspace.root
-        assert list(args[1:-1]) == ["-m", "openlinx", "crawl", "--_run-detached"]
+        assert list(args[1:-1]) == ["-P", "-m", "openlinx", "crawl", "--_run-detached"]
         payload = json.loads(env["OPENLINX_BACKGROUND_HANDOVER"])
         assert payload["leaf"] == "crawl"
         assert payload["command_argv"] == ["openlinx", *argv]
