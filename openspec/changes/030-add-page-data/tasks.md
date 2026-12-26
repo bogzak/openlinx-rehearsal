@@ -170,6 +170,7 @@ Group 7 needs nothing from `022` or group 4b: step 2 reads only the status code,
 - [x] 11.5 Docs: add the link count definitions, the self-link rule, `linking_pages_pct`, that Crawl Depth is the crawl engine's, that a URL skipped at `--max-depth` is the target of `links` rows but has no `pages` row, and that the post-crawl passes run after the last URL is recorded, before `completed` or `stopped` is written, and again after a continue, to `docs/page-data.md`.
 - [x] 11.6 Review: run the code-review skill on group 11's commits, then refactor with the whole suite green.
 - [ ] 11.8 Drive "Readers see one complete inlink result after resume" at seam 2 (D6). On a Store with two real ranges, verify old and new reader snapshots, Writer replay, process exit before commit, a concurrent Stop in WAL, and a failed publication followed by a successful repeat. Verify that Issues runs only after a successful publication and run the full gate on the integrated tree.
+  - The two-range rollback and repeat, fresh Crawl and Resume cases in `048667d8` passed on Linux. Removing staging cleanup breaks retry. Dropping the Issues Pass leaves the old Affected URL count. The integrated gate is still pending.
 
 ## 12. Later columns, the empty HTML table and cross-platform
 
@@ -192,7 +193,8 @@ Task 12.4 moved to group 4 as task 4.0.
   - Spec review on `4ab2a06b` passed 23 targeted checks for response sizes, redirects and the Page schema. It verified that gzip stores 10,000 decoded bytes and 46 transferred bytes, plain stores 1,234 for both and NULL for `content_encoding`, and a 3xx Page uses the Crawl's recorded target.
   - The width guards `test_unlisted_combining_marks_add_no_width` and `test_meta_description_pixel_width_rounds_halves_up` pin 14 px for `か` followed by U+3099 and 25 px for `iW+` at the Page extraction seam.
   - Finish the Standards review, verify 11.8 on the final integrated tree and record the full gate receipt here.
-- [ ] 4.17 Before archiving, check the full guard list under Risks against the final tests. Give each guard its test name and the failure class it covers.
+- [x] 4.17 Before archiving, check the full guard list under Risks against the final tests. Give each guard its test name and the failure class it covers.
+  - All 87 entries in [Risks](design.md#guard-tests-without-scenarios) identify one test each and name the failure it catches. All 107 parametrized cases passed on Linux with Python 3.14 on 27 December 2026. Reconcile any additions before archiving.
 
 ## 13. SERP pixel widths
 

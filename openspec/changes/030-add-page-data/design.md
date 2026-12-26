@@ -246,6 +246,10 @@ The seams come from [docs/testing.md](../../../docs/testing.md). No new seam is 
 
 ### Guard tests without scenarios
 
+- `test_quoted_greater_than_in_meta_keeps_duplicate_pages_together` — A quoted greater-than sign cuts off the charset and splits duplicate Pages between different decoded values.
+- `test_non_breaking_spaces_do_not_turn_meta_text_into_robots_directives` — Treating a non-breaking space as HTML whitespace invents robots directives and changes Indexability.
+- `test_empty_hyperlink_and_canonical_resolve_against_the_page_base` — An empty reference is dropped or resolved against the Page URL instead of its base URL.
+
 - `test_the_units_of_pages_run_again_the_same` — Page or cookie rows change when a URL's write unit is replayed.
 - `test_an_address_keeps_what_does_not_decode` — Display decoding alters an invalid Punycode label, port, invalid UTF-8 or escaped ASCII.
 - `test_an_internal_url_outside_the_scope_is_not_a_page` — An Internal URL outside the Scope is stored as a Page.
