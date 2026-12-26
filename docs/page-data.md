@@ -17,14 +17,20 @@ When the Seed's Redirect Chain settles, the Crawl updates Scope membership and t
 
 ## Analysed and non-analysed Pages
 
-A Page is *analysed* when the Crawl parsed it (`urls.parsed` = 1): its status is 2xx and its body was read in full. Only an analysed Page has values in the columns that come from its HTML, such as its titles and headings. A Page that is not analysed, such as a 404 or a redirect, has NULL in them; the columns that come from the URL and its response are set for every Page. When the Page extractor or the Link extractor fails on an analysed Page (`urls.parse_error` = `extractor_error`, with `parse_error_message` naming it), only the columns that extractor derives from the HTML are NULL, and the Page still has its `pages` row and its `links` rows. For the Link extractor, those are the `anchor_text`, `alt_text` and `link_position` of every Link, and the `hreflang` and `media` of the Links in the HTML; what a Link takes from Link discovery stays set.
+A Page is *analysed* when the Crawl parsed it (`urls.parsed` = 1). This requires a
+2xx response, a complete decoded body and successful Page preparation. A truncated
+body, unsupported content coding, worker crash or parse timeout leaves `parsed` at 0.
+The foreground `linx crawl` result counts analysed Pages in `pages`.
+[`linx summary`](contracts/summary.md) counts all `pages` rows in `totals.pages`.
+
+Only an analysed Page has values in the columns that come from its HTML, such as its titles and headings. A Page that is not analysed, such as a 404 or a 3xx redirect, has NULL in them. It keeps its URL and response data. When the Page extractor or the Link extractor fails on an analysed Page (`urls.parse_error` = `extractor_error`, with `parse_error_message` naming it), only the columns that extractor derives from the HTML are NULL, and the Page still has its `pages` row and its `links` rows. For the Link extractor, those are the `anchor_text`, `alt_text` and `link_position` of every Link, and the `hreflang` and `media` of the Links in the HTML. What a Link takes from Link discovery stays set.
 
 ## NULL, empty and zero
 
 The columns follow the conventions of [schema.md](schema.md#conventions):
 - NULL means not measured, or not applicable: an HTML column of a Page that is not analysed, an element the HTML does not have, or a column that a later release fills.
 - The empty string is an element that is present but empty, such as `<title></title>`.
-- 0 is a measured zero: a count of an analysed Page is 0 or more, and NULL only when the Page extractor failed on it.
+- 0 is a measured zero. For example, `title_count` is 0 when the Page extractor found no title and NULL when it did not run or failed. [Inlink counts](#link-counts) stay NULL until their post-crawl pass runs.
 
 ## Decoding
 
@@ -40,7 +46,7 @@ Labels are those of the WHATWG Encoding Standard, and an unknown label is skippe
 
 The *text* of an element, such as a heading, is its text nodes in document order, with character references decoded. The content of `script`, `style`, `noscript`, `template`, `iframe`, `svg` and `math` elements is left out, since it is no text that the Page shows. A `br` element, and the start and end of every block-level element (such as `p`, `div`, `li` or `td`; the spec lists them all), give a break, so `<h1>Hello<br>World</h1>` reads `Hello World`, while an inline element such as `span` joins the text around it.
 
-Every text column is whitespace-normalised, and breaks become spaces: each run of ASCII whitespace (tab, line feed, form feed, carriage return and space) becomes one space, and ASCII whitespace at either end is removed. A no-break space is text, so it is kept. A length is counted in Unicode code points of the normalised text.
+For normalised text such as titles, headings and meta descriptions, breaks become spaces. Each run of ASCII whitespace (tab, line feed, form feed, carriage return and space) becomes one space, and ASCII whitespace at either end is removed. A no-break space is text, so it is kept. A length is counted in Unicode code points of the normalised text. Attributes such as `declared_language` are only trimmed.
 
 ## Elements of the HTML
 
@@ -81,8 +87,8 @@ exclude = ["nav", "header", "footer"] # the default
 ```
 
 - **Roots.** With `include` empty, `<body>` is the only root. Otherwise the roots are the elements that an `include` selector matches and that no other match encloses, so an `<article>` inside a matched `<main>` is read once. Each root's text is a block of its own.
-- **Exclusions.** Everything inside a root is in the Content Area, except an element that an `exclude` selector matches and everything inside it.
-- **A list replaces the default.** Setting `exclude` in `openlinx.toml` replaces the whole default list, and `exclude = []` counts the whole `<body>`.
+- **Exclusions.** An `exclude` selector removes the matched element and its entire subtree, even if an `include` selector matches that element or a descendant.
+- **A list replaces the default.** Setting `exclude` in `openlinx.toml` replaces the whole default list. With the default `include = []`, setting `exclude = []` counts the whole `<body>`.
 - **Invalid selectors** stop the Crawl before any request, with `settings_invalid` and the key `content_area.include` or `content_area.exclude`.
 - **Recorded.** The Crawl records the values it used under `content_area` in its config. They apply to the Crawls started after a change, never to Pages already stored.
 
@@ -114,7 +120,7 @@ The Content Area text is read as [Text](#text) is, block by block.
 
 ## Text Ratio
 
-`text_ratio_pct` compares the text of the whole `<body>`, without Content Area exclusions, with the length of the decoded HTML document in characters, so a Page heavy in markup and scripts has a low ratio.
+`text_ratio_pct` is 100 times the length of the normalised text of the whole `<body>`, without Content Area exclusions, divided by the length of the decoded HTML document in characters. It is NULL when the decoded document is empty.
 
 ## Declared language
 
@@ -139,14 +145,15 @@ The structured-data columns count the items a Page declares in JSON-LD and Micro
 ## Values of the response and of `urls`
 
 - **Copies of `urls`.** `content_type`, `status_code`, `response_time_ms`, `size_bytes`, `transferred_bytes`, `content_encoding` and `crawl_depth` repeat the URL's row, and `crawl_timestamp` repeats its `fetched_at`. They are written in the URL's own unit, so they always agree.
-- **Content decoding and sizes.** The Fetcher measures both size columns from the Page's own response across content decoding; `content_encoding` keeps the header that explains their difference. The Page handler copies all three values independently of HTML extraction, so a failed Page extractor preserves them. The column definitions are in [schema.md](schema.md#table-pages).
+- **Content decoding and sizes.** `transferred_bytes` counts body bytes read before decoding, including the last chunk read. The 20 MiB cap applies separately to the transferred body and each decoding stage. If any exceeds it, `urls.body_truncated` is 1 and `size_bytes` is NULL. Otherwise `size_bytes` is the complete decoded size, or NULL for an unsupported coding. `content_encoding` joins repeated Content-Encoding headers in order. A failed Page extractor preserves all three values.
+- **Timing.** `response_time_ms` measures the recorded attempt through the end of the body read. For a truncated body the measurement ends when the Fetcher stops reading.
 - **Reason phrase.** `status` is the reason phrase the server sent, such as `Nicht Gefunden`. A status line without one, such as `HTTP/1.1 429`, gets the phrase that the IANA HTTP Status Code Registry gives the code, here `Too Many Requests`, from a copy of the registry kept with the code, so it does not change with the Python that ran the Crawl. A code the registry leaves unassigned or lists as unused, such as 299 or 418, gives NULL.
 
 ## Robots directives
 
-`meta_robots` and `x_robots_tag` hold the directives as the Page sent them, normalised and joined by the robots directives parser that the Crawl itself uses to decide what to follow. Their `_noindex` and `_nofollow` flags are that parser's verdicts, so a column never disagrees with what the Crawl did. The parser decides which tokens count, so `none` counts as both, and which `X-Robots-Tag` values name another crawler, so `otherbot: noindex` does not count.
+`meta_robots` and `x_robots_tag` hold all the respective directives, normalised and joined in order. The `_noindex` and `_nofollow` flags reflect the directives that apply to the Crawl's robots user-agent token. For example, `none` sets both flags. An `X-Robots-Tag` for another crawler stays in the text but does not set the flags. `--follow-nofollow` lets the Crawl follow hyperlinks without changing the recorded directives.
 
-The `X-Robots-Tag` columns are set for every Page, since every response can carry the header; the meta columns only for an analysed Page.
+The `X-Robots-Tag` flags are set for every Page. Without the header, `x_robots_tag` is NULL and both flags are 0. The meta flags are set only for analysed Pages.
 
 ## Redirects
 
@@ -166,11 +173,12 @@ Refresh targets come from the Crawl core's discovered Links. A Refresh that name
 
 A Page declares its canonical URL in two ways: a `<link rel="canonical" href="...">` that the HTML parser puts in `<head>`, and a `Link: <...>; rel="canonical"` response header. A `<link>` after an element that ends `<head>` for the parser, such as an `<img>` or stray text, lands in `<body>`: it is still stored as a Link but declares nothing, a common mistake that the canonical columns show.
 
-`canonical_url` is set only when every declaration names one URL, so a Page whose HTML and header disagree has none. `canonical_relative` reads the `href` as written, after the spaces the URL parser ignores, so `/b` is relative and ` https://example.test/b` is not. An `href` that resolves to no URL makes no declaration.
+Only analysed Pages have canonical columns populated. `canonical_count` counts all resolved declarations, including duplicates. `canonical_url` is set when they name exactly one distinct URL, so a Page whose HTML and header disagree has none. `canonical_relative` is 1 if any canonical element in `<head>` uses a relative `href`. It ignores leading C0 controls and spaces, so `/b` is relative and ` https://example.test/b` is absolute. An `href` that resolves to no URL makes no declaration.
 
 ## Pagination, AMP and mobile alternate
 
-These columns hold the targets of Links that Link discovery finds, by the Link type of their `rel`:
+These columns are populated only for analysed Pages, including the columns for
+`Link` headers. The targets come from Link discovery.
 - `rel_next_1` and `rel_prev_1`: the first `<link rel="next">` and `<link rel="prev">` (or `rel="previous"`) of the HTML; `http_rel_next_1` and `http_rel_prev_1` the same in `Link` headers.
 - `amphtml_link_element`: the first `<link rel="amphtml">`.
 - `mobile_alternate_link`: the first `<link rel="alternate" media="...">` without `hreflang`, such as a separate mobile site's.
@@ -192,7 +200,8 @@ A search engine first has to be allowed to fetch the URL, then needs a usable re
 
 `links` has one row for each Link that the Crawl's Link discovery found in a response, keyed by the URL of that response (`source_url_id`) and the Link's `ordinal` there, from 1: the `Link` and `Refresh` header Links first, in the order received, then the document's in document order. The target is a URL id; join `urls` on `target_url_id` for its text and whether it is Internal. See [schema.md](schema.md#table-links) for each column.
 
-- **What Link discovery decides.** Which references are Links, their type, their target, where they were declared (`declared_in`: `head` or `body` as the parser builds them, or `http_header`), the element and attribute they came from, their `rel` tokens, and which targets the Crawl requests. Every discovered Link gets a row, whether or not the Crawl requests its target: a `nofollow` hyperlink is stored, and its target has a `urls` row. A malformed or non-http(s) reference is no Link and has no row.
+- **What Link discovery decides.** Which references are Links, their type, their target, where they were declared (`declared_in` is `head` or `body` as the parser builds them, or `http_header`), the element and attribute they came from, and their `rel` tokens. Every discovered Link gets a row, including a `nofollow` hyperlink, and its target has a `urls` row. A malformed or non-http(s) reference is no Link and has no row.
+- **Following a Link.** `links.followed` records whether the Link type and nofollow policy call for a request. Scope, robots.txt and depth limits can still prevent it. Another Link can also lead to the same target. Join `urls.id = links.target_url_id` and read `urls.fetch_state` for the target's outcome.
 - **What Page data adds.** The `anchor_text` of a hyperlink, the `alt_text` of an `<img>`, the `hreflang` and `media` of alternate Links, and the `link_position`, all read from the same parse of the Page, so the HTML is never parsed twice. These are NULL for a header Link, which has no element, except the `hreflang` of a header Link, which is its `hreflang` parameter.
 - **Which responses have Links.** An analysed Page has its header Links and its document's. Any other in-Scope 2xx response, such as a PDF or a Page too large to analyse, has its header Links only, so a PDF's `Link: <...>; rel="canonical"` is stored. Other responses, such as a redirect or a 404, have no Links in `links`.
 - **Link position.** `link_position` reads elements only, so a site that marks its menu with a class rather than `nav` gets `content` for it, and the `[content_area]` settings do not change it.
@@ -206,27 +215,31 @@ The link counts count `hyperlink` Links whose source is a Page, nofollow include
 
 ## Crawl Depth and Folder Depth
 
-- **`crawl_depth`** is the Crawl Depth that the Crawl records in `urls`: the fewest followed Links from a Seed. The Crawl gets it by finishing each depth before it starts the next, so it does not depend on the order responses arrive in. The one exception: a URL that a Resource Link such as an `<img src>` reached, which turns out to be an HTML Page and answers late, may record the URLs it finds a level or two deeper. A URL skipped beyond `--max-depth` is the target of `links` rows but has no `pages` row, since it got no response.
+- **`crawl_depth`** repeats the [Crawl Depth](crawling.md#crawl-depth) in `urls`. Seeds start at 0, each followed Link adds 1 and HTTP redirects keep the same depth. A late HTML response reached through a Resource Link can reveal a shorter path. Queued and in-flight URLs can take that depth. Already fetched URLs keep their recorded depth. The Crawl can request Resources one level beyond `--max-depth`. A URL skipped for `max_depth` has no `pages` row.
 - **`folder_depth`** counts the non-empty segments of the path of `address`: `/` is 0, `/blog/` is 1 and `/blog/post.html` is 2. The query, a trailing slash and an empty segment add none, and an escaped `/` (`%2F`) stays inside its segment.
 
 ## Cookies
 
 A Page's cookies are the `Set-Cookie` headers of its response, one `cookies` row each. They come from the response, not the HTML, so a Page that is not analysed, such as a redirect, has its cookies too.
 
-A header is read as RFC 6265 asks of a browser: attribute names match in any letter case, a repeated attribute takes its last value, except that a `Domain`, `Expires` or `Max-Age` whose value does not parse is ignored, and a column without a valid value is NULL instead of failing the Page.
+Attribute names match in any letter case. A repeated attribute takes its last value, except that `Domain`, `Expires` and `Max-Age` use the last valid value. Missing or invalid values for these attributes give NULL. The `secure`, `http_only` and `partitioned` flags are 1 when present and 0 otherwise. A missing `=` in the first part or a comma in the name gives an empty cookie name.
 
 Page data never holds a cookie's value, only its name and attributes, since a value can be a session token that lets anyone who reads the Crawl file sign in as the crawler.
 
 ## Columns of later releases
 
-Some columns exist from v0.1 and are NULL, never 0, until the release that measures them, so that release changes no table and a query written now keeps working. Each one's description starts with `Filled from v<major>.<minor>. `, naming that release:
+Some columns exist in v0.1 and stay NULL until measured. Each one's description
+starts with `Filled from v<major>.<minor>. `, naming the planned release.
+In v0.1, [`origins.http_version`](crawling.md#origins) records the origin's
+offered capability when measured. Crawl requests use HTTP/1.1.
+The per-Page copy is planned for v0.2.
 - **v0.2:** the SERP pixel widths `title_1_width_px`, `title_2_width_px` and `meta_description_2_width_px`; `syllable_count`, `flesch_reading_ease` and `readability`; `detected_language`; `link_score`; and `http_version`, a copy of the origin's.
 - **v0.3:** `closest_similarity_pct` and `near_duplicate_count`; `structured_data_error_count` and `structured_data_warning_count`.
 - **v1.1, with JavaScript rendering:** `js_cookie_count`, `unique_js_inlinks` and `unique_js_outlinks`, and `links.html_source`.
 
 ## Stored HTML
 
-`page_sources` exists from v0.1 and holds no rows, since v0.1 stores no HTML. From v0.2, a Crawl started with HTML storage on has one row per Page, with the encoding the Page was decoded with and its body as a zstd frame; see [schema.md](schema.md#table-page_sources).
+`page_sources` exists in v0.1 and holds no rows, since v0.1 stores no HTML. The v0.2 plan is one row per Page for Crawls started with HTML storage on, with the encoding the Page was decoded with and its body as a zstd frame. See [schema.md](schema.md#table-page_sources).
 
 ## The two address forms
 
