@@ -12,7 +12,12 @@ from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Redirect, Site, Status
 from tests.fixture_site.server import ServerHandle
 from tests.support.cli import CRAWL_PROCESS_TIMEOUT, run_cli, run_cli_process
-from tests.support.skill import check_upgrade_advice, installed_instructions
+from tests.support.skill import (
+    check_upgrade_advice,
+    install_project_skill,
+    installed_instructions,
+    skill_section,
+)
 from tests.support.workspace import TempWorkspace
 
 
@@ -49,9 +54,8 @@ def recipe_crawl(
     assert crawl.exit_code == 0, crawl.stderr
     assert crawl.json()["state"] == "completed"
     crawl_id = crawl.json()["crawl_id"]
-    result = run_cli("skill", "install", "--project", "--target", "codex")
-    assert result.exit_code == 0, result.stderr
-    references = temp_workspace.root / ".agents/skills/openlinx/references"
+    folder = install_project_skill(temp_workspace.root)
+    references = folder / "references"
     return site, crawl_id, references
 
 
@@ -148,14 +152,11 @@ def test_schema_version_is_stated(recipe_crawl: tuple[ServerHandle, str, Path]) 
 
 @pytest.fixture
 def install_section(temp_workspace: TempWorkspace) -> str:
-    result = run_cli("skill", "install", "--target", "codex", "--project")
-    assert result.exit_code == 0, result.stderr
+    install_project_skill(temp_workspace.root)
     return " ".join(installed_instructions(temp_workspace.root, "0.1.0rc1").split())
 
 
-def test_agent_explains_path_and_waits_for_consent_before_any_download(
-    install_section: str,
-) -> None:
+def test_ask_before_installing(install_section: str) -> None:
     version = install_section.index("linx --version")
     notice = re.search(r"scripts (?:can|may) (?:change|modify) the user PATH", install_section)
     consent = re.search(
@@ -173,7 +174,7 @@ def test_agent_explains_path_and_waits_for_consent_before_any_download(
         assert consent.end() < install_section.index(command)
 
 
-def test_agent_checks_for_a_newer_uv_tool_even_when_linx_is_off_path(install_section: str) -> None:
+def test_newer_uv_tool_outside_path(install_section: str) -> None:
     check, update = install_section.split("linx skill install", 1)
     inventory = check.index("uv tool list --no-cache")
     assert check.index("linx --version") < inventory < check.index("uv tool dir --bin")
@@ -184,7 +185,9 @@ def test_agent_checks_for_a_newer_uv_tool_even_when_linx_is_off_path(install_sec
     assert re.search(
         r"(?:Use|Run) (?:its|the selected CLI's) absolute path for (?:every|each) command", check
     )
-    assert "uv tool install" in update
+    skip = re.search(r"(?:Skip|Omit) the CLI installation commands", update)
+    assert skip
+    assert skip.end() < update.index("uv tool install")
 
 
 def test_agent_verifies_the_installed_tool_outside_path(install_section: str) -> None:
@@ -193,7 +196,7 @@ def test_agent_verifies_the_installed_tool_outside_path(install_section: str) ->
     assert re.search(r"(?:by|using) (?:its|the) absolute path", after_install)
 
 
-def test_agent_offers_a_skill_update_in_place_only_after_consent(install_section: str) -> None:
+def test_newer_cli_leaves_the_skill_in_place(install_section: str) -> None:
     check_upgrade_advice(install_section)
     update, _, _ = install_section.partition("linx skill install")
     assert re.search(r"(?:same|existing) target and scope", update)
@@ -203,15 +206,73 @@ def test_agent_offers_a_skill_update_in_place_only_after_consent(install_section
 
 @pytest.fixture
 def installed_skill(temp_workspace: TempWorkspace) -> str:
-    install = run_cli("skill", "install", "--target", "codex", "--project")
-    assert install.exit_code == 0, install.stderr
-    return (temp_workspace.root / ".agents/skills/openlinx/SKILL.md").read_text(encoding="utf-8")
+    folder = install_project_skill(temp_workspace.root)
+    return (folder / "SKILL.md").read_text(encoding="utf-8")
 
 
 def _section(skill: str, heading: str) -> str:
-    _, marker, rest = skill.partition(f"\n## {heading}\n")
-    assert marker, heading
-    return " ".join(rest.partition("\n## ")[0].split())
+    return " ".join(skill_section(skill, heading).split())
+
+
+def test_quick_check_order(installed_skill: str) -> None:
+    quick = _section(installed_skill, "Quick check")
+    crawl = quick.index("linx crawl")
+    assert "--max-urls <requests>" in quick[crawl:].split("`", 1)[0]
+    answer = re.search(r"(?:Answer|Reply) in chat without building a Report", quick)
+    assert answer
+    assert crawl < quick.index("linx summary") < quick.index("linx issues") < answer.start()
+
+
+def test_section_crawl_flags(installed_skill: str) -> None:
+    section = _section(installed_skill, "Section Crawl check")
+    assert "--scope subfolder" in section
+    assert "--include" in section
+    assert "link metrics are partial" in section
+
+
+def test_operator_gives_a_url_request_budget(installed_skill: str) -> None:
+    large = _section(installed_skill, "Large Crawl")
+    assert "`linx crawl <url> --detach --max-urls N`" in large
+    assert re.search(
+        r"Workspace sets `max_urls = 100` and the user asks for 500 URL requests, "
+        r"(?:pass|use) `--max-urls 500`",
+        large,
+    )
+
+
+def _check_whole_scope(large: str) -> None:
+    assert (
+        "whole Scope without an explicit budget, check `[crawl].max_urls` "
+        "in the selected Workspace before running `linx crawl <url> --detach`" in large
+    )
+    assert "Check the final `state` and `stop_reason` before reporting" in large
+
+
+def test_whole_scope_with_a_workspace_budget(installed_skill: str) -> None:
+    large = _section(installed_skill, "Large Crawl")
+    _check_whole_scope(large)
+    assert "Before launch, tell the user about any configured limit" in large
+    assert "with `max_urls = 100`, the Crawl may stop after 100 URL requests" in large
+    assert "Omit `--max-urls` to use that Workspace budget" in large
+    assert "`stopped` with `max_urls` means the Crawl stopped at the budget" in large
+
+
+def test_whole_scope_with_no_configured_budget(installed_skill: str) -> None:
+    large = _section(installed_skill, "Large Crawl")
+    _check_whole_scope(large)
+    assert "With no configured limit, omit `--max-urls`" in large
+    assert "`completed` with a null stop reason means the Crawl exhausted its frontier" in large
+
+
+def test_continue_at_a_higher_budget_in_the_selected_workspace(installed_skill: str) -> None:
+    large = _section(installed_skill, "Large Crawl")
+    assert "Keep the same Workspace for every follow-up Command." in large
+    assert "pass the same `--workspace`" in large.lower()
+    assert re.search(
+        r"`max_urls` as the stop reason, agree (?:on )?a higher URL request budget "
+        r"with the user before running `linx resume --crawl <id> --max-urls <higher>`",
+        large,
+    )
 
 
 def test_large_crawl_finds_a_named_workspace_without_local_markers(installed_skill: str) -> None:
@@ -440,9 +501,8 @@ def test_flags_of_skill_install(temp_workspace: TempWorkspace) -> None:
     assert "--force" in option["description"]
     assert not list(temp_workspace.root.iterdir())
 
-    install = run_cli("skill", "install", "--target", "codex", "--project")
-    assert install.exit_code == 0, install.stderr
-    reference = temp_workspace.root / ".agents/skills/openlinx/references/commands.md"
+    folder = install_project_skill(temp_workspace.root)
+    reference = folder / "references/commands.md"
     commands = reference.read_text(encoding="utf-8")
     section = commands.split("## linx skill install\n", 1)[1].split("\n## ", 1)[0]
     target = '`--target` (choice). Default `"all"`. Accepted values `claude`, `codex`, `all`.'
@@ -534,15 +594,11 @@ def test_large_crawl_followups_use_the_selected_workspace_and_resume_budget(
     assert (first.json()["state"], first.json()["stop_reason"]) == ("stopped", "max_urls")
     crawl = ("--crawl", first.json()["crawl_id"])
 
-    installed = run_cli("skill", "install", "--project", "--target", "codex")
-    assert installed.exit_code == 0, installed.stderr
-    skill = (temp_workspace.root / ".agents/skills/openlinx/SKILL.md").read_text(encoding="utf-8")
+    folder = install_project_skill(temp_workspace.root)
+    skill = (folder / "SKILL.md").read_text(encoding="utf-8")
     large = skill.split("## Large Crawl\n", 1)[1].split("\n## ", 1)[0]
-    assert "Keep the same Workspace for every follow-up Command." in large
-    assert "pass the same `--workspace`" in large.lower()
     resume = re.search(r"`linx (resume --crawl <id> --max-urls <higher>)`", large)
     assert resume is not None
-    assert re.search(r"`max_urls`.*?agree (?:on )?a higher URL request budget", large, re.S)
 
     wrong = run_cli("status", *crawl)
     assert wrong.exit_code == 4

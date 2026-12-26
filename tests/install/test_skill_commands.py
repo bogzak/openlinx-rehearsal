@@ -28,9 +28,7 @@ def _check_downloads(section: str, version: str) -> None:
     )
 
 
-def test_only_the_agent_passes_unattended_options_to_the_tagged_scripts(
-    temp_workspace: TempWorkspace,
-) -> None:
+def test_one_liners_for_every_os_v0_1(temp_workspace: TempWorkspace) -> None:
     result = run_cli("skill", "install", "--target", "codex", "--project")
     assert result.exit_code == 0, result.stderr
     section = installed_instructions(temp_workspace.root, "0.1.0rc1")
@@ -49,7 +47,7 @@ def test_only_the_agent_passes_unattended_options_to_the_tagged_scripts(
 
 
 @pytest.mark.slow
-def test_another_wheel_stamps_its_version_on_all_three_install_commands(
+def test_stamp_selects_another_candidate(
     temp_workspace: TempWorkspace, newer_wheel: tuple[Path, str]
 ) -> None:
     wheel, version = newer_wheel

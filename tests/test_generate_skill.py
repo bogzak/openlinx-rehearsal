@@ -17,10 +17,18 @@ from openlinx.skill.stamp import read_stamp
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Site
 from tests.support.cli import run_cli
-from tests.support.skill import check_upgrade_advice
+from tests.support.skill import check_upgrade_advice, skill_files
 from tests.support.workspace import TempWorkspace
 
 _ROOT = Path(__file__).resolve().parents[1]
+_SKILL_FILES = {
+    "SKILL.md",
+    "references/commands.md",
+    "references/columns.md",
+    "references/rules.md",
+    "references/sql-schema.md",
+    "references/recipes.md",
+}
 
 
 def _generate(destination: Path, cwd: Path) -> subprocess.CompletedProcess[bytes]:
@@ -32,14 +40,6 @@ def _generate(destination: Path, cwd: Path) -> subprocess.CompletedProcess[bytes
         check=False,
         timeout=30,
     )
-
-
-def _tree(root: Path) -> dict[str, bytes]:
-    return {
-        path.relative_to(root).as_posix(): path.read_bytes()
-        for path in root.rglob("*")
-        if path.is_file()
-    }
 
 
 def _command_items(*args: str) -> list[dict[str, Any]]:
@@ -59,16 +59,9 @@ def test_generation_uses_current_metadata_and_is_deterministic(tmp_path: Path) -
         result = _generate(destination, destination.parent)
         assert result.returncode == 0, result.stderr.decode("utf-8")
 
-    files = _tree(first)
-    assert files.keys() == {
-        "SKILL.md",
-        "references/commands.md",
-        "references/columns.md",
-        "references/rules.md",
-        "references/sql-schema.md",
-        "references/recipes.md",
-    }
-    assert files == _tree(second)
+    files = skill_files(first)
+    assert files.keys() == _SKILL_FILES
+    assert files == skill_files(second)
     for content in files.values():
         assert b"\r" not in content
         assert b"home-alice" not in content
@@ -261,36 +254,48 @@ def test_script_output_equals_the_installed_skill(
     assert installed.exit_code == 0, installed.stderr
     destination = tmp_path / ".claude/skills/openlinx"
     assert (destination / "SKILL.md").is_file()
-    files = _tree(destination)
-    assert files == _tree(recipe_tree)
+    files = skill_files(destination)
+    assert files == skill_files(recipe_tree)
     for name, content in files.items():
         assert content.endswith(b"\n"), name
         assert not content.endswith(b"\n\n"), name
 
 
 @pytest.mark.slow
-def test_regeneration_replaces_generated_copy_and_keeps_foreign_folder(tmp_path: Path) -> None:
-    target = tmp_path / "openlinx"
+def test_stale_files_are_removed(tmp_path: Path) -> None:
+    target = tmp_path / "gen"
     result = _generate(target, tmp_path)
     assert result.returncode == 0, result.stderr.decode("utf-8")
-    expected = _tree(target)
+    expected = skill_files(target)
+    assert expected.keys() == _SKILL_FILES
     (target / "SKILL.md").write_bytes(
         b"---\nmetadata: {generator: openlinx, version: '0.0.1'}\n---\n"
     )
     (target / "stale.md").write_bytes(b"old generated content")
+    (target / "references/old.md").write_bytes(b"old reference")
 
     result = _generate(target, tmp_path)
 
     assert result.returncode == 0, result.stderr.decode("utf-8")
-    assert _tree(target) == expected
-    foreign = tmp_path / "notes"
+    assert skill_files(target) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [("notes.txt", b"Keep my notes"), ("SKILL.md", b"hand-made Skill")],
+    ids=["notes", "hand-made-skill"],
+)
+@pytest.mark.slow
+def test_foreign_folder_is_kept(tmp_path: Path, name: str, content: bytes) -> None:
+    foreign = tmp_path / "gen"
     foreign.mkdir()
-    (foreign / "SKILL.md").write_bytes(b"hand-made Skill")
+    (foreign / name).write_bytes(content)
+
     result = _generate(foreign, tmp_path)
 
     assert result.returncode == 1
     assert str(foreign) in result.stderr.decode("utf-8")
-    assert _tree(foreign) == {"SKILL.md": b"hand-made Skill"}
+    assert skill_files(foreign) == {name: content}
 
 
 @pytest.mark.parametrize(
@@ -308,11 +313,11 @@ def test_generation_refuses_ambiguous_owner(tmp_path: Path, metadata: bytes) -> 
     foreign.mkdir()
     (foreign / "SKILL.md").write_bytes(b"---\nmetadata:\n" + metadata + b"---\nManual content\n")
     (foreign / "notes.md").write_bytes(b"Keep local edits\r\n")
-    previous = _tree(foreign)
+    previous = skill_files(foreign)
 
     result = _generate(foreign, tmp_path)
 
-    assert _tree(foreign) == previous
+    assert skill_files(foreign) == previous
     assert result.returncode == 1
     assert result.stdout == b""
     assert str(foreign) in result.stderr.decode("utf-8")
