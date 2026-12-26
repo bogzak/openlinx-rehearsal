@@ -147,6 +147,11 @@ def test_package_requires_one_value_in_powershell(
         error, hint, usage = result.stderr.splitlines()
         assert error.startswith("error:")
         assert "-Package" in error
+        if arguments.count("-Package") > 1:
+            assert re.search(r"\b(?:duplicate|repeated|more than once)\b", error, re.I)
+        else:
+            assert re.search(r"\b(?:missing|requires|needs|expected)\b", error, re.I)
+            assert not re.search(r"\b(?:duplicate|repeated|more than once)\b", error, re.I)
         assert hint.startswith("hint: ")
         assert usage.startswith("usage: ")
     assert direct.stdout == ""
@@ -316,6 +321,28 @@ def test_powershell_help(powershell: str, profile: dict[str, str]) -> None:
     assert r"%USERPROFILE%\.openlinx" in data
     assert "project .openlinx" in data
     assert re.search(r"\b(stays?|remains?|is kept|is preserved) until you (delete|remove)\b", data)
+    assert _profile_tree(home) == before
+
+
+def test_tool_bin_cannot_write_into_an_existing_skill(
+    powershell: str, profile: dict[str, str]
+) -> None:
+    home = Path(profile["USERPROFILE"])
+    skill = home / ".claude/skills/openlinx"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("My edits", encoding="utf-8")
+    env = {**profile, "UV_TOOL_BIN_DIR": str(skill)}
+    before = _profile_tree(home)
+    args = ("-File", str(SCRIPT), "-NoSkill", "-NoModifyPath")
+    preview = _run(powershell, env, *args, "-DryRun")
+    assert preview.returncode == 0, (preview.stdout, preview.stderr)
+    assert "Skill" in preview.stdout
+    assert "https://" not in preview.stdout
+    assert "uv tool install" not in preview.stdout
+    blocked = _run(powershell, env, *args)
+    assert blocked.returncode == 1, (blocked.stdout, blocked.stderr)
+    assert "Skill" in blocked.stderr
+    assert "==> Install uv" not in blocked.stdout
     assert _profile_tree(home) == before
 
 

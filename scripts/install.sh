@@ -302,6 +302,12 @@ inside_home() (
         [ -n "$target" ] || return 1
     done
     CDPATH='' cd -P "$target" 2>/dev/null || return 1
+    # uv can write into an existing Skill even when Skill installation was declined.
+    for skill in "$profile/.agents/skills/openlinx" "$profile/.claude/skills/openlinx"; do
+        [ -d "$skill" ] || continue
+        root=$(CDPATH='' cd -P "$skill" && printf '%s.' "$PWD") || return 1
+        case "$PWD/" in "${root%.}/"*) return 3 ;; esac
+    done
     case "$PWD/" in "$profile/"*) return 0 ;; esac
     return 1
 )
@@ -309,6 +315,8 @@ inside_home() (
 check_destination() {
     inside_home "$2" && return 0
     case $? in
+        3) report_blocker "$1 would write into an existing OpenLinx Skill" \
+                "set $1 to a directory outside the Skill under your home directory" ;;
         2) destination_error="$1 has a path component that is not a directory" ;;
         *) destination_error="$1 must be within the user profile" ;;
     esac

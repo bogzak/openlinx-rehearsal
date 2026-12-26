@@ -503,6 +503,19 @@ def test_bootstrap_plan_rejects_bin_outside_home(
     assert_destination_error(error, hint, "UV_TOOL_BIN_DIR")
 
 
+def test_tool_bin_cannot_write_into_an_existing_skill(
+    installer_env: dict[str, str], isolated_home: Path
+) -> None:
+    skill = isolated_home / ".agents/skills/openlinx"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("My edits", encoding="utf-8")
+    installer_env["UV_TOOL_BIN_DIR"] = str(skill)
+    error, hint = bootstrap_blocker(installer_env, "--no-skill", "--no-modify-path")
+    assert "Skill" in error
+    assert "UV_TOOL_BIN_DIR" in hint
+    assert "outside" in hint
+
+
 def test_bootstrap_plan_rejects_zsh_startup_outside_home(
     installer_env: dict[str, str], isolated_home: Path
 ) -> None:

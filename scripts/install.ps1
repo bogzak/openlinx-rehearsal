@@ -129,10 +129,22 @@ function Find-UnsafeDirectory {
     }
 }
 
+function Assert-OutsideSkill([string]$Directory) {
+    $path = [IO.Path]::GetFullPath($Directory).TrimEnd('\') + '\'
+    foreach ($agent in '.agents', '.claude') {
+        $skill = [IO.Path]::Combine($env:USERPROFILE, $agent, 'skills', 'openlinx')
+        if ($path.StartsWith("$skill\", [StringComparison]::OrdinalIgnoreCase) -and
+            [IO.Directory]::Exists($skill)) {
+            throw 'choose a uv directory outside the existing OpenLinx Skill'
+        }
+    }
+}
+
 function Get-UvDirectory([string]$UvPath, [string[]]$Arguments) {
     $directory = & $UvPath @Arguments 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $directory) { throw "cannot read uv $Arguments" }
     if (-not (Test-ProfilePath $directory)) { throw "uv $Arguments must stay inside the user profile" }
+    Assert-OutsideSkill $directory
     return $directory
 }
 
@@ -149,11 +161,14 @@ function Get-InstallLayout([string]$UvPath) {
         $bin = if ($env:UV_TOOL_BIN_DIR) { $env:UV_TOOL_BIN_DIR } else { $userBin }
         $tools = if ($env:UV_TOOL_DIR) { $env:UV_TOOL_DIR } else { "$env:APPDATA\uv\tools" }
         if (-not (Test-ProfilePath "$uvBin\uv.exe")) { throw 'unsafe uv installation path' }
+        Assert-OutsideSkill $uvBin
+        Assert-OutsideSkill $bin
     }
     $tool = [IO.Path]::Combine($tools, 'openlinx')
     if (-not (Test-ProfilePath $tool) -or -not (Test-ProfilePath "$bin\linx.exe")) {
         throw 'OpenLinx must stay inside the user profile'
     }
+    Assert-OutsideSkill $tool
     return [pscustomobject]@{ UvBin = $uvBin; Bin = $bin; Tool = $tool }
 }
 

@@ -304,7 +304,11 @@ and TLS access to `https://example.com/`.
 
 For each detected agent, the POSIX installer offers to add the missing
 [Skill](skill.md) to your user profile. It leaves existing Skills and
-project copies alone. On Linux and macOS, the installer checks again before
+project copies alone. Both scripts refuse to install the CLI inside an
+existing user Skill. Keep the uv tool and bin folders separate from the
+Skill folders, even when skipping the Skill.
+
+On Linux and macOS, the installer checks again before
 calling `linx skill install` and skips the Skill if the destination now exists.
 If the destination appears after that check, `--require-missing` preserves it.
 The installer reports the conflict and exits with code 1 without retrying.
