@@ -47,6 +47,12 @@ the [6 December source baseline](https://github.com/openlinx/openlinx/tree/c0162
 
 ### Fixed
 
+- [Doctor](docs/doctor.md#package) detects SQLite builds that lack the JSON
+  functions used by Rules and Resume, even when the version supports `STRICT`.
+- The [Skill](docs/skill.md) recognises named Workspaces outside a project.
+  Its SQL examples check whether a Rule is enabled and explain how a Page's
+  encoding affects Link queries. An outdated Skill in a home folder produces
+  one notice when that folder is also the current directory.
 - A detached Crawl starts even when the Workspace contains `openlinx.py`.
   Resume of an external copy avoids suggesting an unrelated Workspace
   for credentials, including when a symbolic link points to the copy.

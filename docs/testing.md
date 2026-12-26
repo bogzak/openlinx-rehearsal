@@ -45,6 +45,13 @@ A `covered` row confirms that a matching test was collected. The workflow tests 
 tasks 3.1, 5.1 and 5.2 exercise local checks. Task 5.4 still requires evidence for the
 approved revision, including the native runs and the authorized release checks.
 
+For the [080 Skill specification](../openspec/changes/080-add-agent-skill/specs/agent-skill/spec.md),
+the same command with `--release 0.1` reports one external scenario as `missing`
+and exits 1. [Task 7.8](../openspec/changes/080-add-agent-skill/tasks.md)
+compares the committed Skill with the generator at the release tag. Keep the
+`verify-skill` result for that revision. The local release guard checks that a
+stale copy blocks a release. It cannot certify the tagged copy.
+
 ## Seams
 
 A seam is a public interface where behaviour is observed without reaching inside. Tests are written only at these seams, which were agreed with the maintainer on 2026-09-27:

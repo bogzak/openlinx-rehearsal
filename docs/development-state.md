@@ -20,6 +20,10 @@ still open. The [review fixes](../CHANGELOG.md#fixed) cover installer and
 CLI selection, query output, request timing, Page extraction and Crawl recovery.
 Focused Linux checks include an installed wheel, a detached Crawl with an
 `openlinx.py` file in the Workspace and Resume of an external copy.
+[Doctor](doctor.md#package) reported a package failure against SQLite 3.37.0
+without JSON support and passed against the same version with JSON enabled.
+The installed Skill checks cover the budget of a named Workspace, enabled
+Rules in SQL recipes and the outdated-Skill notice in a detached Crawl.
 The [Page guards](../openspec/changes/030-add-page-data/design.md#guard-tests-without-scenarios)
 passed on Linux. Tasks 030.11.8 and 030.4.15 still require the integrated check.
 The historical CI results below cover earlier revisions.
