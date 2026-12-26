@@ -38,10 +38,10 @@ Group 1 is the benchmark, run against `020`'s in-process executor. Groups 2–4 
 
 ## 2. Page preparation in worker processes
 
-- [ ] 2.1 [3+6] Drive "Pages are parsed outside the crawl process".
+- [x] 2.1 [3+6] Drive "Pages are parsed outside the crawl process".
 
   Done when: the pool executor in `openlinx.crawl.pages.parse_pool` implements `020`'s `PageExecutor.prepare(url, response)` with its own `spawn` workers, one Page per worker at a time; each worker starts with the settings snapshot and the registered extractors, and a work item carries only the URL and its response (design D1); extractors and handlers are unchanged.
-- [ ] 2.2 [CLI] Drive "The number of parse workers is reported" and "In-process Crawl reports no parse workers".
+- [x] 2.2 [CLI] Drive "The number of parse workers is reported" and "In-process Crawl reports no parse workers".
   Check `crawl_started.data.parse_workers` against the default count from D1 (including
   the 62-worker limit on Windows before Python 3.13) and `0` for `--in-process`.
   `psutil` is a runtime dependency for `openlinx.crawl.pages.parse_pool` and
@@ -53,24 +53,31 @@ Group 1 is the benchmark, run against `020`'s in-process executor. Groups 2–4 
 
 ## 3. Bounded queue and crash containment
 
-- [ ] 3.1 [3+6] Drive "Fetching waits for slow parsing". Check the global request cap + 2 × `parse_workers` and the per-host bound of `--concurrency` + 2 × `parse_workers` (design D2).
-- [ ] 3.2 [3+6] Drive "A crashed worker is recorded": a dead worker's one Page is `worker_crashed`, and the worker is replaced (design D3).
-- [ ] 3.3 [3+6] Drive "The Crawl continues after a worker crash".
-- [ ] 3.4 [3+6] Drive "A Page that takes too long to prepare is recorded": `PREPARE_DEADLINE_SECONDS`, from the moment a worker takes the Page; the worker over it is killed and replaced, and the URL gets `parse_timeout` (design D8).
-- [ ] 3.5 [3+6] Drive "The Crawl continues after a preparation timeout".
-- [ ] 3.6 [3+6] Drive "Other Pages are not charged for a preparation timeout".
+- [x] 3.1 [3+6] Drive "Fetching waits for slow parsing". Check the global request cap + 2 × `parse_workers` and the per-host bound of `--concurrency` + 2 × `parse_workers` (design D2).
+- [x] 3.2 [3+6] Drive "A crashed worker is recorded": a dead worker's one Page is `worker_crashed`, and the worker is replaced (design D3).
+- [x] 3.3 [3+6] Drive "The Crawl continues after a worker crash".
+- [x] 3.4 [3+6] Drive "A Page that takes too long to prepare is recorded": `PREPARE_DEADLINE_SECONDS`, from the moment a worker takes the Page; the worker over it is killed and replaced, and the URL gets `parse_timeout` (design D8).
+- [x] 3.5 [3+6] Drive "The Crawl continues after a preparation timeout".
+- [x] 3.6 [3+6] Drive "Other Pages are not charged for a preparation timeout".
 - [x] 3.7 Docs: document the queue bound, crash handling and the preparation deadline (its value, and why it is a constant) in `docs/architecture.md`.
 - [ ] 3.8 Review: run the code-review skill on group 3's commits, and refactor during review with the required checks green.
 
+On Linux at `cbfedcdb`, the pool, queue and CLI startup checks passed,
+including worker replacement after a crash or deadline. With two workers
+and a per-host limit of five, an additional run with 50 linked Pages and
+one second of preparation per Page peaked at nine outstanding Pages.
+The three Linux interrupt checks passed. Windows still needs its own
+worker-count, console and process-lifetime checks.
+
 ## 4. Shutdown and Windows consoles
 
-- [ ] 4.1 [Subprocess] Drive "No parse worker outlives a completed Crawl": the owner closes each worker's work socket and joins it (design D4).
+- [x] 4.1 [Subprocess] Drive "No parse worker outlives a completed Crawl": the owner closes each worker's work socket and joins it (design D4).
 - [ ] 4.2 [Subprocess] Drive "An interrupt ends the parse workers": the owner handles the interrupt, and a worker still preparing a Page when the grace period of `020`'s `StopSignal` ends is killed, its URL left `queued`.
 - [ ] 4.2a [Subprocess, Windows in CI] Drive "Ctrl+Break ends the parse tree during Windows bootstrap" with targeted and broadcast events for the guardian, an initial worker and a replacement. Check console isolation, redirected streams, native exit status and Store recovery. Include no-signal and negative controls for inherited consoles and missing early shutdown.
 - [ ] 4.2b [Windows foreground console] Exercise keyboard Ctrl+C and Ctrl+Break during bootstrap and during Page preparation. Check the same interrupt stop, exit bound, window visibility and Store outcome on the exact candidate.
 - [ ] 4.2c [Subprocess, Windows in CI] Hold a child in bootstrap and send a second Ctrl+Break after the first reaches `stopping`. Verify the owner's exit 130, no surviving parse child within 10 seconds, the last committed Store rows, and a fresh two-Page recovery Crawl.
 - [ ] 4.3 [Subprocess, Windows in CI] Drive "Parse workers open no console window (Windows)".
-- [ ] 4.4 Docs: document shutdown and Windows console behaviour, including `CREATE_NO_WINDOW` and Job ownership from process creation, in `docs/architecture.md`.
+- [x] 4.4 Docs: document shutdown and Windows console behaviour, including `CREATE_NO_WINDOW` and Job ownership from process creation, in `docs/architecture.md`.
 - [ ] 4.5 Review: run the code-review skill on group 4's commits, and refactor during review with the required checks green.
 
 ## 5. Change check
