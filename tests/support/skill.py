@@ -4,6 +4,14 @@ import re
 from pathlib import Path
 
 
+def skill_files(folder: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(folder).as_posix(): path.read_bytes()
+        for path in folder.rglob("*")
+        if path.is_file()
+    }
+
+
 def installed_instructions(project: Path, version: str) -> str:
     skill = (project / ".agents/skills/openlinx/SKILL.md").read_text(encoding="utf-8")
     assert f'  version: "{version}"' in skill.split("---\n", 2)[1].splitlines()

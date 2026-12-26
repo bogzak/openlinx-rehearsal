@@ -506,6 +506,10 @@ Shared test code lives in `tests/support/`. `tests/` is a package, so tests impo
 
 ### Skill
 
+The [generation tests](../tests/cli/test_skill_generation.py) check the installed
+tree, metadata, deterministic bytes and line endings across profiles. A Linux
+run exercises the same inputs as Windows. The Windows job supplies evidence
+for profile paths and line endings on that platform.
 [Installation and notices](../tests/cli/test_skill_install.py) exercise the
 public CLI with temporary home and project directories. A fault injected at
 `shutil.rmtree` exercises a filesystem refusal after the Skill is in place,
