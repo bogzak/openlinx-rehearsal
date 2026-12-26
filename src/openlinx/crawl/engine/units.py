@@ -62,9 +62,14 @@ async def unit_of(run: Run, queued: QueuedUrl, decision: ScopeDecision) -> Recor
     # The Seed's Redirect Chain is depth 0: a redirect target keeps its source's depth.
     in_chain = run.seed_chain.holds(queued)
     recorded = await _recorded(run, queued, decision, in_chain)
-    # The chain ended on a URL decided without a response: a failure or a skip. One with a
-    # response ended it in _fetched already.
-    if in_chain and recorded is not None and recorded.result.response is None:
+    # A pause can re-queue the Seed after its robots.txt error is recorded. Leave that
+    # decision to the end of depth 0. A terminal response closed the chain in _fetched.
+    if (
+        in_chain
+        and recorded is not None
+        and recorded.result.response is None
+        and not run.pause.paused
+    ):
         await end_seed_chain(run.context, run.seed_chain, responded=False)
     return recorded
 

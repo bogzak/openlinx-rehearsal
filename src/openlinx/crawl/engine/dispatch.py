@@ -153,6 +153,16 @@ async def run_crawl(
     try:
         while depth is not None:
             await _crawl_depth(run, depth)
+            if run.seed_chain.is_open and not _stopping(run):
+                # The pause may re-queue the Seed, and its redispatch may record a
+                # redirect target after the last frontier read of depth 0.
+                await run.outcomes.settled()
+                await run.pause.ended()
+                if (
+                    not _stopping(run)
+                    and await context.writer.run_async(next_depth(_ABOVE_NO_DEPTH)) == 0
+                ):
+                    continue
             if run.seed_chain.is_open and _closes_the_seed_chain(run):
                 # Keep the existing Scope when the chain has no terminal outcome this run,
                 # for example when the URL limit refused its last request.
