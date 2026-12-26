@@ -130,6 +130,37 @@ def test_crawl_uses_the_applicable_charset_for_page_text_and_links(
     assert [request.path for request in server.requests] == ["/robots.txt", "/", encoded_next]
 
 
+def test_quoted_greater_than_in_meta_keeps_duplicate_pages_together(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    text = "<title>Май</title><p>Йод</p>".encode("cp1251")
+    server = fixture_site(
+        Site(
+            routes={
+                "/": Page(body='<a href="/a">A</a><a href="/b">B</a>'),
+                "/a": Bytes(body=b'<meta charset="windows-1251">' + text, content_type="text/html"),
+                "/b": Bytes(
+                    body=b'<meta data-x=">" charset="windows-1251">' + text,
+                    content_type="text/html",
+                ),
+            }
+        )
+    )
+
+    file = crawl_result(server.url("/"), pages=in_process_page_executor).crawl_file
+
+    assert query(file, "SELECT address, title_1 FROM pages ORDER BY address") == [
+        (server.url("/"), None),
+        (server.url("/a"), "Май"),
+        (server.url("/b"), "Май"),
+    ]
+    assert query(
+        file,
+        "SELECT rule_id, COUNT(*) FROM affected_urls "
+        "WHERE rule_id IN ('exact-duplicate', 'title-duplicate') GROUP BY rule_id ORDER BY rule_id",
+    ) == [("exact-duplicate", 2), ("title-duplicate", 2)]
+
+
 def test_crawl_stores_the_width_of_the_normalised_first_meta_description(
     temp_workspace: TempWorkspace, fixture_site: StartSite
 ) -> None:

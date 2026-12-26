@@ -107,8 +107,12 @@ _CONTENT_TYPE_PARAMETER = re.compile(
 )
 _QUOTED_PAIR = re.compile(r"\\(.)", re.DOTALL)
 _META_PRESCAN_BYTES = 1024
-_COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.DOTALL)
-_META = re.compile(r"<meta[\t\n\x0c\r /]([^>]*)", re.IGNORECASE)
+# Consume comments and whole start tags so neither ">" nor "<meta" inside a quoted
+# attribute changes which declaration we read.
+_PRESCAN = re.compile(
+    r"""<!--.*?(?:-->|\Z)|<([A-Za-z][^\t\n\x0c\r />]*+)((?:[^>"']|"[^"]*"|'[^']*')*)>""",
+    re.DOTALL,
+)
 _SPACES = r"[\t\n\x0c\r ]*"
 _ATTRIBUTE = re.compile(
     rf"""([^\t\n\x0c\r />=]+){_SPACES}(?:={_SPACES}(?:"([^"]*)"|'([^']*)'|([^\t\n\x0c\r >]*)))?"""
@@ -162,9 +166,11 @@ def _content_type_encoding(content_type: str) -> str | None:
 
 
 def _meta_encoding(head: bytes) -> str | None:
-    for meta in _META.finditer(_COMMENT.sub("", head.decode("latin-1"))):
+    for tag in _PRESCAN.finditer(head.decode("latin-1")):
+        if tag[1] is None or tag[1].lower() != "meta":
+            continue
         attributes: dict[str, str] = {}
-        for attribute in _ATTRIBUTE.finditer(meta[1]):
+        for attribute in _ATTRIBUTE.finditer(tag[2]):
             value = attribute[2] or attribute[3] or attribute[4] or ""
             attributes.setdefault(attribute[1].lower(), value)
         label = attributes.get("charset")

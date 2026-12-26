@@ -50,6 +50,16 @@ _CP1251 = "text/html; charset=windows-1251"
         ),
         (b"<metadata charset=koi8-r>\xc3\xa9", None, ("<metadata charset=koi8-r>é", "utf-8")),
         (
+            b"<meta data-x='>' http-equiv=Content-Type content='charset=koi8-r'>\xd6",
+            None,
+            ("<meta data-x='>' http-equiv=Content-Type content='charset=koi8-r'>ж", "koi8-r"),
+        ),
+        (
+            b'<div title="<meta charset=koi8-r>">\xc3\xa9',
+            None,
+            ('<div title="<meta charset=koi8-r>">é', "utf-8"),
+        ),
+        (
             b"<meta charset=nonsense><meta charset=koi8-r>\xd6",
             None,
             ("<meta charset=nonsense><meta charset=koi8-r>ж", "koi8-r"),
