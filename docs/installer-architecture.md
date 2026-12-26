@@ -33,6 +33,7 @@ each shell.
 | Make the CLI reachable | Respect the choice about persistent PATH changes during bootstrap and installation. Show the current-shell instruction when needed. | A startup-file edit can affect future shells while leaving the current shell unable to run the CLI. |
 | Verify the CLI | Run the executable in the bin directory reported by uv. Compare its version to the selected or retained version before running Doctor or offering the Skill. | A different `linx` first on PATH can make a broken install look successful. |
 | Offer the Skill | Check detection and consent in the script. Publish through the installed CLI. | A concurrent install can place local edits in the destination after the last prompt. |
+| Show the next steps | After Doctor and all requested installs succeed, print the verified version, Skill outcomes and [first Crawl examples](installation.md#after-installation). | An existing Skill directory can be empty. Only a successful write in this run warrants an example for the agent. |
 
 ## Keep preview and execution consistent
 

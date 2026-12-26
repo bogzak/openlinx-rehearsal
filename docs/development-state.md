@@ -6,8 +6,9 @@
 [main at 4e319a93](https://github.com/openlinx/openlinx/commit/4e319a93ecf6a53b10bc1899c9293a25faddfb01),
 you can [install the CLI from a GitHub archive](../README.md#install),
 run a detached Crawl, read Issues and SQL while it runs, stop it and resume it.
-This branch adds the PowerShell installer. Both installers still need
-native results for the final candidate.
+This branch adds the PowerShell installer, a [first Crawl guide](cli.md#find-a-command)
+and [next steps after installation](installation.md#after-installation).
+Both installers still need native results for the final candidate.
 For the current product scope see the [Roadmap](../ROADMAP.md#v01-first-public-pre-release).
 
 [Main CI](https://github.com/openlinx/openlinx/actions/runs/51395914061)
@@ -87,7 +88,12 @@ boundaries between shell scripts, uv, the CLI and the release workflow.
    is inactive in this repository. After publication, run the
    [tagged commands](releasing.md#confirm-the-public-commands) on disposable
    Linux, macOS and Windows hosts.
-4. **Acceptance (085.5.4–5.5).** Review the final SHA, tree, checks and
+4. **First run (105).** The [first run tasks](../openspec/changes/105-add-first-run/tasks.md)
+   cover root help and the final installer message. Linux has focused results
+   for terminal help and the sh script with a local wheel. Check the Windows
+   console and both PowerShell hosts during native qualification. The earlier
+   Windows results above predate the final message.
+5. **Acceptance (085.5.4–5.5).** Review the final SHA, tree, checks and
    skipped cases. Confirm tag protection, the `pypi` environment, trusted
    publisher and prerelease settings with the owner before authorizing a
    release. After publication verify both PyPI files and all five GitHub
@@ -105,9 +111,9 @@ runs and group reviews, before recording acceptance.
 |---|---|---|
 | [026 Page preparation](../openspec/changes/026-add-parse-pool/tasks.md) | [10k HTTP run on Links layout C](benchmarks.md#v01-full-pipeline-http-qualification) and [worker shutdown tests](../tests/crawl/test_parse_process_tree.py) | Check worker lifecycle and re-run programmatic interrupts. Exercise Ctrl+C and Ctrl+Break on a physical Windows keyboard during bootstrap and Page preparation (4.2b). |
 | [030 Page data](../openspec/changes/030-add-page-data/tasks.md) | [Layout and Writer results](benchmarks.md), [Inlink publication](../tests/store/test_links.py) and [Issues Pass ordering](../tests/crawl/test_hooks.py) | Match atomic publication and recovery to 11.8. Complete reviews 4.15 and 4.17. |
-| [050 queries](../openspec/changes/050-add-query-and-segments/tasks.md) | [Issue cursors](../tests/cli/test_issue_list_cursor.py), [query contracts](../tests/cli/test_query_contract.py) and [SQL](../tests/cli/test_sql.py) | Reconcile 1.13, 1.16, 3.22–3.23, 5.25 and 7.14 with native results. Check SQL error precedence at zero timeout and finish 6.4 and 8.6. |
+| [050 queries](../openspec/changes/050-add-query-and-segments/tasks.md) | [Issue cursors](../tests/cli/test_issue_list_cursor.py), [query contracts](../tests/cli/test_query_contract.py) and [SQL error precedence at zero timeout](../tests/cli/test_sql.py) | Reconcile 1.13, 1.16, 3.22–3.23, 5.25 and 7.14 with native results. Finish 6.4 and 8.6. |
 | [060 Crawl control](../openspec/changes/060-add-crawl-control/tasks.md) | [Detached Crawl through Resume](../tests/cli/test_detach.py) and [concurrent Resume](../tests/cli/test_resume_contention.py) | Verify recovery, ownership, terminal states and concurrent controls on each required platform. Review groups 0–6 for v0.1. |
-| [080 Skill and Doctor](../openspec/changes/080-add-agent-skill/tasks.md) | [Installer preservation tests](../tests/install/test_sh_skill.py), [Skill installation](../tests/cli/test_skill_install.py) and [Doctor network checks](../tests/cli/test_doctor_network.py) | Cover a competing directory at the final rename (2.8f/g), native paths and locks. Run the final Quick check in authorized Claude Code and Codex clients (12.1a). |
+| [080 Skill and Doctor](../openspec/changes/080-add-agent-skill/tasks.md) | [Installer preservation tests](../tests/install/test_sh_skill.py), [Skill installation](../tests/cli/test_skill_install.py) and [Doctor network checks](../tests/cli/test_doctor_network.py) | Linux covered the final rename race. Check macOS, Windows, filesystems without exclusive rename (2.8f/g), native paths and locks. Run the final Quick check in authorized Claude Code and Codex clients (12.1a). |
 
 The D6 comparison (026.5.1) is deferred. Both 500,000-URL runs and tuning
 follow publication. MCP is scoped to v0.1.1. List and Sitemap modes,

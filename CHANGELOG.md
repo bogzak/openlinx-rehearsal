@@ -7,6 +7,9 @@ the [6 December source baseline](https://github.com/openlinx/openlinx/tree/c0162
 
 ### Added
 
+- Run `linx` in a terminal for a [one-screen guide](docs/cli.md#find-a-command).
+  Full help remains available through pipes and files. Both installers now
+  suggest a [first Crawl](docs/installation.md#after-installation) after success.
 - [Install from a local wheel](docs/installation.md#install-from-a-local-bundle)
   on Linux, macOS and Windows. Preview the changes with `--dry-run` in sh
   or `-DryRun` in PowerShell. Both installers check the installed CLI

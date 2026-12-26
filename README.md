@@ -31,6 +31,9 @@ or [install the Skill](docs/skill.md) for your agent.
 
 If you already have the installer and wheel, you can
 [install from a local bundle](docs/installation.md#install-from-a-local-bundle).
+The scripts in this checkout finish with the verified version, Doctor and
+Skill results and [commands for a first Crawl](docs/installation.md#after-installation).
+You decide when to start it.
 
 After publication, you can also install from GitHub Releases with
 [curl](docs/installation.md#download-after-publication) or
@@ -38,6 +41,10 @@ After publication, you can also install from GitHub Releases with
 or use [PyPI](docs/installation.md#pypi-after-publication).
 
 ## Using OpenLinx
+
+Run `linx` or `linx --help` in a terminal to see the Commands. The current
+checkout groups them on one screen with examples for a first Crawl.
+Use `linx crawl --help` for all options of that Command.
 
 The [Quick start](docs/quickstart.md) includes a tiny local site and the
 expected output. With that site running and `linx` on PATH, use a separate

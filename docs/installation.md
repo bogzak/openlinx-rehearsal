@@ -32,6 +32,35 @@ In Windows PowerShell 5.1 or PowerShell 7, run
 Open a new terminal and run `linx --version`. Expect `OpenLinx 0.1.0rc1`.
 See [Troubleshooting](#troubleshooting) if the command fails.
 
+## After installation
+
+The sh and PowerShell scripts in this checkout finish a successful install
+with the version they verified and `Doctor  Passed`. If uv kept a newer
+version, that version appears here. Follow the printed PATH instruction
+first if you want to use the current terminal.
+
+The Skill result tells you what happened for each detected agent.
+`Installed` means the script added the Skill. `Preserved` means it left
+an existing destination untouched. `Skipped` means you declined, disabled
+or deferred installation. If the script found neither agent, it says
+`No agent detected`. A sample request for your agent appears only when
+this run installed a Skill.
+
+The scripts print these examples and leave the first Crawl to you. Replace
+`https://example.com/` with a site you have permission to crawl. Run the
+Commands in the same folder to read the summary and Issues from that Crawl.
+
+```sh
+linx crawl https://example.com/ --max-urls 10
+linx summary --format table
+linx issues --format table
+linx --help
+```
+
+For a local example with known results, follow the [Quick start](quickstart.md).
+A dry run prints only the plan. If installation or Doctor fails, follow
+the diagnostic and check the [exit code](#exit-codes).
+
 ## Linux and macOS
 
 ### Download after publication

@@ -102,6 +102,11 @@ does not add it to the direct test seams.
 | `tests/js/` | 9, the Report script |
 | `tests/` | the repository's own guards: dependencies, naming, line endings, [docs links and installer check boundaries](../tests/test_docs_links.py), isolation |
 
+The [first Crawl guide tests](../tests/cli/test_help_terminal.py) run both
+scripts on a POSIX terminal. The [Windows test](../tests/cli/test_help_windows.py)
+reads the rendered lines from a private 40-column console. Both installers
+share the [final message assertions](../tests/install/first_run.py).
+
 The [live Status tests](../tests/crawl/test_status.py) read a heartbeat during a
 Crawl with a fake clock. The [Status timing tests](../tests/crawl/test_status_timings.py)
 check elapsed time and average rate across runs stored in SQLite.

@@ -19,6 +19,23 @@ An unknown id returns `rule_not_found` and directs you to `linx rules list`.
 
 `linx doctor` checks the installation, Workspace and reachability of a Crawl target. See the [Doctor guide](doctor.md) for all check results and suggested fixes.
 
+## Find a Command
+
+Run `linx` or `linx --help` in a terminal for the first Crawl guide. It
+shows the version, three examples and all top-level Commands in four
+groups. The examples show how to limit a Crawl to 10 URLs and read the
+summary and Issues. Help makes no network requests and starts no Crawl.
+Use `openlinx` if another tool owns the name `linx`. The examples and
+usage line follow the name you typed.
+
+On a narrow terminal the guide uses the shorter Seed `example.com`,
+which defaults to HTTPS. Only the name at the top can use colour.
+`NO_COLOR` disables colour and `TERM=dumb` selects the plain name.
+
+For the full reference, redirect `linx --help > help.txt` or pipe it to
+another program. An individual Command always has full help, for example
+`linx crawl --help`. For machine-readable output, run `linx commands`.
+
 ## stdout and stderr
 
 | Stream | Carries |
@@ -28,8 +45,8 @@ An unknown id returns `rule_not_found` and directs you to `linx rules list`.
 
 - **UTF-8 bytes and `\n`** on every OS, whatever the console code page or `PYTHONIOENCODING`. Non-ASCII characters are written as themselves, never as `\u` escapes.
 - **Nothing on stdout when a document or list Command fails.** Its result is written only when the Command ends, so a failure leaves stdout empty. A rows Command is the exception by design: each row is written as it is made, so the rows before a failure stay on stdout and the error follows on stderr. So is a Command whose result describes the failed outcome: it prints that result, then the error.
-- **Plain text** appears in three places only, all on stdout with exit code 0:
-  - `--help`, on the tool or on any Command. Its usage line names the script that ran, `linx` or `openlinx`, and `linx` under `python -m openlinx`; a Crawl records the same name first in `command_argv`. Hints always name `linx`.
+- **Help and version** write text to stdout and exit with code 0.
+  - `--help` works on the tool or on any Command. Its usage line names the script that ran, `linx` or `openlinx`, and `linx` under `python -m openlinx`. A Crawl records the same name first in `command_argv`. Diagnostic hints always name `linx`.
   - `linx` with no arguments, which prints the same as `linx --help`
   - `linx --version`, which prints `OpenLinx <version>`
 - **`--format`** chooses the format of the result. Each Command supports the formats that `linx commands` lists for it. Any other format fails with `invalid_value`, and the hint lists the Command's formats. Errors stay JSON whatever `--format` says.
