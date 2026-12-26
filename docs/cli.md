@@ -120,7 +120,11 @@ restart that query without `--cursor`.
 {"level":"error","code":"invalid_cursor","message":"The cursor was not made by this request, or it was altered.","hint":"Pass the next_cursor of the same request, or leave out --cursor to start again.","details":{}}
 ```
 
-With `jsonl` and `table` there is no envelope. When more items exist than were printed, the info line `more_items` on stderr gives the `total` and the `next_cursor`. With `--limit 0` it is the only place the total appears, and its `next_cursor` is `null`. With `--format jsonl --limit 2`:
+With `jsonl` and `table` there is no envelope. When more items exist than were
+printed, the info line `more_items` on stderr gives the `total` and the
+`next_cursor`. With `--limit 0` this line reports the count even when
+no items match. Its `next_cursor` is `null`. For example, `--format jsonl --limit 2`
+can produce the following notice.
 
 ```json
 {"level":"info","code":"more_items","message":"2 of 5 items printed.","hint":"Pass --cursor with details.next_cursor for the next page.","details":{"total":5,"next_cursor":"eyJ2Ijo0LCJxIjoiMzBiZDUwNzRkMzlkZmY4MSIsImsiOlsyLCI5MjViZjk4YzE1MzRlMGRjNTVhMjM1NjRlYzQwNzA5NDBlOGM4MTM0ZGY2NGRlMWQwMTA4NjY3YTJhOWQyMjkwIl19"}}

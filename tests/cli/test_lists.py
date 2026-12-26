@@ -8,6 +8,7 @@ import pytest
 from tests.support.app import example_app
 from tests.support.cli import run_cli
 from tests.support.crawl_store import crawl_store
+from tests.support.crawls import create_any_crawl
 from tests.support.workspace import TempWorkspace
 
 
@@ -232,6 +233,22 @@ def test_count_only_as_lines_still_gives_the_total() -> None:
         "more_items",
         {"total": 5, "next_cursor": None},
     )
+
+
+@pytest.mark.parametrize("output_format", ["jsonl", "table"])
+def test_empty_list_reports_zero_only_with_limit_zero(
+    temp_workspace: TempWorkspace, output_format: str
+) -> None:
+    crawl = create_any_crawl(temp_workspace)
+    args = ("pages", "--crawl", str(crawl.path), "--format", output_format)
+    listed = run_cli(*args)
+    counted = run_cli(*args, "--limit", "0")
+
+    assert (listed.exit_code, listed.stderr) == (0, b"")
+    assert counted.exit_code == 0, counted.stderr
+    assert [(line["code"], line["details"]) for line in counted.stderr_json_lines()] == [
+        ("more_items", {"total": 0, "next_cursor": None})
+    ]
 
 
 def test_spaces_and_repeats_in_fields() -> None:
