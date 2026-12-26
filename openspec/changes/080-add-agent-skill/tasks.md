@@ -183,6 +183,7 @@ Keep the Standards and Spec review for every group.
 - [x] 8.9b Drive "Missing Zstd provider names the selected module" (pure-logic seam), including the reinstall hint.
 - [x] 8.10 Drive "SQLite version is reported" (CLI seam), from `sqlite3.sqlite_version`.
 - [x] 8.11 Drive "SQLite older than 3.37" (pure-logic seam), with the package check's decision over a literal SQLite version.
+- [ ] 8.11a Drive "SQLite without working JSON functions" with literal probe results at the pure-logic seam and exercise the in-memory query with the running SQLite library.
 - [x] 8.12 Drive "Not on PATH" (CLI seam).
 - [x] 8.13 Drive "A different linx comes first" (pure-logic seam), with the path check's decision over a literal command path and version.
 - [ ] 8.14 Drive "Windows executable" (CLI seam, as a real subprocess in the Windows CI job).

@@ -96,7 +96,7 @@ The `python` check SHALL report the running Python version and interpreter path 
 ### Requirement: Package check
 The `package` check SHALL report the installed package version and install location in `details.version` and `details.location`. It SHALL try to import the compiled dependencies that a Crawl needs, including `aiohttp`, `selectolax`, `msgspec` and the Fetcher's Zstd provider. For supported Python versions, the Zstd provider is `backports.zstd` on 3.12 and 3.13, and `compression.zstd` on 3.14. Only the selected provider affects the check.
 
-The check SHALL also report the version of the SQLite library that the running Python links in `details.sqlite_version`. Crawl files use `STRICT` tables, which require SQLite 3.37 or later. The status SHALL be `ok` when all required modules import and SQLite is 3.37 or later. Otherwise the status SHALL be `fail`, the message SHALL name each module that failed to import and the SQLite version if it is too old, and the hint SHALL be `uv tool install --python 3.14 --reinstall openlinx`.
+The check SHALL also report the version of the SQLite library that the running Python links in `details.sqlite_version`. Crawl files use `STRICT` tables, which require SQLite 3.37 or later. The status SHALL be `ok` when all required modules import, SQLite is 3.37 or later and its required JSON functions work. Otherwise the status SHALL be `fail` and the hint SHALL be `uv tool install --python 3.14 --reinstall openlinx`. The message SHALL name each module that failed to import, the SQLite version if it is too old and SQLite JSON support if its check failed.
 
 #### Scenario: Version of the installed package
 - **WHEN** `linx doctor` runs in the test environment
@@ -121,8 +121,13 @@ The check SHALL also report the version of the SQLite library that the running P
 - **THEN** `details.sqlite_version` of the `package` check equals the test interpreter's `sqlite3.sqlite_version`
 
 #### Scenario: SQLite older than 3.37
-- **WHEN** the `package` check is evaluated with every dependency imported, once for SQLite `3.36.0` and once for SQLite `3.37.0`
+- **WHEN** the `package` check is evaluated with every dependency imported, once for SQLite `3.36.0` and once for SQLite `3.37.0`, both with working JSON functions
 - **THEN** the statuses are `fail` and `ok`, and the message of the `fail` contains `SQLite 3.36.0`
+
+#### Scenario: SQLite without working JSON functions
+- **GIVEN** all required modules import and SQLite is `3.37.0`
+- **WHEN** any of `json`, `json_array`, `json_each`, `json_extract`, `json_group_array` or `json_object` is unavailable or the JSON query gives the wrong result
+- **THEN** the `package` check reports `fail`, its message identifies SQLite JSON support and its hint is `uv tool install --python 3.14 --reinstall openlinx`
 
 ### Requirement: PATH check
 The `path` check SHALL look up the `linx` command on PATH (`linx.exe` on Windows), run it with `--version`, and report the result in `details.command_path` and `details.command_version`. Its status SHALL be:

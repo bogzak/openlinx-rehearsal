@@ -144,12 +144,17 @@ The agent guidance section is called Guardrails, because Rule is a glossary term
 - **Structure:** each check is a small function returning `{id, status, message, hint, details}`. A registry fixes the order. `status` and `counts` are derived from the checks.
 - **Decision logic is pure.** It can be tested with literal inputs at the pure-logic seam:
   - the Python range
-  - the import results and the SQLite version of the `package` check
+  - the import results, SQLite version and SQLite JSON probe result of the `package` check
   - the version comparison of the `path` check
   - the journal-mode outcome of the `wal` check
   - the Skill statuses
 
   Only the thin probes around it touch the system.
+- **SQLite JSON support** depends on the library build. A single query on a
+  private in-memory connection constructs, iterates, aggregates and reads JSON
+  with the functions used by a Crawl. A SQLite error or an unexpected result
+  fails the check. Close the connection immediately. This leaves Workspace
+  files and the report fields unchanged.
 - **Exit codes** follow `010-add-workspace-and-cli-contract`.
   - A failed check is a partial result: the report goes to stdout, and exactly one `doctor_checks_failed` error diagnostic goes to stderr, with exit code 1.
   - A bad `--url` is a usage error (2), with nothing on stdout.

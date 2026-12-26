@@ -47,7 +47,7 @@ AI agents are OpenLinx's main users, but a CLI alone does not tell an agent when
 - **New Command `linx doctor [--url <url>]`.** It runs diagnostic checks. Each check reports a status (`ok`, `warn` or `fail`), a message and a hint.
   - It checks:
     - the Python version
-    - the package and its compiled dependencies, with the SQLite version: reading and writing STRICT tables needs 3.37 or later
+    - the package and its compiled dependencies, including SQLite 3.37 or later for STRICT tables and the SQLite JSON functions that a Crawl uses
     - `linx` on PATH
     - the Workspace
     - WAL support
