@@ -67,10 +67,14 @@ sort keys are ordered by `address` unless it already appears in the sort.
 
 `--limit` sets the window size and `--limit 0` returns the count alone.
 Pass `next_cursor` as `--cursor` with the same Crawl, filter and sort to read
-the next window. Page and Issue cursors belong to the selected crawl file.
-When switching to a copy, restart without `--cursor` even if both files share
-the same Crawl ID. Use `--format jsonl` or `--format table` to change the
+the next window. Use `--format jsonl` or `--format table` to change the
 default JSON output.
+
+Page and Issue cursors belong to the selected crawl file. When switching to
+a copy, restart without `--cursor` even if both files share the same Crawl ID.
+Older cursors identified the Crawl by ID alone and cannot distinguish copies.
+If an older cursor still passes the query and ordering checks, you can continue
+on the original file. The next cursor is bound to that file.
 
 The default unfiltered order seeks on the `pages_address` index. A filter
 or a non-default sort can scan the Pages for each window. An Inlink sort

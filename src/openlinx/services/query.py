@@ -78,13 +78,13 @@ def issue_list(
     priority = _filter_values(priorities, "--priority", get_args(Priority.__value__))
     category = _filter_values(categories, "--category", get_args(RuleCategory.__value__))
     crawl_file = _crawl_file(request)
-    selection = {"crawl": _cursor_scope(crawl_file), "type": types, "priority": priority}
+    selection = {"type": types, "priority": priority}
     if category:
         selection["category"] = category
-    bound = fingerprint(ISSUES, selection)
+    bound, legacy = _cursor_fingerprints(ISSUES, crawl_file, selection)
     # Check the cursor before a live read runs the enabled Rules.
     if cursor is not None:
-        decode_cursor(cursor, bound)
+        decode_cursor(cursor, bound, legacy_fingerprint=legacy)
     with reading_selected(crawl_file) as connection:
         items = ordered_issues_in(
             connection,
@@ -100,6 +100,7 @@ def issue_list(
         limit=limit,
         cursor=cursor,
         fingerprint=bound,
+        legacy_fingerprint=legacy,
         fields=chosen,
         order_digest=order_digest,
     )
@@ -126,11 +127,13 @@ def issue_detail(
     expression = parse(where) if where is not None else None
     order = _page_order(sort) if sort else (SortKey("unique_inlinks", descending=True),)
     crawl_file = _crawl_file(request)
-    bound = _page_fingerprint(
-        "issue_detail", {"crawl": _cursor_scope(crawl_file), "rule_id": rule_id}, where, sort
+    bound, legacy = _cursor_fingerprints(
+        "issue_detail", crawl_file, {"rule_id": rule_id}, where, sort
     )
     # Earlier Issue detail cursors carried only the URL, without inlink state.
-    after = None if cursor is None else decode_page_cursor(cursor, bound, 1)
+    after = None
+    if cursor is not None:
+        after = decode_page_cursor(cursor, bound, 1, legacy_fingerprint=legacy)
 
     with reading_selected(crawl_file) as connection:
         rule, total, items, anchor = issue_detail_in(
@@ -167,8 +170,10 @@ def pages(
     expression = parse(where) if where is not None else None
     order = _page_order(sort)
     crawl_file = _crawl_file(request)
-    bound = _page_fingerprint(PAGES, {"crawl": _cursor_scope(crawl_file)}, where, sort)
-    after = None if cursor is None else decode_page_cursor(cursor, bound, len(order))
+    bound, legacy = _cursor_fingerprints(PAGES, crawl_file, {}, where, sort)
+    after = None
+    if cursor is not None:
+        after = decode_page_cursor(cursor, bound, len(order), legacy_fingerprint=legacy)
 
     with reading_selected(crawl_file) as connection:
         total, items, anchor = pages_in(
@@ -189,23 +194,28 @@ def _page_order(sort: tuple[SortKey, ...]) -> tuple[SortKey, ...]:
     return tuple(order_by_column.values())
 
 
-def _cursor_scope(selected: CrawlFile) -> tuple[str, str]:
-    """Two files with the same Crawl id can acquire different Pages after Resume."""
+def _cursor_fingerprints(
+    command: str,
+    selected: CrawlFile,
+    selection: dict[str, Any],
+    where: str | None = None,
+    sort: tuple[SortKey, ...] = (),
+) -> tuple[str, str]:
+    """Write file-bound cursors and read earlier cursors bound only to the Crawl ID."""
     identity = selected.identity
     if identity is None:
         raise RuntimeError("Query selection requires a verified Crawl file.")
     # File ids can exceed the JSON encoder's integer range on Windows.
-    return selected.id, f"{identity.device}:{identity.inode}"
-
-
-def _page_fingerprint(
-    command: str, selection: dict[str, Any], where: str | None, sort: tuple[SortKey, ...]
-) -> str:
+    scope = selected.id, f"{identity.device}:{identity.inode}"
+    filters = selection.copy()
     if where is not None:
-        selection["where"] = where
+        filters["where"] = where
     if sort:
-        selection["sort"] = [(key.column, key.descending) for key in sort]
-    return fingerprint(command, selection)
+        filters["sort"] = [(key.column, key.descending) for key in sort]
+    return (
+        fingerprint(command, {**filters, "crawl": scope}),
+        fingerprint(command, {**filters, "crawl": selected.id}),
+    )
 
 
 def sql_query(request: QueryRequest, statement: str, *, limit: int, timeout: float) -> "SqlResult":
