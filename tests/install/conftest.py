@@ -81,7 +81,8 @@ def _versioned_wheel(tmp_path_factory: pytest.TempPathFactory, version: str) -> 
         shutil.copytree(
             ROOT / folder, source / folder, ignore=shutil.ignore_patterns("__pycache__")
         )
-    for name in ("README.md", "LICENSE"):
+    (source / "docs").mkdir()
+    for name in ("docs/package.md", "LICENSE"):
         shutil.copy2(ROOT / name, source / name)
     project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     (source / "pyproject.toml").write_text(

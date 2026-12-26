@@ -323,6 +323,26 @@ python scripts/smoke_release.py --tag "$env:TAG" --installer pwsh `
 
 Use `--installer powershell` to select Windows PowerShell 5.1.
 
+On one of these hosts, check the
+[switch from the GitHub archive](installation.md#switch-from-the-github-archive)
+in a separate disposable profile. Run `linx` from the directory
+reported by `uv tool dir --bin`.
+
+1. Use the [release checkout's README](../README.md#install) to install
+   the `4e319a93` archive. Confirm that `linx --help` in a terminal has no
+   `First Crawl` section. Run `linx skill install --target claude`, edit
+   `SKILL.md` and save a copy of the user Skill for comparison.
+2. Preview the verified installer with `--dry-run` or `-DryRun`. The default
+   plan should omit `uv tool install`. Add `--package openlinx==0.1.0rc1`
+   or `-Package openlinx==0.1.0rc1` and check for `--reinstall`. Neither
+   preview should change the CLI or Skill.
+3. To reinstall from PyPI, keep the explicit pin and remove only the
+   preview flag. Record exit 0, a passing Doctor and `Preserved` for Claude
+   Code. Verify that every Skill file still matches the saved copy,
+   including the edit. Both builds report
+   `OpenLinx 0.1.0rc1`, so the installer can say `linx is already up to date`.
+   Confirm that `linx --help` in the same terminal now shows `First Crawl`.
+
 If a public command fails, keep the working archive command in the README.
 Record the affected host, URL, status and diagnostic. Compare the downloaded
 files with the build outputs again and notify the release owner. Leave the

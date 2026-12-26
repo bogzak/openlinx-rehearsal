@@ -247,7 +247,9 @@ use `exit $LASTEXITCODE` immediately afterward to pass the result to the parent.
 
 ## PyPI after publication
 
-Once `0.1.0rc1` is available on PyPI, use uv to install the OpenLinx CLI.
+If you installed the GitHub archive with uv, follow the
+[steps to switch to PyPI](#switch-from-the-github-archive).
+For a fresh install once `0.1.0rc1` is available on PyPI, run
 
 ```sh
 uv tool install --python 3.14 'openlinx==0.1.0rc1'
@@ -261,6 +263,33 @@ pipx install --python 3.14 'openlinx==0.1.0rc1'
 
 Use double quotes around the package specifier in Windows Command Prompt.
 Run `linx --version` to check the installation.
+
+### Switch from the GitHub archive
+
+The GitHub archive at `4e319a93` and the release candidate both report
+`OpenLinx 0.1.0rc1`. By default, the installer keeps the archive. An
+explicit pin tells uv to reinstall and can replace a newer version.
+
+Once the package is on PyPI and the GitHub Release is public, save
+`install.sh` or `install.ps1` from the `v0.1.0rc1` release and review it.
+Use the same uv tool directory and make sure uv uses PyPI. From the
+folder containing the script, preview the change for your platform.
+
+| Platform | Preview |
+|---|---|
+| Linux or macOS | `sh ./install.sh --dry-run --package openlinx==0.1.0rc1` |
+| Windows PowerShell 5.1 or PowerShell 7 | `.\install.ps1 -DryRun -Package openlinx==0.1.0rc1` |
+
+The preview downloads nothing and makes no changes. Check for
+`--reinstall openlinx==0.1.0rc1` and resolve any [errors in the plan](#exit-codes).
+To proceed, repeat the command without `--dry-run` or `-DryRun`. The installer
+preserves existing Skills, including local edits. It may offer to install
+missing Skills.
+
+The installer can still print `linx is already up to date` after reinstalling
+because the version stayed the same. Follow any printed PATH instructions and run
+`linx --help` directly in a terminal. The new CLI shows the
+[First Crawl guide](cli.md#find-a-command).
 
 ## Why Python 3.14
 

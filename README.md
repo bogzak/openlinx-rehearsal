@@ -26,6 +26,9 @@ uv tool install --python 3.14 'openlinx @ https://github.com/openlinx/openlinx/a
 
 Check that `linx --version` prints `OpenLinx 0.1.0rc1`. The archive and the
 newer unpublished candidate in this checkout report the same version.
+When the release is available, follow the
+[archive upgrade instructions](docs/installation.md#switch-from-the-github-archive)
+to replace the archive even if the version number matches.
 If your shell cannot find `linx`, run `uv tool update-shell` and open a new terminal.
 You can then [try a two-Page Crawl](docs/quickstart.md#start-a-local-site)
 or [install the Skill](docs/skill.md) for your agent.

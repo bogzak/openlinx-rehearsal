@@ -1,12 +1,14 @@
-"""Check installer commands as readers see them in the guide."""
+"""Check public install examples and the project description shown on PyPI."""
 
 import os
 import re
 import subprocess
 import sys
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
+from packaging.metadata import Metadata
 
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Site
@@ -26,6 +28,19 @@ def test_readme_installs_the_candidate_from_github_in_one_command() -> None:
         f"uv tool install --python 3.14 'openlinx @ {archive}'"
     ]
     assert "docs/installation.md#download-after-publication" in install
+
+
+@pytest.mark.slow
+def test_wheel_description_omits_the_temporary_archive_install(wheel: Path) -> None:
+    with ZipFile(wheel) as archive:
+        (name,) = (path for path in archive.namelist() if path.endswith(".dist-info/METADATA"))
+        metadata = Metadata.from_email(archive.read(name))
+
+    description = metadata.description
+    assert description
+    assert "/archive/" not in description
+    assert str(metadata.version) not in description
+    assert description == GUIDE.with_name("package.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.slow
