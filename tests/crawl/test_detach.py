@@ -10,6 +10,7 @@ from typing import BinaryIO
 
 import pytest
 
+from openlinx.clock import SystemClock
 from openlinx.output.diagnostics import OpenLinxError
 from openlinx.services.detach import detach_new_crawl, detach_resume
 from openlinx.services.detach_process import spawn_detached
@@ -115,6 +116,7 @@ def test_detached_resume_refuses_an_unsafe_log(temp_workspace: TempWorkspace, ki
     assert target.read_bytes() == before
 
 
+@pytest.mark.slow
 def test_a_new_local_workspace_cannot_redirect_a_detached_crawl(
     temp_workspace: TempWorkspace, fixture_site: StartSite
 ) -> None:
@@ -131,7 +133,7 @@ def test_a_new_local_workspace_cannot_redirect_a_detached_crawl(
     ) -> tuple[subprocess.Popen[bytes], bool]:
         (cwd / "openlinx.toml").write_text("", encoding="utf-8")
         child, job_may_end = spawn_detached(args, environment, cwd, log)
-        # Let the real child finish before the parent's fake clock advances.
+        # Wait for the child to reject the changed Workspace before checking its log.
         try:
             assert child.wait(timeout=PROCESS_TIMEOUT) == 1
         finally:
@@ -141,7 +143,7 @@ def test_a_new_local_workspace_cannot_redirect_a_detached_crawl(
         return child, job_may_end
 
     with pytest.raises(OpenLinxError) as caught:
-        detach_new_crawl(request, FakeClock(start=STARTED_AT), spawn=spawn)
+        detach_new_crawl(request, SystemClock(), spawn=spawn)
     assert caught.value.code == "detach_failed"
     directory = temp_workspace.home / ".openlinx" / "workspaces" / "127.0.0.1" / "crawls"
     [log_file] = directory.glob("*.log")
