@@ -1,6 +1,7 @@
 """Resolve settings from registered tables, the settings file and flag overrides."""
 
 import difflib
+import os
 import re
 import sys
 import tomllib
@@ -21,6 +22,7 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from openlinx.file_open import open_file_no_follow
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.codes import INVALID_VALUE, SETTINGS_INVALID
 from openlinx.output.diagnostics import OpenLinxError
@@ -113,7 +115,7 @@ def load_settings(
     settings_file = effective_settings_file(workspace)
     try:
         # Validate and order diagnostics from the same bytes even if the file is replaced.
-        text = _read_settings_source(settings_file)
+        text = _read_settings_source(settings_file, workspace.managed_root)
         source_file = settings_file if text is not None else None
         source = text or ""
         file_values, positions, unrecovered = _read_toml(source, fields, settings_file)
@@ -193,7 +195,7 @@ def load_settings(
     ) from validation_error
 
 
-def _read_settings_source(path: Path) -> str | None:
+def _read_settings_source(path: Path, root: Path | None) -> str | None:
     # Path.is_file() can suppress access errors. Only a missing file permits defaults.
     try:
         try:
@@ -202,7 +204,11 @@ def _read_settings_source(path: Path) -> str | None:
             return None
         if not S_ISREG(mode):
             raise _invalid(path, "is not a file", [{"key": None, "message": "Not a file."}])
-        data = path.read_bytes()
+        if root is None:
+            data = path.read_bytes()
+        else:
+            with os.fdopen(open_file_no_follow(path, os.O_RDONLY, managed_root=root), "rb") as file:
+                data = file.read()
     except OSError as error:
         problem = {"key": None, "message": error.strerror or "Cannot read the file."}
         raise _invalid(path, "could not be read", [problem]) from error

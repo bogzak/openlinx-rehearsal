@@ -33,7 +33,7 @@ def reserve_id(workspace: Workspace, crawl_id: str) -> bool:
         # The site keeps its own writer claim beside the database for Resume.
         marker = workspace.global_data_dir / "crawls" / f"{crawl_id}.lock"
         try:
-            with create_file_no_follow(marker):
+            with create_file_no_follow(marker, managed_root=workspace.global_data_dir):
                 pass
         except FileExistsError:
             return False

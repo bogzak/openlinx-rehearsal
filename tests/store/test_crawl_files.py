@@ -548,3 +548,37 @@ def test_unwritable_crawls_folder(temp_workspace: TempWorkspace) -> None:
         "workspace_not_writable",
         True,
     )
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "crawls/20260927-140312-k3f9.lock",
+        "workspaces/example.com/crawls/20260927-140312-k3f9.lock",
+        "workspaces/example.com/crawls/20260927-140312-k3f9.log",
+        "workspaces/example.com/crawls/example.com-20260927-140312-k3f9.sqlite",
+    ],
+)
+def test_replacing_the_crawls_folder_cannot_redirect_a_new_crawl(
+    temp_workspace: TempWorkspace, relative: str
+) -> None:
+    workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
+    destination = workspace.data_dir / relative
+    folder = destination.parent
+
+    def redirect() -> None:
+        folder.rename(folder.with_name("old"))
+        file_symlink(folder, str(temp_workspace.root), directory=True)
+
+    request = new_crawl(workspace)
+    choice = scripted_choice("k3f9")
+    reservation = (
+        reserve_crawl_log(request, STARTED_AT, choice)
+        if destination.suffix == ".log"
+        else create_crawl(request, FakeClock(start=STARTED_AT), Collected(), choice)
+    )
+    with before_open(destination, redirect), pytest.raises(OpenLinxError) as raised, reservation:
+        pytest.fail("A managed Crawl followed a replaced directory.")
+
+    assert raised.value.code == "workspace_not_writable"
+    assert list(temp_workspace.root.iterdir()) == []

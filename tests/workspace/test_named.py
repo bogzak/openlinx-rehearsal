@@ -227,3 +227,40 @@ def test_a_linked_sibling_does_not_hide_existing_crawls(temp_workspace: TempWork
     with pytest.raises(OpenLinxError) as error:
         named_workspace(home, "other")
     assert error.value.code == "workspace_not_writable"
+
+
+def test_a_site_replaced_at_creation_cannot_redirect_its_files(
+    temp_workspace: TempWorkspace,
+) -> None:
+    workspace = named_workspace(temp_workspace.home, "shop")
+    site = workspace.root
+
+    def redirect() -> None:
+        site.rename(site.with_name("old"))
+        file_symlink(site, str(temp_workspace.root), directory=True)
+
+    with before_open(site / ".gitignore", redirect), pytest.raises(OpenLinxError) as raised:
+        create_data_folder(workspace)
+
+    assert raised.value.code == "workspace_not_writable"
+    assert list(temp_workspace.root.iterdir()) == []
+
+
+def test_an_inherited_settings_link_cannot_be_substituted_at_open(
+    temp_workspace: TempWorkspace,
+) -> None:
+    workspace = named_workspace(temp_workspace.home, "shop")
+    settings = temp_workspace.home / ".openlinx" / "openlinx.toml"
+    settings.parent.mkdir()
+    settings.touch()
+    other = temp_workspace.root / "other.toml"
+    other.write_bytes(b"[crawl]\nmax_urls = 1\n")
+
+    def redirect() -> None:
+        settings.unlink()
+        file_symlink(settings, str(other))
+
+    with before_open(settings, redirect), pytest.raises(OpenLinxError) as raised:
+        load_settings(workspace, default_tables())
+
+    assert raised.value.code == "settings_invalid"

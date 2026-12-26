@@ -50,7 +50,9 @@ def reserve_crawl_log(
                 if not reserve_id(workspace, crawl_id):
                     continue
                 try:
-                    stream = opened.enter_context(create_file_no_follow(log))
+                    stream = opened.enter_context(
+                        create_file_no_follow(log, managed_root=workspace.managed_root)
+                    )
                 except FileExistsError:
                     continue
                 if claim.exists() or has_crawl(workspace, crawl_id):

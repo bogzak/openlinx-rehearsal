@@ -26,7 +26,9 @@ _WINERROR_CANT_RESOLVE_FILENAME = 1921
 
 
 @contextmanager
-def claim_writer(crawl_file: CrawlFile, *, exclusive: bool = False) -> Iterator[Path]:
+def claim_writer(
+    crawl_file: CrawlFile, *, exclusive: bool = False, managed_root: Path | None = None
+) -> Iterator[Path]:
     crawl_path = crawl_file.path
     with _claim_access(crawl_file, exclusive):
         if not exclusive:
@@ -50,7 +52,7 @@ def claim_writer(crawl_file: CrawlFile, *, exclusive: bool = False) -> Iterator[
             if crawl_file.identity is not None:
                 verify_file_identity(crawl_file.path, crawl_file.identity, at=crawl_path)
         lock_path = crawl_path.with_name(f"{crawl_file.id}.lock")
-        fd, existing = _open_lock(lock_path, exclusive)
+        fd, existing = _open_lock(lock_path, exclusive, managed_root)
     with _claim_cleanup(crawl_file, "close", lambda: os.close(fd)):
         with _claim_access(crawl_file, exclusive):
             _verify_lock(lock_path, fd, existing)
@@ -80,14 +82,15 @@ def claim_writer(crawl_file: CrawlFile, *, exclusive: bool = False) -> Iterator[
             yield crawl_path
 
 
-def _open_lock(path: Path, exclusive: bool) -> tuple[int, os.stat_result | None]:
+def _open_lock(path: Path, exclusive: bool, root: Path | None) -> tuple[int, os.stat_result | None]:
     existing = None
     if not exclusive:
         with suppress(FileNotFoundError):
             existing = path.lstat()
     if existing is None:
         try:
-            return open_file_no_follow(path, os.O_RDWR | os.O_CREAT | os.O_EXCL), None
+            flags = os.O_RDWR | os.O_CREAT | os.O_EXCL
+            return open_file_no_follow(path, flags, managed_root=root), None
         except FileExistsError:
             if exclusive:
                 raise
@@ -95,7 +98,7 @@ def _open_lock(path: Path, exclusive: bool) -> tuple[int, os.stat_result | None]
             existing = path.lstat()
     if not _regular_lock(existing):
         raise OSError(errno.EINVAL, "Expected a regular writer claim file with one link", path)
-    return open_file_no_follow(path, os.O_RDWR), existing
+    return open_file_no_follow(path, os.O_RDWR, managed_root=root), existing
 
 
 def _regular_lock(info: os.stat_result) -> bool:

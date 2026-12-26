@@ -27,7 +27,11 @@ class Workspace:
 
     @property
     def is_managed(self) -> bool:
-        return self.is_global or self.global_data_dir is not None
+        return self.managed_root is not None
+
+    @property
+    def managed_root(self) -> Path | None:
+        return self.data_dir if self.is_global else self.global_data_dir
 
 
 def crawl_folders(workspace: Workspace, *, shared: bool = False) -> Iterator[Path]:
