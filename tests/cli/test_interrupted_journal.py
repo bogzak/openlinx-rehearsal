@@ -25,16 +25,21 @@ def _assert_journal_diagnostic(result: CliResult, path: Path) -> None:
     assert error["code"] == "crawl_file_invalid"
     assert error["details"]["file"] == str(path)
     message = error["message"].replace(str(path), "").casefold()
-    assert "no rollback journal" not in message
-    assert re.search(
+    reason = re.search(
         r"\brollback journal (?:that )?(?:requires recovery|needs recovery|must be recovered)\b",
         message,
-    ), message
+    )
+    assert reason, message
+    assert not re.search(r"\b(?:no|not|without)\b[^.;:]*$", message[: reason.start()]), message
     hint = (error["hint"] or "").casefold()
     instruction = r"(?:^|[.;] |and )"
-    keep_pair = rf"{instruction}(?:keep|preserve) [^.]*\b(?:together|intact|pair)\b"
+    keep = re.search(rf"{instruction}(?:keep|preserve) [^.;]*\b(?:together|intact|pair)\b", hint)
+    assert keep, hint
+    kept = set(keep.group().split())
+    names_both = "journal" in kept and not kept.isdisjoint({"file", "database"})
+    assert names_both or kept & {"pair", "both", "them"}, hint
+    assert not re.search(rf"{instruction}(?:delete|discard|remove)\b", hint), hint
     recover_copy = rf"{instruction}(?:recover|restore) (?:only )?a (?:verified|trusted) copy\b"
-    assert re.search(keep_pair, hint), hint
     assert re.search(recover_copy, hint), hint
 
 
