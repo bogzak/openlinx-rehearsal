@@ -192,19 +192,32 @@ def _resolve_paths(path: Path, home: Path) -> tuple[Path, Path]:
 
 
 def recovery_workspace(
-    workspace: Workspace, file: Path, *, explicit: bool = False
+    workspace: Workspace, file: Path, *, home: Path, explicit: bool = False
 ) -> Workspace | None:
-    """Only an explicit choice can associate an external copy with a Workspace."""
-    if not workspace.is_global:
-        return workspace if explicit or file.parent == workspace.crawls_dir else None
-    root = file.parent.parent
-    if (
-        root.parent == workspace.data_dir / "workspaces"
-        and file.parent.name == "crawls"
-        and storage_label(root.name)
-    ):
-        return named_workspace(workspace.root, root.name)
-    return None
+    """Recommend credentials only in settings specific to the selected site."""
+    if workspace.is_global:
+        root = file.parent.parent
+        if (
+            root.parent != workspace.data_dir / "workspaces"
+            or file.parent.name != "crawls"
+            or not storage_label(root.name)
+        ):
+            return None
+        workspace = named_workspace(workspace.root, root.name)
+    elif not explicit and file.parent != workspace.crawls_dir:
+        return None
+
+    # Selecting the global data directory as a local Workspace would put
+    # secrets in the file inherited by every site without its own settings.
+    if workspace.settings_file == _global(home.resolve()).settings_file:
+        return None
+    try:
+        info = workspace.settings_file.lstat()
+    except FileNotFoundError:
+        return workspace
+    except OSError:
+        return None
+    return workspace if S_ISREG(info.st_mode) and info.st_nlink == 1 else None
 
 
 def target_workspace(*, cwd: Path, flag: Path | None, home: Path) -> Workspace:

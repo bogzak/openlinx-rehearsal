@@ -37,6 +37,7 @@ def stopped_crawl(
     return file, site
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("detached", [False, True], ids=["foreground", "background"])
 @pytest.mark.parametrize(
     ("edit", "params", "reason"),
@@ -131,6 +132,7 @@ def test_resume_refuses_invalid_crawl_metadata(
     assert [request.path for request in site.requests] == ["/robots.txt", "/"]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("detached", [False, True], ids=["foreground", "background"])
 @pytest.mark.parametrize(
     ("key", "value"),
@@ -247,6 +249,34 @@ def test_resume_points_to_the_local_workspace_for_its_own_crawl(
     )
 
 
+@pytest.mark.parametrize("selection", ["data", "symlink", "hardlink"])
+def test_resume_never_recommends_global_settings_as_a_local_workspace(
+    temp_workspace: TempWorkspace,
+    selection: str,
+) -> None:
+    source = _interrupted_crawl_with_auth(temp_workspace)
+    shared = temp_workspace.home / ".openlinx"
+    shared.mkdir(exist_ok=True)
+    target = shared / "openlinx.toml"
+    root = shared
+    if selection != "data":
+        target.touch()
+        root = temp_workspace.root
+        if selection == "symlink":
+            file_symlink(root / "openlinx.toml", str(target))
+        else:
+            (root / "openlinx.toml").hardlink_to(target)
+
+    result = run_cli("resume", "--crawl", str(source.path), "--workspace", str(root))
+
+    [error] = result.errors()
+    assert (result.exit_code, error["code"]) == (2, "secrets_required")
+    assert str(root / "openlinx.toml") not in error["hint"]
+    assert str(target) not in error["hint"]
+    _assert_recovery_hint(error["message"], error["hint"], "auth", None)
+
+
+@pytest.mark.slow
 @pytest.mark.parametrize("detached", [False, True], ids=["foreground", "background"])
 @pytest.mark.parametrize("selection", ["local", "named", "symlink"])
 def test_resume_of_an_external_copy_avoids_the_discovered_workspace(
@@ -411,6 +441,7 @@ def test_resume_recovery_hint_rejects_an_incorrect_reason_or_setting(
         _assert_recovery_hint(message, hint, "auth", settings)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("detached", [False, True], ids=["foreground", "background"])
 def test_resume_checks_the_recorded_limit_and_applies_overrides(
     stopped_crawl: tuple[Path, ServerHandle], *, detached: bool
@@ -443,6 +474,7 @@ def test_resume_checks_the_recorded_limit_and_applies_overrides(
     ]
 
 
+@pytest.mark.slow
 def test_resume_reads_earlier_crawl_metadata(stopped_crawl: tuple[Path, ServerHandle]) -> None:
     file, site = stopped_crawl
     preview = file.with_name("preview.sqlite")

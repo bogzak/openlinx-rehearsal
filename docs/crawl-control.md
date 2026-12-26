@@ -210,7 +210,9 @@ An explicit `--workspace` or `--workspace-name` can select a local or named
 Workspace for the new Crawl even when the file is a copy. Without either
 flag, Resume suggests a discovered Workspace only if the resolved file is
 in its `crawls/` folder. Global selection can identify a named Workspace
-from that folder.
+from that folder. Resume never recommends the global settings file for
+credentials, even when you select its folder with `--workspace`. It also
+avoids recommending settings files that are symbolic or hard links.
 
 For an external copy or a legacy file with no known site Workspace, run
 `linx init` in a separate empty folder and store the setting there. Avoid

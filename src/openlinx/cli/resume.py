@@ -71,7 +71,8 @@ def resume(
     invocation: Invocation = ctx.obj
     workspace_dir = workspace_path(workspace_dir, workspace_name)
     cwd = Path.cwd()
-    workspace = resolve_workspace(cwd=cwd, flag=workspace_dir, home=Path.home())
+    home = Path.home()
+    workspace = resolve_workspace(cwd=cwd, flag=workspace_dir, home=home)
     background = invocation.background
     reference = background.selected_path if background is not None else crawl
     selected = resolve_crawl(
@@ -118,7 +119,10 @@ def resume(
         recovery = None
         if selected.identity is not None:
             recovery = recovery_workspace(
-                workspace, selected.identity.path, explicit=selected.workspace_root is not None
+                workspace,
+                selected.identity.path,
+                home=home,
+                explicit=selected.workspace_root is not None,
             )
         where = (
             f"the Workspace settings file {recovery.settings_file}"

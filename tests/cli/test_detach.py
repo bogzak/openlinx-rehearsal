@@ -31,6 +31,8 @@ from tests.support.crawls import create_crawl_at, current_workspace, new_crawl, 
 from tests.support.isolation import PROXY_VARIABLES
 from tests.support.workspace import TempWorkspace
 
+pytestmark = pytest.mark.slow
+
 
 def _wait_for(path: Path, fragment: str) -> None:
     deadline = time.monotonic() + PROCESS_TIMEOUT
