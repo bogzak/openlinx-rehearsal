@@ -4,7 +4,7 @@ How `linx crawl` decides what a URL is, which URLs it requests and how it record
 
 ## The `linx crawl` Command
 
-`linx crawl <url>` crawls a site in Follow links mode from one Seed, in the foreground, and records every URL in a new crawl file of the Workspace (`.openlinx/crawls/<crawl id>.sqlite`). The Seed is an http or https URL, or a host such as `site.test`, which gets `https://` (see [Seeds](#seeds)); it is written to `seeds` as given.
+`linx crawl <url>` crawls a site in Follow links mode from one Seed, in the foreground, and records every URL in a new crawl file of the Workspace (see [Crawl files](crawl-store.md#crawl-files)). The Seed is an http or https URL, or a host such as `site.test`, which gets `https://` (see [Seeds](#seeds)); it is written to `seeds` as given.
 Use `--detach` to start the same Crawl in a [background process](crawl-control.md#run-a-crawl-in-the-background).
 
 ```
@@ -15,6 +15,12 @@ linx crawl https://site.test/shop/ --concurrency 2
 The Crawl requests the Seed, reads the Links of each response it parses, follows the hyperlinks in its Scope and checks the others, unless they are skipped (see [External URLs](#external-urls)), Crawl Depth by Crawl Depth (see [Crawl Depth](#crawl-depth)): every followed URL at one depth is done before any followed URL one deeper starts, and the URLs of a depth start in the order they were first recorded (`urls.id`), several at a time (see [Requests in flight](#requests-in-flight)). The `urls` table is the queue: a URL waits there as `queued` until its response is recorded, and a URL found twice is recorded once. A response is parsed for Links when its URL is in the Scope, its status is 2xx and its `Content-Type` is HTML (`text/html` or `application/xhtml+xml`); a PDF, an image, a response without a `Content-Type` or the response of an External URL is recorded but not parsed.
 
 ### Options and `[crawl]` settings
+
+The filename starts with the normalised Seed host. Use `--crawl-name spring` to
+get `spring-<id>.sqlite`. Each run still gets its own id. A name has 1–64 lowercase
+ASCII letters or digits, with dots, underscores or hyphens allowed inside it.
+Adjacent dots, paths and Windows device names such as `con` or `nul.test` are invalid.
+This option applies to one new Crawl and has no settings key.
 
 The Crawl prepares Pages in separate worker processes. Use `--in-process` to prepare Pages in
 the Crawl process for a reference run. The `crawl_started` event reports the worker count as
@@ -119,7 +125,7 @@ When the Crawl ends, the Command prints one JSON object on stdout. Its counts co
 
 | Field | Meaning |
 |---|---|
-| `crawl_id` | The crawl id, also the crawl file's name. |
+| `crawl_id` | The stable id, independent of the filename label. |
 | `state` | The Crawl State: `completed` when nothing is left `queued`. |
 | `stop_reason` | Why the Crawl ended early, or `null`. |
 | `crawl_mode` | `links`. |
@@ -140,7 +146,7 @@ When the Crawl ends, the Command prints one JSON object on stdout. Its counts co
  "started_at": "2026-10-14T10:15:00.123Z", "ended_at": "2026-10-14T10:15:04.456Z", "duration_s": 4.333,
  "urls": {"discovered": 4, "fetched": 4, "errors": 0, "skipped": 0, "queued": 0}, "pages": 3,
  "status_classes": {"2xx": 3, "3xx": 0, "4xx": 1, "5xx": 0, "other": 0},
- "crawl_file": "/home/me/shop/.openlinx/crawls/20261014-101500-k3f9.sqlite", "warnings": []}
+ "crawl_file": "/home/me/shop/.openlinx/crawls/site.test-20261014-101500-k3f9.sqlite", "warnings": []}
 ```
 
 ### Exit codes

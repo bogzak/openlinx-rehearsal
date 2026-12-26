@@ -32,8 +32,10 @@ from tests.support.workspace import TempWorkspace
 def test_creation_refuses_and_preserves_a_replacement_opened_by_sqlite(
     temp_workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
-    destination = workspace.crawls_dir / "20260927-140312-k3f9.sqlite"
+    workspace = resolve_workspace(
+        cwd=temp_workspace.root, flag=temp_workspace.root, home=temp_workspace.home
+    )
+    destination = workspace.crawls_dir / "example.com-20260927-140312-k3f9.sqlite"
     original = destination.with_name("original.sqlite")
     foreign = temp_workspace.root / "foreign.sqlite"
     with closing(sqlite3.connect(foreign)) as connection, connection:
@@ -77,8 +79,10 @@ def test_creation_refuses_and_preserves_a_replacement_opened_by_sqlite(
 def test_creation_leaves_the_target_of_a_substituted_link_absent(
     temp_workspace: TempWorkspace,
 ) -> None:
-    workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
-    destination = workspace.crawls_dir / "20260927-140312-k3f9.sqlite"
+    workspace = resolve_workspace(
+        cwd=temp_workspace.root, flag=temp_workspace.root, home=temp_workspace.home
+    )
+    destination = workspace.crawls_dir / "example.com-20260927-140312-k3f9.sqlite"
     target = destination.with_name("unrelated")
 
     with (
@@ -100,7 +104,9 @@ def test_creation_leaves_the_target_of_a_substituted_link_absent(
 def test_workspace_preparation_leaves_the_target_of_a_substituted_link_absent(
     temp_workspace: TempWorkspace,
 ) -> None:
-    workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
+    workspace = resolve_workspace(
+        cwd=temp_workspace.root, flag=temp_workspace.root, home=temp_workspace.home
+    )
     ignore = workspace.data_dir / ".gitignore"
     target = ignore.with_name("unrelated")
 
@@ -119,13 +125,15 @@ def test_workspace_preparation_leaves_the_target_of_a_substituted_link_absent(
 def test_log_reservation_leaves_the_target_of_a_substituted_link_absent(
     temp_workspace: TempWorkspace,
 ) -> None:
-    workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
+    workspace = resolve_workspace(
+        cwd=temp_workspace.root, flag=temp_workspace.root, home=temp_workspace.home
+    )
     log = workspace.crawls_dir / "20260927-140312-k3f9.log"
     target = log.with_name("unrelated")
 
     with (
         before_open(log, lambda: file_symlink(log, target.name)),
-        reserve_crawl_log(workspace, STARTED_AT, scripted_choice("k3f9m2p7")) as (
+        reserve_crawl_log(new_crawl(workspace), STARTED_AT, scripted_choice("k3f9m2p7")) as (
             file,
             path,
             stream,
@@ -142,7 +150,9 @@ def test_log_reservation_leaves_the_target_of_a_substituted_link_absent(
 def test_log_reservation_closes_the_descriptor_when_stream_open_fails(
     temp_workspace: TempWorkspace,
 ) -> None:
-    workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
+    workspace = resolve_workspace(
+        cwd=temp_workspace.root, flag=temp_workspace.root, home=temp_workspace.home
+    )
     log = workspace.crawls_dir / "20260927-140312-k3f9.log"
     observing = True
     descriptor: int | None = None
@@ -163,7 +173,7 @@ def test_log_reservation_closes_the_descriptor_when_stream_open_fails(
     try:
         with (
             pytest.raises(OpenLinxError) as caught,
-            reserve_crawl_log(workspace, STARTED_AT, scripted_choice("k3f9")),
+            reserve_crawl_log(new_crawl(workspace), STARTED_AT, scripted_choice("k3f9")),
         ):
             pass
     finally:
@@ -187,9 +197,11 @@ def test_log_reservation_closes_the_descriptor_when_stream_open_fails(
 def test_creation_preserves_an_existing_sqlite_sidecar(
     temp_workspace: TempWorkspace, suffix: str
 ) -> None:
-    workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
+    workspace = resolve_workspace(
+        cwd=temp_workspace.root, flag=temp_workspace.root, home=temp_workspace.home
+    )
     workspace.crawls_dir.mkdir(parents=True)
-    file = workspace.crawls_dir / "20260927-140312-k3f9.sqlite"
+    file = workspace.crawls_dir / "example.com-20260927-140312-k3f9.sqlite"
     sidecar = file.with_name(file.name + suffix)
     sidecar.write_bytes(b"belongs to a prior file")
 
@@ -215,11 +227,15 @@ def test_location_of_a_crawl_file(temp_workspace: TempWorkspace) -> None:
     workspace = resolve_workspace(cwd=shop, flag=None, home=temp_workspace.home)
 
     with create_crawl(
-        new_crawl(workspace), FakeClock(start=STARTED_AT), Collected(), scripted_choice("k3f9")
-    ):
-        pass
-
-    assert (shop / ".openlinx" / "crawls" / "20260927-140312-k3f9.sqlite").is_file()
+        replace(new_crawl(workspace), seeds=["https://Shop.Example.com:8443/catalog?q=1"]),
+        FakeClock(start=STARTED_AT),
+        Collected(),
+        scripted_choice("k3f9"),
+    ) as file:
+        expected = shop / ".openlinx" / "crawls" / "shop.example.com-20260927-140312-k3f9.sqlite"
+        assert file.id == "20260927-140312-k3f9"
+        assert file.path == expected
+        assert expected.is_file()
 
 
 def test_first_crawl_in_the_global_workspace(temp_workspace: TempWorkspace) -> None:
@@ -232,7 +248,7 @@ def test_first_crawl_in_the_global_workspace(temp_workspace: TempWorkspace) -> N
 
     data = temp_workspace.home / ".openlinx"
     assert (
-        (data / "crawls" / "20260927-140312-k3f9.sqlite").is_file(),
+        (data / "crawls" / "example.com-20260927-140312-k3f9.sqlite").is_file(),
         (data / ".gitignore").is_file(),
     ) == (
         True,
@@ -316,6 +332,21 @@ def test_a_reserved_id_is_drawn_again(temp_workspace: TempWorkspace) -> None:
         assert crawl.id == "20260927-140312-m2p7"
 
     assert not (workspace.crawls_dir / "20260927-140312-k3f9.sqlite").exists()
+
+
+def test_a_label_cannot_reuse_an_id(temp_workspace: TempWorkspace) -> None:
+    workspace = resolve_workspace(
+        cwd=temp_workspace.root, flag=temp_workspace.root, home=temp_workspace.home
+    )
+    workspace.crawls_dir.mkdir(parents=True)
+    file = workspace.crawls_dir / "spring-20260927-140312-k3f9.sqlite"
+    file.write_bytes(b"untouched")
+
+    with create_crawl(
+        new_crawl(workspace), FakeClock(start=STARTED_AT), Collected(), scripted_choice("k3f9m2p7")
+    ) as crawl:
+        assert crawl.id == "20260927-140312-m2p7"
+    assert file.read_bytes() == b"untouched"
 
 
 def test_a_chosen_id_is_created_once(temp_workspace: TempWorkspace) -> None:

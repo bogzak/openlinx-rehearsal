@@ -6,7 +6,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -21,7 +21,7 @@ from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Site
 from tests.support.cli import CRAWL_PROCESS_TIMEOUT, PROCESS_TIMEOUT, CliResult, run_cli_process
 from tests.support.crawl_barriers import await_end, await_pages, pass_barrier
-from tests.support.crawls import create_crawl_at, current_workspace, query
+from tests.support.crawls import create_crawl_at, current_workspace, new_crawl, query
 from tests.support.isolation import PROXY_VARIABLES
 from tests.support.workspace import TempWorkspace
 
@@ -74,9 +74,12 @@ def test_detach_keeps_the_reserved_start_across_a_second_boundary(
 
     try:
         result = detach_new_crawl(
-            current_workspace(temp_workspace),
-            ("linx", "crawl", site.url("/"), "--detach"),
-            temp_workspace.root,
+            replace(
+                new_crawl(current_workspace(temp_workspace)),
+                seeds=[site.url("/")],
+                command_argv=("linx", "crawl", site.url("/"), "--detach"),
+                cwd=temp_workspace.root,
+            ),
             ReservationClock(),
             spawn=spawn,
         )
@@ -272,7 +275,7 @@ def test_detach_returns_while_the_crawl_runs(background_handover: _HandOff) -> N
     assert background_handover.admission_seconds < 10
     file, log = Path(result["crawl_file"]), Path(result["log_file"])
     assert file.is_absolute()
-    assert log == file.with_suffix(".log")
+    assert log == file.with_name(f"{result['crawl_id']}.log")
 
 
 def test_a_running_crawl_hints_how_to_stop_it(background_handover: _HandOff) -> None:

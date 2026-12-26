@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
@@ -13,7 +13,7 @@ from openlinx.output.diagnostics import OpenLinxError
 from openlinx.services.detach import detach_new_crawl, detach_resume
 from openlinx.store.selection import resolve_crawl
 from tests.support.clock import FakeClock
-from tests.support.crawls import STARTED_AT, create_any_crawl, current_workspace
+from tests.support.crawls import STARTED_AT, create_any_crawl, current_workspace, new_crawl
 from tests.support.filesystem import file_symlink
 from tests.support.workspace import TempWorkspace
 
@@ -36,6 +36,10 @@ def test_unconfirmed_admission_reports_child_exit_or_deadline(
     clock = FakeClock(start=reserved_at)
     argv = ("openlinx", "--", "crawl", "http://127.0.0.1/", "--auth", "user:password", "--detach")
 
+    request = replace(
+        new_crawl(workspace), cwd=temp_workspace.root, command_argv=argv, seeds=[argv[3]]
+    )
+
     def spawn(
         args: Sequence[str], environment: dict[str, str], cwd: Path, log: BinaryIO
     ) -> tuple[PendingChild, bool]:
@@ -50,13 +54,15 @@ def test_unconfirmed_admission_reports_child_exit_or_deadline(
         return PendingChild(pid=31337, exit_code=exit_code), False
 
     if exit_code is None:
-        result = detach_new_crawl(workspace, argv, temp_workspace.root, clock, spawn=spawn)
+        result = detach_new_crawl(request, clock, spawn=spawn)
+        assert Path(result.crawl_file).name == f"127.0.0.1-{result.crawl_id}.sqlite"
+        assert Path(result.log_file).name == f"{result.crawl_id}.log"
         assert (result.state, result.run, result.pid) == (None, 1, None)
         assert [warning["code"] for warning in result.warnings] == ["detach_unconfirmed"]
         assert clock.monotonic() == 10
     else:
         with pytest.raises(OpenLinxError) as raised:
-            detach_new_crawl(workspace, argv, temp_workspace.root, clock, spawn=spawn)
+            detach_new_crawl(request, clock, spawn=spawn)
         assert (raised.value.code, raised.value.exit_code) == ("detach_failed", 1)
         [log] = list(workspace.crawls_dir.glob("*.log"))
         assert str(log) in (raised.value.diagnostic.hint or "")

@@ -82,6 +82,7 @@ class CrawlRequest:
     option_arities: Mapping[str, int] = field(default_factory=dict)
     # --subdomains: the same as the scope "subdomains", which conflicts with another one.
     subdomains: bool = False
+    crawl_name: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -180,6 +181,7 @@ def plan_crawl(request: CrawlRequest, tables: SettingsTables | None = None) -> C
         crawl_mode="links",
         # As given: the urls row holds the normalised Seed.
         seeds=[request.seed],
+        crawl_name=request.crawl_name,
         command_argv=request.command_argv,
         cwd=request.cwd,
         # Every registered table, resolved.

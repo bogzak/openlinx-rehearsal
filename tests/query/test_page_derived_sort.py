@@ -19,7 +19,7 @@ from tests.support.cli import run_cli
 from tests.support.clock import FakeClock
 from tests.support.crawl_store import crawl_store, store_queued_response
 from tests.support.crawling import crawl_result
-from tests.support.crawls import STARTED_AT
+from tests.support.crawls import STARTED_AT, crawl_row
 from tests.support.query_diagnostics import assert_cursor_restart_hint
 from tests.support.workspace import TempWorkspace
 
@@ -120,7 +120,9 @@ def test_publishing_inlinks_invalidates_an_earlier_cursor(
         pages={f"https://example.com/{path}": "<p>Page</p>" for path in "abc"},
         completed=False,
     )
-    request = QueryRequest(cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl.stem)
+    request = QueryRequest(
+        cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl_row(crawl)["id"]
+    )
     sort = (SortKey("inlinks"),)
     where = "crawl_depth = 1"
     fields = "address,url_id,inlinks"
@@ -167,7 +169,9 @@ def test_a_derived_sort_cursor_continues_after_inserts_and_unchanged_recalculati
         completed=False,
         deferred=("https://example.com/b",),
     )
-    request = QueryRequest(cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl.stem)
+    request = QueryRequest(
+        cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl_row(crawl)["id"]
+    )
     sort = (SortKey("inlinks"),)
     where = "crawl_depth = 1"
     fields = "address,inlinks"

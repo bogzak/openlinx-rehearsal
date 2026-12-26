@@ -166,8 +166,7 @@ def _log_signals(raw: bytes) -> str:
     return f"signals={signals}, other lines={omitted}"
 
 
-def _resume_failure_evidence(crawl_file: Path, log_offset: int) -> str:
-    log = crawl_file.with_suffix(".log")
+def _resume_failure_evidence(crawl_file: Path, log: Path, log_offset: int) -> str:
     try:
         with log.open("rb") as stream:
             stream.seek(log_offset)
@@ -195,13 +194,14 @@ def test_resume_failure_evidence_uses_only_known_log_signals(tmp_path: Path) -> 
         db.execute("CREATE TABLE crawl_runs (id, pid, detached, end_state)")
         db.execute("INSERT INTO crawl_runs VALUES (2, 31337, 1, 'completed')")
     previous_log = b'{"event":"crawl_started"}\n'
-    crawl_file.with_suffix(".log").write_bytes(
+    log = tmp_path / "example.log"
+    log.write_bytes(
         previous_log + b'{"event":"crawl_started","data":{"url":"private-data"}}\n'
         b'{"code":"internal_error","details":{"traceback":"private-data"}}\n'
         b'{"code":"private-data"}\nprivate-data\n'
     )
 
-    assert _resume_failure_evidence(crawl_file, len(previous_log)) == (
+    assert _resume_failure_evidence(crawl_file, log, len(previous_log)) == (
         "Crawl log after launch: signals=['crawl_started', 'internal_error'], other lines=2\n"
         "Store after command: delete, runs (id, pid, detached, ended)=[(2, 31337, 1, 1)]"
     )
@@ -230,7 +230,8 @@ def test_detached_commands_preserve_the_console_invocation(
     crawl_file = Path(first["crawl_file"])
     await_end(crawl_file, "stopped")
     assert json.loads(crawl_row(crawl_file)["command_argv"]) == ["openlinx", *crawl]
-    log_offset = crawl_file.with_suffix(".log").stat().st_size if detach_crawl else 0
+    log = crawl_file.with_name(f"{first['crawl_id']}.log")
+    log_offset = log.stat().st_size if detach_crawl else 0
 
     resume = (*leading, "resume", "--crawl", first["crawl_id"], "--detach", "--max-urls=3", "--")
     continued = subprocess.run(
@@ -238,10 +239,10 @@ def test_detached_commands_preserve_the_console_invocation(
     )
     assert continued.returncode == 0, (
         f"Parent stderr: {_log_signals(continued.stderr)}\n"
-        f"{_resume_failure_evidence(crawl_file, log_offset)}"
+        f"{_resume_failure_evidence(crawl_file, log, log_offset)}"
     )
     second = json.loads(continued.stdout)
-    assert (second["run"], Path(second["log_file"])) == (2, crawl_file.with_suffix(".log"))
+    assert (second["run"], Path(second["log_file"])) == (2, log)
     await_end(crawl_file, "completed")
     assert query(crawl_file, "SELECT url, status_code FROM urls ORDER BY url") == [
         (server.url("/"), 200),

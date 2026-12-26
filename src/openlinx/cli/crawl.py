@@ -290,6 +290,14 @@ def crawl(
     detach: Annotated[
         bool, typer.Option("--detach", help="Run the Crawl as a separate background process.")
     ] = False,
+    crawl_name: Annotated[
+        str | None,
+        typer.Option(
+            "--crawl-name",
+            help="Use this label before the Crawl id in the filename. Defaults to the Seed host.",
+            show_default=False,
+        ),
+    ] = None,
     workspace_dir: WorkspaceOpt = None,
     output_format: FormatOpt = Format.JSON,
 ) -> dict[str, Any] | Outcome:
@@ -309,6 +317,7 @@ def crawl(
     command_argv = (invocation.command, *invocation.argv)
     request = CrawlRequest(
         seed=url,
+        crawl_name=crawl_name,
         cwd=Path.cwd(),
         home=Path.home(),
         workspace=workspace_dir,
@@ -323,9 +332,7 @@ def crawl(
     background = invocation.background
     if detach and background is None:
         started = detach_new_crawl(
-            plan.new_crawl.workspace,
-            command_argv,
-            request.cwd,
+            plan.new_crawl,
             clock,
             workspace_explicit=workspace_dir is not None,
         )

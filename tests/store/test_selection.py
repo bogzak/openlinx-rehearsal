@@ -26,15 +26,46 @@ from tests.support.writer import executing
 
 
 def test_by_id(temp_workspace: TempWorkspace) -> None:
-    create_crawl_at(temp_workspace, "2026-09-27T10:00:00.000Z", "aaaa")
+    first = create_crawl_at(temp_workspace, "2026-09-27T10:00:00.000Z", "aaaa")
     create_crawl_at(temp_workspace, "2026-09-27T11:00:00.000Z", "bbbb")
     workspace = current_workspace(temp_workspace)
 
     selected = resolve_crawl("20260927-100000-aaaa", workspace=workspace, cwd=temp_workspace.root)
 
-    assert selected == CrawlFile(
-        id="20260927-100000-aaaa", path=workspace.crawls_dir / "20260927-100000-aaaa.sqlite"
-    )
+    assert selected == CrawlFile(id="20260927-100000-aaaa", path=first.path)
+
+
+def test_a_legacy_id_still_selects_its_original_file(temp_workspace: TempWorkspace) -> None:
+    first = create_crawl_at(temp_workspace, "2026-09-27T10:00:00.000Z", "aaaa")
+    workspace = current_workspace(temp_workspace)
+    legacy = workspace.crawls_dir / "20260927-100000-aaaa.sqlite"
+    first.path.rename(legacy)
+    create_crawl_at(temp_workspace, "2026-09-27T11:00:00.000Z", "bbbb")
+    selected = resolve_crawl("20260927-100000-aaaa", workspace=workspace, cwd=temp_workspace.root)
+    assert selected.path == legacy
+    assert resolve_latest(temp_workspace) == "20260927-110000-bbbb"
+
+
+@pytest.mark.parametrize("reference", ["20260927-100000-aaaa", "latest"])
+def test_two_copies_require_a_path(temp_workspace: TempWorkspace, reference: str) -> None:
+    first = create_crawl_at(temp_workspace, "2026-09-27T10:00:00.000Z", "aaaa")
+    workspace = current_workspace(temp_workspace)
+    legacy = workspace.crawls_dir / "20260927-100000-aaaa.sqlite"
+    first.path.rename(legacy)
+    other = legacy.with_name("shop-20260927-100000-aaaa.sqlite")
+    shutil.copyfile(legacy, other)
+    with pytest.raises(OpenLinxError) as raised:
+        resolve_crawl(reference, workspace=workspace, cwd=temp_workspace.root)
+    assert raised.value.code == "crawl_file_invalid"
+    assert "path" in (raised.value.diagnostic.hint or "")
+    selected = resolve_crawl(str(other), workspace=workspace, cwd=temp_workspace.root)
+    assert (selected.id, selected.path) == ("20260927-100000-aaaa", other)
+
+
+def test_a_directory_with_a_crawl_filename_is_not_latest(temp_workspace: TempWorkspace) -> None:
+    first = create_crawl_at(temp_workspace, "2026-09-27T10:00:00.000Z", "aaaa")
+    (first.path.parent / "20260927-110000-bbbb.sqlite").mkdir()
+    assert resolve_latest(temp_workspace) == "20260927-100000-aaaa"
 
 
 def resolve_latest(temp_workspace: TempWorkspace) -> str:

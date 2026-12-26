@@ -17,7 +17,7 @@ from tests.support.cli import run_cli
 from tests.support.clock import FakeClock
 from tests.support.crawl_store import crawl_store
 from tests.support.crawling import crawl_result
-from tests.support.crawls import STARTED_AT, create_any_crawl, sha256_of
+from tests.support.crawls import STARTED_AT, crawl_row, create_any_crawl, sha256_of
 from tests.support.page_data import page_row
 from tests.support.workspace import TempWorkspace
 
@@ -73,7 +73,7 @@ def test_contains_ignores_case_in_any_script(
                     )
                 )
             )
-    request = QueryRequest(cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl.path.stem)
+    request = QueryRequest(cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl.id)
     all_pages = pages(request, fields="address,title_1,status_code")
     assert all_pages.items == [
         {"address": root + "/a", "title_1": "Каталог товаров", "status_code": 404},
@@ -190,7 +190,9 @@ def test_total_counts_every_match(temp_workspace: TempWorkspace) -> None:
         temp_workspace,
         pages={f"https://example.com/{number:03}": "<p>Page</p>" for number in range(1, 120)},
     )
-    request = QueryRequest(cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl.stem)
+    request = QueryRequest(
+        cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl_row(crawl)["id"]
+    )
 
     first = pages(request, fields="address", limit=50)
 

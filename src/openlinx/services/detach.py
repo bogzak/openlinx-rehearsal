@@ -22,9 +22,8 @@ from openlinx.output.crawl_hints import crawl_control_arguments
 from openlinx.output.diagnostics import Diagnostic, OpenLinxError
 from openlinx.services.detach_process import spawn_detached
 from openlinx.store.ids import is_crawl_id
-from openlinx.store.records import CrawlFile
+from openlinx.store.records import CrawlFile, NewCrawl
 from openlinx.store.run_launch import read_admitted_run, reserve_crawl_log
-from openlinx.workspace.discovery import Workspace
 
 _HANDOVER = "OPENLINX_BACKGROUND_HANDOVER"
 _PRIVATE_FLAG = "--_run-detached"
@@ -89,25 +88,23 @@ def read_handover(args: Sequence[str]) -> DetachedChild | None:
 
 
 def detach_new_crawl(
-    workspace: Workspace,
-    command_argv: tuple[str, ...],
-    cwd: Path,
+    request: NewCrawl,
     clock: Clock,
     *,
     workspace_explicit: bool = False,
     spawn: Spawn = spawn_detached,
 ) -> DetachedResult:
     reserved_at = clock.now()
-    with reserve_crawl_log(workspace, reserved_at, secrets.choice) as (selected, log, stream):
+    with reserve_crawl_log(request, reserved_at, secrets.choice) as (selected, log, stream):
         if workspace_explicit:
-            selected = replace(selected, workspace_root=workspace.root)
+            selected = replace(selected, workspace_root=request.workspace.root)
         control_args = crawl_control_arguments(selected)
         return _launch(
             selected,
             log,
             stream,
-            command_argv,
-            cwd,
+            tuple(request.command_argv),
+            request.cwd,
             clock,
             spawn,
             leaf="crawl",
@@ -154,9 +151,10 @@ def _resume_log(selected: CrawlFile, log: Path) -> BinaryIO:
         except FileNotFoundError:
             previous = None
             flags |= os.O_CREAT | os.O_EXCL
-        else:
-            if not stat.S_ISREG(previous.st_mode) or os.path.samestat(database, previous):
-                raise _unsafe_log(selected, log)
+        if previous is not None and (
+            not stat.S_ISREG(previous.st_mode) or os.path.samestat(database, previous)
+        ):
+            raise _unsafe_log(selected, log)
 
         fd = open_file_no_follow(log, flags)
         try:
