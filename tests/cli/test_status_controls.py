@@ -1,6 +1,7 @@
 """Verify the public Status control fields and URL budget against the Store."""
 
 import base64
+import json
 import os
 import re
 import sqlite3
@@ -9,6 +10,7 @@ import sys
 import sysconfig
 import time
 from contextlib import closing
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -62,7 +64,9 @@ def test_limit_hint_resumes_the_selected_copy_in_its_workspace(
     temp_workspace: TempWorkspace, fixture_site: StartSite
 ) -> None:
     server = fixture_site(NINE_PAGES)
-    workspace = ("--workspace", str(temp_workspace.root))
+    root = temp_workspace.home / "other Workspace"
+    root.mkdir()
+    workspace = ("--workspace", str(root))
     started = run_cli("crawl", server.url("/"), "--max-urls", "1", *workspace).json()
     original = Path(started["crawl_file"])
     recovered = temp_workspace.home / "recovered Crawl's $.sqlite"
@@ -73,16 +77,20 @@ def test_limit_hint_resumes_the_selected_copy_in_its_workspace(
         source.backup(copy)
 
     resumed = run_cli("resume", "--crawl", str(recovered), "--max-urls", "2", *workspace).json()
-    hint = next(w["hint"] for w in resumed["warnings"] if w["code"] == "max_urls_reached")
-    continued = _run_hinted_command(hint)
-
-    assert continued.returncode == 0, continued.stderr
     fetched = "SELECT count(*) FROM urls WHERE fetch_state = 'fetched'"
-    assert (query(original, fetched), query(recovered, fetched)) == ([(1,)], [(4,)])
-    assert "--workspace " in hint
-    assert any(
-        "--workspace " in w["hint"] for w in started["warnings"] if w["code"] == "max_urls_reached"
-    )
+    for result, selected, run, original_count in (
+        (resumed, recovered, 3, 1),
+        (started, original, 2, 2),
+    ):
+        hint = next(w["hint"] for w in result["warnings"] if w["code"] == "max_urls_reached")
+        continued = _run_hinted_command(hint)
+
+        assert continued.returncode == 0, continued.stderr
+        assert query(original, fetched) == [(original_count,)]
+        assert query(recovered, fetched) == [(4,)]
+        [(argv,)] = query(selected, "SELECT command_argv FROM crawl_runs WHERE id = ?", (run,))
+        workspaces = [value for key, value in pairwise(json.loads(argv)) if key == "--workspace"]
+        assert workspaces == [str(root)]
 
 
 @pytest.mark.parametrize("selection", ["path", "workspace", "latest"])
