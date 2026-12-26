@@ -214,6 +214,7 @@ function Get-DetectedAgent {
             Target = $target
             Name = if ($target -eq 'claude') { 'Claude Code' } else { 'Codex' }
             Destination = "$env:USERPROFILE\$root\skills\openlinx"
+            Outcome = 'Skipped'
         }
     }
 }
@@ -241,6 +242,36 @@ function Show-SkillPlan {
     }
     if (-not $agents) {
         "would run: Write-Output 'Install the Skill later with linx skill install --require-missing'"
+    }
+}
+
+function Show-InstallResult([string]$Version, [object[]]$Agents) {
+    ''
+    "$Version installed"
+    ''
+    '  Doctor  Passed'
+    if ($NoSkill) {
+        '  Skill   Skipped'
+    } elseif (-not $Agents) {
+        '  Skill   No agent detected'
+    } else {
+        '  Skill'
+        foreach ($agent in $Agents) {
+            "    $($agent.Name)  $($agent.Outcome)"
+        }
+    }
+    ''
+    'Try a Crawl'
+    '  linx crawl https://example.com/ --max-urls 10'
+    '  linx summary --format table'
+    '  linx issues --format table'
+    ''
+    'More commands'
+    '  linx --help'
+    if ($Agents -and $Agents.Outcome -contains 'Installed') {
+        ''
+        'Ask your agent'
+        '  Crawl https://example.com/ with a 10-URL limit and summarise the Issues.'
     }
 }
 
@@ -446,13 +477,17 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
         '==> Run Doctor'
         & $linx doctor --format table
         $doctorFailed = $LASTEXITCODE -ne 0
+        $agents = @()
         if (-not $NoSkill) {
             $agents = @(Get-DetectedAgent)
             if (-not $agents) {
                 'Install the Skill later with linx skill install --require-missing'
             }
             foreach ($agent in $agents) {
-                if (Test-SkillPresent $agent.Destination) { continue }
+                if (Test-SkillPresent $agent.Destination) {
+                    $agent.Outcome = 'Preserved'
+                    continue
+                }
                 if (-not $Yes) {
                     if (-not (Test-SkillPrompt)) {
                         "linx skill install --target $($agent.Target) --require-missing"
@@ -462,14 +497,19 @@ To remove uv, see https://docs.astral.sh/uv/getting-started/installation/#uninst
                     if ($answer -notmatch '^(y(es)?)?$') { continue }
                 }
                 # The CLI also checks at publication in case a Skill appears during startup.
-                if (Test-SkillPresent $agent.Destination) { continue }
+                if (Test-SkillPresent $agent.Destination) {
+                    $agent.Outcome = 'Preserved'
+                    continue
+                }
                 "==> Install the OpenLinx Skill for $($agent.Name)"
                 $hint = "check the path and permissions for $($agent.Destination)"
                 & $linx skill install --target $agent.Target --require-missing
                 if ($LASTEXITCODE -ne 0) { throw "Skill installation failed for $($agent.Name)" }
+                $agent.Outcome = 'Installed'
             }
         }
         $status = if ($doctorFailed) { 10 } else { 0 }
+        if ($status -eq 0) { Show-InstallResult $version $agents }
     } catch {
         [Console]::Error.WriteLine("error: $($_.Exception.Message)")
         [Console]::Error.WriteLine("hint: $hint")

@@ -15,6 +15,7 @@ from packaging.utils import canonicalize_name
 
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Responses, Site, Status
+from tests.install.first_run import assert_final_message, assert_no_final_message
 from tests.support.installer import skill_calls, watch_skill_install
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -164,6 +165,7 @@ def test_session_survives_an_invalid_option(powershell: str, profile: dict[str, 
     before = _profile_tree(home)
     result = _run_block(powershell, profile, "-Bogus", "Write-Output ('after ' + $LASTEXITCODE)")
     assert result.returncode == 2, (result.stdout, result.stderr)
+    assert_no_final_message(result.stdout)
     assert result.stdout.splitlines()[-1:] == ["after 2"]
     _assert_usage_error(result.stderr)
     assert _profile_tree(home) == before
@@ -262,6 +264,7 @@ def test_powershell_help(powershell: str, profile: dict[str, str]) -> None:
     result = _run(powershell, profile, "-File", str(SCRIPT), "-Help")
     assert result.returncode == 0, (result.stdout, result.stderr)
     assert result.stderr == ""
+    assert_no_final_message(result.stdout)
     for literal in (
         "usage:",
         "-Yes",
@@ -546,6 +549,7 @@ def test_pinned_windows_plan(powershell: str, profile_with_uv: dict[str, str]) -
     result = _run(powershell, env, "-File", str(SCRIPT), "-DryRun")
     assert result.returncode == 0, (result.stdout, result.stderr)
     assert result.stderr == ""
+    assert_no_final_message(result.stdout)
     assert result.stdout.splitlines()[:5] == [
         "would run: uv tool install --python 3.14 openlinx==0.1.0rc1",
         "would run: uv tool update-shell",
@@ -1023,30 +1027,47 @@ def test_windows_keeps_a_later_candidate(
     newer_wheel: tuple[Path, str],
 ) -> None:
     env = windows_install
+    home = Path(env["USERPROFILE"])
+    (home / ".codex").mkdir()
     expected = "OpenLinx 0.1.0rc2"
     tool = _seed_cli(env, uv_bin, newer_wheel[0], expected)
     # A default preview must never run the installed Python's startup hooks.
     site = tool / "Lib/site-packages"
-    assert site.resolve(strict=True).is_relative_to(Path(env["USERPROFILE"]).resolve(strict=True))
+    assert site.resolve(strict=True).is_relative_to(home.resolve(strict=True))
     marker = site / "site-loaded"
     with (site / "openlinx-startup-probe.pth").open("x", encoding="utf-8") as hook:
         hook.write(f"import pathlib; pathlib.Path({str(marker)!r}).touch()\n")
-    env["PATH"] += os.pathsep + env["UV_TOOL_BIN_DIR"]
-    launcher = Path(env["UV_TOOL_BIN_DIR"]) / "linx.exe"
+    tools = Path(env["UV_TOOL_BIN_DIR"])
+    assert tools not in map(Path, env["PATH"].split(os.pathsep))
+    launcher = tools / "linx.exe"
     before = launcher.stat()
     preview = _run(powershell, env, "-File", str(SCRIPT), "-NoSkill", "-DryRun")
     assert preview.returncode == 0, (preview.stdout, preview.stderr)
+    assert_no_final_message(preview.stdout)
     assert not marker.exists()
     assert "uv tool install" not in preview.stdout
     assert "would run: linx --version" in preview.stdout.splitlines()
 
-    result = _run(powershell, env, "-File", str(SCRIPT), "-NoSkill", timeout=90)
+    result = _run_block(
+        powershell,
+        env,
+        "-NoSkill -NoModifyPath",
+        "Write-Output ('after ' + $LASTEXITCODE)",
+        timeout=90,
+    )
     assert result.returncode == 0, (result.stdout, result.stderr)
+    lines = result.stdout.splitlines()
+    assert lines[-1] == "after 0"
+    assert_final_message("\n".join(lines[:-1]), "0.1.0rc2", "Skipped")
+    assert lines.index(f'$env:Path = "{tools};$env:Path"') < lines.index("Try a Crawl")
+    assert not (home / ".agents").exists()
+    assert not (home.parent / ".openlinx").exists()
+    assert not (home / ".openlinx").exists()
     assert marker.is_file()
     assert launcher.stat().st_ino == before.st_ino
     assert launcher.stat().st_mtime_ns == before.st_mtime_ns
-    assert expected in result.stdout.splitlines()
-    assert "linx is already up to date" in result.stdout.splitlines()
+    assert expected in lines
+    assert "linx is already up to date" in lines
     assert re.search(r"\btls\s*│\s*ok\b", result.stdout)
     _check_installed_cli(env, expected)
 
@@ -1219,6 +1240,9 @@ def test_windows_preserves_an_existing_skill(
     assert _profile_tree(home / ".agents") == before
     if no_skill:
         assert _profile_tree(claude) == {}
+        assert_final_message(result.stdout, "0.1.0rc1", "Skipped")
+    else:
+        assert_final_message(result.stdout, "0.1.0rc1", "Codex  Preserved")
     # Doctor includes Skill commands in its own table even when offers are disabled.
     messages = [line for line in result.stdout.splitlines() if not line.lstrip().startswith("│")]
     assert _skill_lines("\n".join(messages)) == []
@@ -1227,6 +1251,47 @@ def test_windows_preserves_an_existing_skill(
         for line in result.stdout.splitlines()
     ), result.stdout
     _check_installed_cli(env, "OpenLinx 0.1.0rc1")
+
+
+def test_one_skill_installed_and_another_preserved(
+    powershell: str, windows_install: dict[str, str], uv_bin: Path, wheel: Path
+) -> None:
+    env = windows_install
+    home = Path(env["USERPROFILE"])
+    codex = _install_codex_skill(env, uv_bin, wheel)
+    original = _profile_tree(codex)
+    claude = home / ".claude/skills/openlinx"
+    claude.parent.mkdir(parents=True)
+    codex.rename(claude)
+    entry = claude / "SKILL.md"
+    entry.write_bytes(entry.read_bytes() + b"\r\nMy local instructions.\r\n")
+    edited = _profile_tree(claude)
+
+    result = _run(powershell, env, "-File", str(SCRIPT), "-Yes", "-NoModifyPath", timeout=90)
+
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert _profile_tree(claude) == edited
+    assert _profile_tree(codex) == original
+    assert_final_message(result.stdout, "0.1.0rc1", "Claude Code  Preserved", "Codex  Installed")
+
+
+def test_existing_destination_only(
+    powershell: str, windows_install: dict[str, str], wheel: Path, tmp_path: Path
+) -> None:
+    env = {**windows_install, "WHEEL": str(wheel)}
+    (tmp_path / "openlinx.toml").write_text("[crawl]\n", encoding="utf-8")
+    home = Path(env["USERPROFILE"])
+    (home / ".codex").mkdir()
+    destination = home / ".agents/skills/openlinx"
+    destination.mkdir(parents=True)
+    before = destination.stat()
+
+    result = _run_block(powershell, env, "-Yes -NoModifyPath -Package $env:WHEEL", timeout=90)
+
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert os.path.samestat(destination.stat(), before)
+    assert not list(destination.iterdir())
+    assert_final_message(result.stdout, "0.1.0rc1", "Codex  Preserved")
 
 
 def _assert_skill_failure(stderr: str, destination: Path, agent: str) -> None:
@@ -1274,6 +1339,7 @@ def test_late_skill_conflict_in_powershell(
     )
 
     assert result.returncode == 1, (result.stdout, result.stderr)
+    assert_no_final_message(result.stdout)
     assert skill_calls(site) == [["skill", "install", "--target", "codex", "--require-missing"]]
     assert (site / "recipe-at-startup").read_bytes() == before[Path("references/recipes.md")]
     assert _profile_tree(destination) == before
@@ -1355,6 +1421,7 @@ def test_older_cli_rejects_the_skill_flag_in_powershell(
     )
 
     assert result.returncode == 1, (result.stdout, result.stderr)
+    assert_no_final_message(result.stdout)
     assert skill_calls(site) == [["skill", "install", "--target", "codex", "--require-missing"]]
     _assert_skill_failure(result.stderr, home / ".agents/skills/openlinx", "Codex")
     assert not (home / ".agents").exists()
@@ -1365,14 +1432,23 @@ def test_older_cli_rejects_the_skill_flag_in_powershell(
     )
 
 
+@pytest.mark.parametrize("detected", ["none", "claude-only", "both-agents"])
 def test_deferred_codex_skill_in_powershell(
-    powershell: str, windows_install: dict[str, str], wheel: Path, tmp_path: Path
+    powershell: str, windows_install: dict[str, str], wheel: Path, tmp_path: Path, detected: str
 ) -> None:
     env = windows_install
     (tmp_path / "openlinx.toml").write_text("[crawl]\n", encoding="utf-8")
     home = Path(env["USERPROFILE"])
-    (home / ".codex").mkdir()
-    (home / ".claude").mkdir()
+    commands = []
+    outcomes = []
+    if detected != "none":
+        (home / ".claude").mkdir()
+        commands.append("linx skill install --target claude --require-missing")
+        outcomes.append("Claude Code  Skipped")
+    if detected == "both-agents":
+        (home / ".codex").mkdir()
+        commands.append("linx skill install --target codex --require-missing")
+        outcomes.append("Codex  Skipped")
     result = subprocess.run(
         [
             powershell,
@@ -1396,12 +1472,11 @@ def test_deferred_codex_skill_in_powershell(
     )
 
     assert result.returncode == 0, (result.stdout, result.stderr)
-    assert [
-        line for line in result.stdout.splitlines() if line.startswith("linx skill install")
-    ] == [
-        "linx skill install --target claude --require-missing",
-        "linx skill install --target codex --require-missing",
-    ]
+    lines = result.stdout.splitlines()
+    assert [line for line in lines if line.startswith("linx skill install")] == commands
+    if detected == "none":
+        assert any(line.endswith("linx skill install --require-missing") for line in lines)
+    assert_final_message(result.stdout, "0.1.0rc1", *(outcomes or ["No agent detected"]))
     assert "Install the OpenLinx Skill for" not in result.stdout
     assert not (home / ".agents").exists()
     assert _profile_tree(home / ".claude") == {}
@@ -1448,6 +1523,7 @@ def test_windows_doctor_failure(
     )
     expected_status = 1 if skill == "blocked" else 10
     assert result.returncode == expected_status, (result.stdout, result.stderr)
+    assert_no_final_message(result.stdout)
     assert result.stdout.splitlines()[-1] == f"after {expected_status}"
     assert re.findall(r"^│\s*(\S+)\s*│\s*fail\s*│", result.stdout, re.M | re.I) == ["workspace"]
     errors = [json.loads(line) for line in result.stderr.splitlines() if line.startswith("{")]
