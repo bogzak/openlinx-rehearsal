@@ -4,7 +4,7 @@
 - [x] 1.2 At seam 2 drive "By id", "Two copies require a path", "A legacy id still selects its original file" and latest selection with both layouts. Preserve id validation and the unpublished-file rule.
 - [x] 1.3 At seams 1 and 2 drive "A name cannot escape the Workspace" and a local Crawl label through the CLI. Keep the id and reject invalid input before writes.
 - [x] 1.4 Update docs/crawl-store.md and docs/crawling.md with the file contract, explicit labels and migration by path. Check examples against the returned crawl_file.
-- [ ] 1.5 Review this group's commits for Standards and Spec, address findings with focused tests and follow CONTRIBUTING.md#checks.
+- [x] 1.5 Review this group's commits for Standards and Spec, address findings with focused tests and follow CONTRIBUTING.md#checks.
 
 ## 2. Group sites and keep control of a Crawl
 
