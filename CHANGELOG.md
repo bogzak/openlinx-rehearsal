@@ -47,6 +47,12 @@ the [6 December source baseline](https://github.com/openlinx/openlinx/tree/c0162
 
 ### Fixed
 
+- A competing `resume --detach` reports `crawl_locked` even if the other
+  writer acquires its claim after validation. A late start confirmation
+  returns `detach_unconfirmed`. Use `linx status` before retrying.
+- Page and Issue cursors reject a different crawl file with the same Crawl ID.
+- A charset example inside a script no longer changes the Page title or the
+  encoding of a Link's query string.
 - [Doctor](docs/doctor.md#package) detects SQLite builds that lack the JSON
   functions used by Rules and Resume, even when the version supports `STRICT`.
 - The [Skill](docs/skill.md) recognises named Workspaces outside a project.

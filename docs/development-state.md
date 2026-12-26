@@ -26,6 +26,11 @@ The installed Skill checks cover the budget of a named Workspace, enabled
 Rules in SQL recipes and the outdated-Skill notice in a detached Crawl.
 The [Page guards](../openspec/changes/030-add-page-data/design.md#guard-tests-without-scenarios)
 passed on Linux. Tasks 030.11.8 and 030.4.15 still require the integrated check.
+Focused Linux checks covered [concurrent Resume](../tests/cli/test_resume_contention.py)
+after detached validation, [late admission](../tests/cli/test_detach_admission.py),
+[Status ETA](../tests/crawl/test_status_eta.py) and [cursors on copied
+files](../tests/cli/test_query_contract.py). A Linux FUSE mount that refused
+exclusive rename preserved the missing Skill destination in both install scopes.
 The historical CI results below cover earlier revisions.
 
 [Main CI](https://github.com/openlinx/openlinx/actions/runs/51395914061)
@@ -133,7 +138,7 @@ runs and group reviews, before recording acceptance.
 | [030 Page data](../openspec/changes/030-add-page-data/tasks.md) | [Layout and Writer results](benchmarks.md), [Inlink publication](../tests/store/test_links.py) and [Issues Pass ordering](../tests/crawl/test_hooks.py) | The guard review (4.17) is complete. Confirm atomic publication and recovery (11.8) and finish the integrated review (4.15). |
 | [050 queries](../openspec/changes/050-add-query-and-segments/tasks.md) | [Issue cursors](../tests/cli/test_issue_list_cursor.py), [query contracts](../tests/cli/test_query_contract.py) and [SQL error precedence at zero timeout](../tests/cli/test_sql.py) | Reconcile 1.13, 3.22–3.23, 5.25 and 7.14 with native results. Finish 6.4 and 8.6. |
 | [060 Crawl control](../openspec/changes/060-add-crawl-control/tasks.md) | [Detached Crawl through Resume](../tests/cli/test_detach.py) and [concurrent Resume](../tests/cli/test_resume_contention.py) | Verify recovery, ownership, terminal states and concurrent controls on each required platform. Review groups 0–6 for v0.1. |
-| [080 Skill and Doctor](../openspec/changes/080-add-agent-skill/tasks.md) | [Installer preservation tests](../tests/install/test_sh_skill.py), [Skill installation](../tests/cli/test_skill_install.py) and [Doctor network checks](../tests/cli/test_doctor_network.py) | Linux covered the final rename race. Check macOS, Windows, filesystems without exclusive rename (2.8f/g), native paths and locks. Run the final Quick check in authorized Claude Code and Codex clients (12.1a). |
+| [080 Skill and Doctor](../openspec/changes/080-add-agent-skill/tasks.md) | [Installer preservation tests](../tests/install/test_sh_skill.py), [Skill installation](../tests/cli/test_skill_install.py) and [Doctor network checks](../tests/cli/test_doctor_network.py) | Linux covered the final rename race and unsupported exclusive rename. Check macOS, Windows (2.8f/g), native paths and locks. Run the final Quick check in authorized Claude Code and Codex clients (12.1a). |
 
 The D6 comparison (026.5.1) is deferred. Both 500,000-URL runs and tuning
 follow publication. MCP is scoped to v0.1.1. List and Sitemap modes,
