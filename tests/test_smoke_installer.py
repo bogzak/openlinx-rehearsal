@@ -83,7 +83,9 @@ def test_installer_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     published = smoke_release._installer_environment(linx, home, require_bootstrap=False)
     assert published["PATH"] == os.pathsep.join(map(str, (uv_bin, safe)))
     assert env["HOME"] == env["USERPROFILE"] == str(home)
-    assert env["APPDATA"] == env["LOCALAPPDATA"] == str(home)
+    for profile in (env, published):
+        assert Path(profile["APPDATA"]) == home / "AppData" / "Roaming"
+        assert Path(profile["LOCALAPPDATA"]) == home / "AppData" / "Local"
     assert "UV_OFFLINE" not in env
     assert "XDG_BIN_HOME" not in env
     assert "CARGO_DIST_FORCE_INSTALL_DIR" not in env

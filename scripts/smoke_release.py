@@ -67,8 +67,9 @@ def _cli_environment(launcher: Path, home: Path) -> dict[str, str]:
     env.update(
         HOME=str(home),
         USERPROFILE=str(home),
-        APPDATA=str(home),
-        LOCALAPPDATA=str(home),
+        # PowerShell requires both directories strictly below USERPROFILE.
+        APPDATA=str(home / "AppData" / "Roaming"),
+        LOCALAPPDATA=str(home / "AppData" / "Local"),
         NO_PROXY="127.0.0.1",
         PATH=f"{launcher.parent}{os.pathsep}{os.environ.get('PATH', '')}",
     )
