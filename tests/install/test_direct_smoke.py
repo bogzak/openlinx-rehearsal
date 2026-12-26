@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 from openlinx import __version__
-from scripts import smoke_release
 
 
 def _direct_smoke(
@@ -19,7 +18,7 @@ def _direct_smoke(
     return subprocess.run(
         [
             sys.executable,
-            smoke_release.__file__,
+            str(Path(__file__).resolve().parents[2] / "scripts/smoke_release.py"),
             "--installer",
             "direct",
             "--tag",
