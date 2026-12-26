@@ -106,7 +106,7 @@ class OpenLinxCommand(TyperCommand):
                 # A missing current directory or home must not block a Command.
                 notice = None
             if notice is not None:
-                invocation.output.diagnostic(notice)
+                invocation.reporter.warn(notice)
         return super().invoke(ctx)
 
 
