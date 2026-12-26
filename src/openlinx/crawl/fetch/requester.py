@@ -343,15 +343,19 @@ class Requester:
     async def _send(
         self, request: Request, *, attempt: int = 1
     ) -> tuple[FetchResult | FetchFailure, float]:
-        # Only admitted hops count, including the actual target of a robots.txt redirect.
-        await self._on_request_start(request.url)
-        # Each attempt races its own watchdog on the Crawl's Clock, from when it started, which
-        # its row keeps as the Fetcher's would.
+        # Waiting for the Writer between admission and dispatch can bunch two starts
+        # together or send a request after Stop. Record the hop alongside its watchdog.
         started_at = self._clock.now()
-        # Both have ended before the slots are given back.
-        fetch = await first_of(
-            self._fetcher.fetch(request), self._clock.sleep(self._watchdog_seconds)
-        )
+        recording = asyncio.ensure_future(self._on_request_start(request.url))
+        try:
+            fetch = await first_of(
+                self._fetcher.fetch(request), self._clock.sleep(self._watchdog_seconds)
+            )
+        except BaseException:
+            recording.cancel()
+            await asyncio.gather(recording, return_exceptions=True)
+            raise
+        await recording
         if not fetch.cancelled():
             outcome = fetch.result()
             # Both URL and robots consumers may retain or quote the transport's error text.
