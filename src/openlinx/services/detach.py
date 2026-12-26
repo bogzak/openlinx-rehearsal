@@ -278,12 +278,18 @@ async def _await_admission(
     log: Path,
     deadline: float,
 ) -> tuple[int, int] | None:
-    while clock.monotonic() < deadline:
+    if clock.monotonic() > deadline:
+        return None
+    while True:
         # Observe exit before opening the snapshot. A child that commits and immediately
         # exits must still be confirmed by its persisted run.
         exit_code = process.poll()
         if previous_run and exit_code == RESUME_LOCKED_EXIT:
             raise writer_claim_held(selected)
+        # A child may die during the last sleep. Check for a missing run even
+        # if the parent woke late, but never confirm a run past the deadline.
+        if exit_code is None and clock.monotonic() > deadline:
+            return None
         try:
             row = read_admitted_run(selected, pid=process.pid, previous_run=previous_run)
         except OpenLinxError as error:
@@ -291,17 +297,14 @@ async def _await_admission(
             if error.code != CRAWL_BUSY.code:
                 raise
         else:
-            if clock.monotonic() > deadline:
-                return None
             if row is not None:
-                return row
+                return row if clock.monotonic() <= deadline else None
             if exit_code is not None:
                 raise _detach_failed(selected, log)
         remaining = deadline - clock.monotonic()
         if remaining <= 0:
             return None
         await clock.sleep(min(remaining, _POLL_SECONDS))
-    return None
 
 
 def _detach_failed(selected: CrawlFile, log: Path) -> OpenLinxError:

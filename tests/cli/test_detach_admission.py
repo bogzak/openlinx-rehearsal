@@ -34,13 +34,20 @@ class _Child:
     pid: int
     exit_code: int | None
     _handle: int
+    clock: FakeClock
+    exit_at: float
 
     def poll(self) -> int | None:
-        return self.exit_code
+        return self.exit_code if self.clock.monotonic() >= self.exit_at else None
 
 
 def _detach(
-    workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch, exit_code: int | None
+    workspace: TempWorkspace,
+    monkeypatch: pytest.MonkeyPatch,
+    exit_code: int | None,
+    *,
+    spawn_seconds: float = 0.0,
+    exit_at: float = 0.0,
 ) -> tuple[Result, FakeClock, Path, bool]:
     reserved_at = STARTED_AT.replace(microsecond=345678)
     clock = FakeClock(start=reserved_at)
@@ -68,10 +75,8 @@ def _detach(
         assert stdout is stderr
         assert stdout.writable()
         calls.append(args[-1])
-        if exit_code is None:
-            # Time in process creation counts towards the same ten-second window.
-            clock.advance(3.0)
-        return _Child(pid=31337, exit_code=exit_code, _handle=handle)
+        clock.advance(spawn_seconds)
+        return _Child(pid=31337, exit_code=exit_code, _handle=handle, clock=clock, exit_at=exit_at)
 
     with ExitStack() as stack:
         handle = 0
@@ -94,22 +99,35 @@ def _detach(
     return result, clock, log, in_job
 
 
+@pytest.mark.parametrize(("exit_at", "spawn_seconds", "elapsed"), [(0, 0, 0), (9.99, 9.95, 10)])
 def test_a_background_process_that_dies_at_start_is_reported(
-    temp_workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch
+    temp_workspace: TempWorkspace,
+    monkeypatch: pytest.MonkeyPatch,
+    exit_at: float,
+    spawn_seconds: float,
+    elapsed: float,
 ) -> None:
-    result, clock, log, _ = _detach(temp_workspace, monkeypatch, 1)
+    result, clock, log, _ = _detach(
+        temp_workspace, monkeypatch, 1, exit_at=exit_at, spawn_seconds=spawn_seconds
+    )
 
     assert (result.exit_code, result.stdout_bytes) == (1, b"")
     [diagnostic] = [json.loads(line) for line in result.stderr_bytes.splitlines()]
     assert diagnostic["code"] == "detach_failed"
     assert str(log) in diagnostic["hint"]
-    assert clock.monotonic() == 0
+    assert clock.monotonic() == elapsed
 
 
+@pytest.mark.parametrize(("spawn_seconds", "elapsed"), [(3.0, 10.0), (11.0, 11.0)])
 def test_a_slow_start_is_reported_not_hidden(
-    temp_workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch
+    temp_workspace: TempWorkspace,
+    monkeypatch: pytest.MonkeyPatch,
+    spawn_seconds: float,
+    elapsed: float,
 ) -> None:
-    result, clock, log, in_job = _detach(temp_workspace, monkeypatch, None)
+    result, clock, log, in_job = _detach(
+        temp_workspace, monkeypatch, None, spawn_seconds=spawn_seconds
+    )
 
     assert (result.exit_code, result.stderr_bytes) == (0, b"")
     document = json.loads(result.stdout_bytes)
@@ -121,7 +139,7 @@ def test_a_slow_start_is_reported_not_hidden(
     if in_job:
         expected_warnings.append("job_may_end_crawl")
     assert [warning["code"] for warning in document["warnings"]] == expected_warnings
-    assert clock.monotonic() == 10
+    assert clock.monotonic() == elapsed
 
 
 @pytest.mark.parametrize("outcome", ["admitted", "missing", "unreadable", "late"])
@@ -173,7 +191,7 @@ def test_detached_resume_distinguishes_a_missing_run_from_a_busy_snapshot(
                     writer.run(finish_run)
             locker.execute("BEGIN EXCLUSIVE")
             exit_code = {"admitted": 0, "late": None}.get(outcome, 1)
-            return _Child(pid=pid, exit_code=exit_code, _handle=handle)
+            return _Child(pid=pid, exit_code=exit_code, _handle=handle, clock=clock, exit_at=0)
 
         patches = stack.enter_context(monkeypatch.context())
         patches.setattr(subprocess, "Popen", spawn)
