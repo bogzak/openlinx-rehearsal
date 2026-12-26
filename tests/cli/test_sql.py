@@ -322,7 +322,17 @@ def test_sql_is_discoverable_as_a_document() -> None:
     )
     assert [(arg["name"], arg["required"]) for arg in entry["arguments"]] == [("query", False)]
     options = {option["name"]: option for option in entry["options"]}
-    assert set(options) == {"--crawl", "--workspace", "--format", "--limit", "--timeout", "--file"}
+    assert set(options) == {
+        "--crawl",
+        "--workspace",
+        "--workspace-name",
+        "--format",
+        "--limit",
+        "--timeout",
+        "--file",
+    }
+    named = options["--workspace-name"]
+    assert (named["global"], named["default"]) == (True, None)
     assert [options["--limit"][key] for key in ("default", "min", "max")] == [1000, 1, 100000]
     assert options["--timeout"]["default"] == 30
     assert {"sql_error", "sql_not_allowed", "sql_timeout"} <= {
