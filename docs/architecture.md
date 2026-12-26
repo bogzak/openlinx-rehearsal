@@ -333,6 +333,9 @@ Crawl Store ──► ReportModel ──┬──► HTML renderer ──► rep
 
 - **Skill:** generated from the Command metadata, Rule catalogue and Store
   schema, stamped with the CLI version and installed by `linx skill install`.
+  The adapter supplies the Command metadata. The [installation service](../src/openlinx/services/skill.py)
+  renders once and reports each target separately so a failure at one
+  destination leaves a successful installation at another intact.
   The release commit refreshes `skills/openlinx/`. During development
   the installed CLI can generate a newer Skill than the repository copy.
   [Skill installation](skill.md#install-in-a-new-project)

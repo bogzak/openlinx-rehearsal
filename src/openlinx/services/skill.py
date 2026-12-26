@@ -1,6 +1,7 @@
 """Install the rendered Skill and report the outcome for each selected target."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -15,39 +16,33 @@ from openlinx.output.codes import (
     USAGE_ERROR,
 )
 from openlinx.output.diagnostics import Diagnostic, OpenLinxError, Outcome
+from openlinx.output.reporter import Reporter
+from openlinx.skill.generate import render_skill
 from openlinx.skill.locations import SkillTarget, check_install_path, skill_path
 from openlinx.skill.write import inspect_destination, replace_skill
 
 
+@dataclass(frozen=True, kw_only=True)
+class InstallRequest:
+    base: Path
+    project: bool
+    targets: tuple[SkillTarget, ...]
+    force: bool = False
+    require_missing: bool = False
+
+
 def install_skill(
-    documents: Mapping[str, bytes],
-    targets: Sequence[SkillTarget],
-    *,
-    base: Path,
-    project: bool,
-    force: bool,
-    warn: Callable[[Diagnostic], None],
-    require_missing: bool = False,
+    request: InstallRequest, reporter: Reporter, *, commands: Sequence[dict[str, Any]]
 ) -> dict[str, Any] | Outcome:
-    if require_missing and force:
+    if request.require_missing and request.force:
         raise OpenLinxError(
             USAGE_ERROR,
             "--require-missing and --force cannot be used together.",
             hint="Choose one installation policy.",
             details={"options": ["--require-missing", "--force"]},
         )
-    rows = [
-        _install_target(
-            documents,
-            target,
-            base=base,
-            project=project,
-            force=force,
-            require_missing=require_missing,
-            warn=warn,
-        )
-        for target in targets
-    ]
+    documents = render_skill(commands)
+    rows = [_install_target(request, target, documents, reporter) for target in request.targets]
     result = {
         "skill": SKILL_NAME,
         "version": __version__,
@@ -68,19 +63,15 @@ def install_skill(
 
 
 def _install_target(
-    documents: Mapping[str, bytes],
+    request: InstallRequest,
     target: SkillTarget,
-    *,
-    base: Path,
-    project: bool,
-    force: bool,
-    require_missing: bool,
-    warn: Callable[[Diagnostic], None],
+    documents: Mapping[str, bytes],
+    reporter: Reporter,
 ) -> dict[str, Any]:
-    path = skill_path(base, target)
+    path = skill_path(request.base, target)
     row: dict[str, Any] = {
         "target": target.value,
-        "scope": "project" if project else "user",
+        "scope": "project" if request.project else "user",
         "path": str(path),
         "previous_version": None,
     }
@@ -89,9 +80,9 @@ def _install_target(
         destination = inspect_destination(path)
         if destination.version is not None:
             row["previous_version"] = str(destination.version)
-        if require_missing and destination.directory is not None:
+        if request.require_missing and destination.directory is not None:
             raise FileExistsError(f"Skill destination is occupied: {path}")
-        if destination.directory is not None and not force:
+        if destination.directory is not None and not request.force:
             if destination.version is None:
                 return {**row, "status": "skipped", "reason": "not_generated"}
             if destination.version > Version(__version__):
@@ -100,13 +91,13 @@ def _install_target(
             destination,
             documents,
             install=True,
-            require_missing=require_missing,
+            require_missing=request.require_missing,
         )
     except OSError as error:
-        if require_missing and isinstance(error, FileExistsError):
+        if request.require_missing and isinstance(error, FileExistsError):
             message = f"The Skill destination already exists at {path}."
             hint = "Review the existing entry. Keep --require-missing to avoid replacing it."
-        elif require_missing:
+        elif request.require_missing:
             reason = error.strerror or str(error)
             message = f"Could not create the Skill without replacement at {path}. {reason}"
             hint = "Check the path and atomic rename support before using --require-missing."
@@ -116,15 +107,15 @@ def _install_target(
         return {
             **row,
             "status": "failed",
-            "error": Diagnostic.of(
+            "error": OpenLinxError(
                 SKILL_WRITE_FAILED,
                 message,
                 hint=hint,
                 details={"path": str(path)},
-            ).to_json(),
+            ).diagnostic.to_json(),
         }
     if cleanup is not None:
-        warn(
+        reporter.warn(
             Diagnostic.of(
                 SKILL_CLEANUP_FAILED,
                 f"The Skill was written at {path}, but staging cleanup failed. {cleanup.error}",

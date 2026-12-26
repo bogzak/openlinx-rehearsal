@@ -89,6 +89,7 @@ does not add it to the direct test seams.
 | `tests/cli/` | 1, CLI, including [Page and Summary diagnostics](../tests/cli/test_page_summary_diagnostics.py) and [read-only Query Commands](../tests/cli/test_query_contract.py) |
 | `tests/diagnostics/` | 4, Doctor's check decisions; 1 and 3, the public report and [loopback probes](../tests/cli/test_doctor_network.py) through the CLI |
 | `tests/workspace/`, `tests/store/` | 2, the Workspace and its service, and the crawl-store API (including Writer [connection](../tests/store/writer/test_connections.py), [unit result](../tests/store/writer/test_unit_results.py) and [loop commit deadline](../tests/store/writer/test_loop_deadline.py) tests); 4, the store's pure logic, such as crawl ids |
+| [`tests/skill/`](../tests/skill/test_install.py) | 2, the Skill installation service with independent target outcomes in real directories |
 | `tests/output/` | 4, the output layer's pure logic |
 | `tests/crawl/` | 4, the crawler's pure logic, such as URL normalisation; 3 and 3+6, Crawls of the fixture site; 2, the Crawl Service, and its reporter, the warning log (`test_warning_log.py`) |
 | `tests/rules/` | 2, Rule evaluation on real Crawl Stores, including [HTTP responses](../tests/rules/test_http_url.py); 3+6, Crawls of the fixture site read through the Rule tables, including stored and live [redirect loops](../tests/rules/test_redirect_loop.py) |

@@ -13,6 +13,7 @@ run_lifecycle: validate_detached_resume.
 schema: SchemaDescription, describe_schema.
 schema_doc: render_tables.
 settings: default_tables.
+skill: InstallRequest, install_skill.
 status: show_status.
 workspace: InitRequest, init_workspace.
 """
