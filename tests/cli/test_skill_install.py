@@ -55,6 +55,12 @@ def _installed_version() -> str:
     return run_cli("--version").stdout.decode("utf-8").split()[1]
 
 
+def _assert_current_skill(installed: dict[str, bytes]) -> None:
+    assert sorted(installed) == _FILES
+    _, frontmatter, _ = installed["SKILL.md"].split(b"---\n", 2)
+    assert yaml.safe_load(frontmatter)["metadata"]["version"] == _installed_version()
+
+
 def _write_old_skill(folder: Path, version: str) -> dict[str, bytes]:
     (folder / "references").mkdir(parents=True)
     (folder / "SKILL.md").write_bytes(
@@ -195,8 +201,9 @@ def test_upgrade_replaces_the_whole_generated_skill(
         "status": "updated",
         "previous_version": version,
     }
-    assert sorted(_files(folder)) == _FILES
-    assert _files(folder)["SKILL.md"] != previous["SKILL.md"]
+    installed = _files(folder)
+    _assert_current_skill(installed)
+    assert installed["SKILL.md"] != previous["SKILL.md"]
     assert _files(sibling) == {"SKILL.md": b"Mine\r\n"}
     assert sorted(item.name for item in folder.parent.iterdir()) == ["another-skill", "openlinx"]
     assert sorted(item.name for item in folder.parent.parent.iterdir()) == ["skills"]
@@ -287,7 +294,9 @@ def test_require_missing_refuses_an_edited_skill(
     assert ordinary.exit_code == 0, ordinary.stderr
     (updated,) = ordinary.json()["targets"]
     assert (updated["status"], updated["previous_version"]) == ("updated", version)
-    assert _files(control) == generated
+    updated_files = _files(control)
+    _assert_current_skill(updated_files)
+    assert updated_files == generated
     assert not (control / "empty").exists()
     assert _files(folder) == edited
 
@@ -428,7 +437,7 @@ def test_cleanup_failure_keeps_successful_install_and_names_the_remnant(
         for name, skill in zip(("claude", "codex"), skills, strict=True)
     ]
     installed = _files(skills[0])
-    assert sorted(installed) == _FILES
+    _assert_current_skill(installed)
     assert installed == _files(skills[1])
     (warning,) = result.stderr_json_lines()
     assert (warning["level"], warning["code"]) == ("warning", "skill_cleanup_failed")
@@ -483,8 +492,9 @@ def test_force_controls_replacement_of_user_files(
     }
     if force:
         assert result.exit_code == 0, result.stderr
-        assert sorted(_files(folder)) == _FILES
-        assert _files(folder)["SKILL.md"] != previous["SKILL.md"]
+        installed = _files(folder)
+        _assert_current_skill(installed)
+        assert installed["SKILL.md"] != previous["SKILL.md"]
     else:
         expected["reason"] = "not_generated" if version is None else "newer_installed"
         assert result.exit_code == 1
@@ -604,7 +614,7 @@ def test_locked_file_on_windows(locations: tuple[Path, Path]) -> None:
     assert list(target.parent.parent.iterdir()) == [target.parent]
 
 
-def test_outdated_notice_preserves_stdout_and_exit_code(locations: tuple[Path, Path]) -> None:
+def test_stdout_and_exit_code_are_unchanged(locations: tuple[Path, Path]) -> None:
     home, project = locations
     baseline = run_cli("schema")
     assert baseline.exit_code == 0, baseline.stderr
@@ -656,16 +666,63 @@ def test_outdated_notice_preserves_stdout_and_exit_code(locations: tuple[Path, P
     assert failure.stderr_json_lines() == [warning, *baseline_error.stderr_json_lines()]
 
 
-def test_older_user_skill_for_claude_code(locations: tuple[Path, Path]) -> None:
+@pytest.mark.parametrize("in_home", [False, True], ids=["cwd-project", "cwd-home"])
+def test_older_user_skill_for_claude_code(
+    locations: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, in_home: bool
+) -> None:
     home, _ = locations
-    _write_old_skill(home / ".claude/skills/openlinx", "0.0.1")
+    if in_home:
+        monkeypatch.chdir(home)
+    claude = home / ".claude/skills/openlinx"
+    _write_old_skill(claude, "0.0.1")
 
     result = run_cli("schema")
 
     assert result.exit_code == 0
     (warning,) = result.stderr_json_lines()
+    assert warning["level"] == "warning"
     assert warning["code"] == "skill_outdated"
+    assert warning["details"]["locations"] == [
+        {"target": "claude", "scope": "user", "path": str(claude), "installed_version": "0.0.1"}
+    ]
     assert warning["hint"] == "linx skill install --target claude"
+
+
+def test_both_user_skills_are_older(locations: tuple[Path, Path]) -> None:
+    home, _ = locations
+    claude = home / ".claude/skills/openlinx"
+    codex = home / ".agents/skills/openlinx"
+    _write_old_skill(claude, "0.0.1")
+    _write_old_skill(codex, "0.0.1")
+
+    result = run_cli("schema")
+
+    assert result.exit_code == 0, result.stderr
+    (warning,) = result.stderr_json_lines()
+    assert warning["level"] == "warning"
+    assert warning["code"] == "skill_outdated"
+    assert warning["details"]["locations"] == [
+        {"target": "claude", "scope": "user", "path": str(claude), "installed_version": "0.0.1"},
+        {"target": "codex", "scope": "user", "path": str(codex), "installed_version": "0.0.1"},
+    ]
+    assert warning["hint"] == "linx skill install --target all"
+
+
+def test_older_project_skill_for_codex(locations: tuple[Path, Path]) -> None:
+    _, project = locations
+    codex = project / ".agents/skills/openlinx"
+    _write_old_skill(codex, "0.0.1")
+
+    result = run_cli("schema")
+
+    assert result.exit_code == 0, result.stderr
+    (warning,) = result.stderr_json_lines()
+    assert warning["level"] == "warning"
+    assert warning["code"] == "skill_outdated"
+    assert warning["details"]["locations"] == [
+        {"target": "codex", "scope": "project", "path": str(codex), "installed_version": "0.0.1"}
+    ]
+    assert warning["hint"] == "linx skill install --target codex --project"
 
 
 def test_plain_compatibility_preserves_the_outdated_skill_notice_and_upgrade(
@@ -690,22 +747,28 @@ def test_plain_compatibility_preserves_the_outdated_skill_notice_and_upgrade(
     assert install.exit_code == 0, install.stdout
     (target,) = install.json()["targets"]
     assert (target["status"], target["previous_version"]) == ("updated", "0.0.1")
-    assert sorted(_files(folder)) == _FILES
+    _assert_current_skill(_files(folder))
 
 
-@pytest.mark.parametrize("release", ["999.0.0", "same", "late"])
-def test_notice_ignores_versions_that_are_current_newer_or_outside_4kib(
-    locations: tuple[Path, Path], release: str
-) -> None:
+def test_stamp_beyond_4_kib_is_ignored(locations: tuple[Path, Path]) -> None:
     home, _ = locations
     target = home / ".agents/skills/openlinx"
-    if release == "late":
-        target.mkdir(parents=True)
-        (target / "SKILL.md").write_bytes(
-            b"---\n# " + b"a" * 5000 + b'\nmetadata: {generator: openlinx, version: "0.0.1"}\n---\n'
-        )
-    else:
-        _write_old_skill(target, _installed_version() if release == "same" else release)
+    target.mkdir(parents=True)
+    (target / "SKILL.md").write_bytes(
+        b"---\n# " + b"a" * 5000 + b'\nmetadata: {generator: openlinx, version: "0.0.1"}\n---\n'
+    )
+
+    result = run_cli("schema")
+
+    assert result.exit_code == 0, result.stderr
+    assert result.stderr == b""
+
+
+@pytest.mark.parametrize("release", ["999.0.0", "same"])
+def test_newer_skill_is_silent(locations: tuple[Path, Path], release: str) -> None:
+    home, _ = locations
+    target = home / ".agents/skills/openlinx"
+    _write_old_skill(target, _installed_version() if release == "same" else release)
 
     result = run_cli("schema")
 
@@ -1140,8 +1203,9 @@ def test_edit_of_moved_stamp_keeps_backup_after_publish(locations: tuple[Path, P
     result = CliResult(process.returncode, process.stdout, process.stderr)
 
     assert result.exit_code == 0, (result.stdout, result.stderr)
-    assert sorted(_files(folder)) == _FILES
-    assert b'version: "' + result.json()["version"].encode() + b'"' in _files(folder)["SKILL.md"]
+    installed = _files(folder)
+    _assert_current_skill(installed)
+    assert b'version: "' + result.json()["version"].encode() + b'"' in installed["SKILL.md"]
     (target,) = result.json()["targets"]
     assert (target["status"], target["previous_version"]) == ("updated", "0.0.1")
     stages = list(folder.parent.parent.glob(".openlinx-staging-*"))
@@ -1231,4 +1295,4 @@ def test_recognised_stamp_updates_existing_skill(
     assert result.exit_code == 0, result.stderr
     target = result.json()["targets"][0]
     assert (target["status"], target["previous_version"]) == ("updated", "0.0.1")
-    assert sorted(_files(folder)) == _FILES
+    _assert_current_skill(_files(folder))

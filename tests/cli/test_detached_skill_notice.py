@@ -13,7 +13,7 @@ from tests.support.workspace import TempWorkspace
 
 
 @pytest.mark.slow
-def test_a_detached_crawls_log_has_no_notice(
+def test_a_detached_crawl_s_log_has_no_notice(
     temp_workspace: TempWorkspace, fixture_site: StartSite
 ) -> None:
     skill = temp_workspace.home / ".agents" / "skills" / "openlinx" / "SKILL.md"
