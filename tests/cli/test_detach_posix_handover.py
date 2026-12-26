@@ -41,6 +41,7 @@ def _open_terminal() -> tuple[int, int]:
         raise RuntimeError("POSIX is required to open a controlling terminal")
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(sys.platform == "win32", reason="a POSIX controlling terminal is required")
 def test_hanging_up_the_terminal_does_not_end_the_crawl(
     temp_workspace: TempWorkspace, fixture_site: StartSite
