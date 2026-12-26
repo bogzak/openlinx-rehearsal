@@ -41,16 +41,22 @@ A Crawl's Crawl State is `crawl.state` from `015-add-crawl-store`: `running`, `s
 
 ### Requirement: Background Crawls
 
-**In short:** The parent reports admission or uncertainty within the launch window.
+**In short:** The parent budgets 10 seconds for launch and confirmation together.
 
-`linx crawl … --detach` SHALL validate its arguments exactly like a foreground `linx crawl`, with the same error codes and exit codes. It SHALL then start a separate background process that creates the Crawl, with an id that the detaching Command reserved by creating `<crawl id>.log` (see `crawl-store`'s "Crawl ids"), and runs it to its end. Within 10 seconds, the Command SHALL:
+`linx crawl … --detach` SHALL validate its arguments exactly like a foreground `linx crawl`, with the same error codes and exit codes. It SHALL then start a separate background process that creates the Crawl, with an id that the detaching Command reserved by creating `<crawl id>.log` (see `crawl-store`'s "Crawl ids"), and runs it to its end.
+
+For both Crawl and Resume, the 10-second confirmation window SHALL include the OS
+process-spawn call. The parent SHALL accept a run only if it confirms the run by
+the deadline. If the OS returns a child after the deadline, the parent SHALL
+report `detach_unconfirmed` immediately without further waiting. On confirmation
+or expiry of the window, the Command SHALL:
 1. print on stdout `{"crawl_id", "state", "run", "pid", "crawl_file", "log_file", "warnings", "hint"}`
 2. exit with code 0
 
 The fields are:
-- `state`: `running` once the background process has created the Crawl and holds its writer claim. It is `null`, with a `detach_unconfirmed` warning, when that has not happened within 10 seconds.
-- `run`: 1.
-- `pid`: the background process id.
+- `state`: `running` when the parent confirms that the background process has recorded its run under the writer claim. It is `null` with a `detach_unconfirmed` warning if the window expires without confirmation.
+- `run`: 1 for a new Crawl, or the next run number for Resume.
+- `pid`: the confirmed background process id, or `null` if unconfirmed.
 - `hint`: names `linx status --crawl <crawl id>` and `linx stop --crawl <crawl id>`.
 
 The launch window SHALL include time spent starting the child for both
@@ -92,7 +98,8 @@ Other rules:
 
 #### Scenario: A slow start is reported, not hidden
 - **WHEN** the operating system's process-spawn call is replaced by a double whose process stays alive without creating the Crawl, and `linx crawl {site}/ --detach` runs with a fake clock
-- **THEN** it exits with code 0 after 10 seconds of clock time, prints `"state": null`, and its `warnings` hold an entry with code `detach_unconfirmed`
+- **THEN** a 3-second spawn leaves 7 seconds to wait, and an 11-second spawn leaves no wait, for elapsed times of 10 and 11 seconds respectively
+- **AND** in both cases it exits with code 0, prints `"state": null` and `"pid": null`, and its `warnings` hold an entry with code `detach_unconfirmed`
 
 #### Scenario: A background process that dies at start is reported
 - **WHEN** the operating system's process-spawn call is replaced by a double whose process exits with code 1 at once, and `linx crawl {site}/ --detach` runs
@@ -318,6 +325,14 @@ The Commands of this capability SHALL compute four values:
 
 ### Requirement: Detecting a dead crawl process
 **In short:** Record an unowned running Crawl as interrupted with an unknown end time.
+
+Automatic interruption detection and immediate Resume require successful read-only
+selection. If SQLite needs to recover a hot rollback journal to read the Crawl
+metadata, selection SHALL exit with code 6 and `crawl_file_invalid`, leave both
+files untouched and advise keeping the pair together and recovering only a
+verified copy. Once a recovered copy passes selection, the usual writer claim
+and interruption checks SHALL apply.
+
 Every 5 seconds the Crawl process SHALL attempt to commit its `heartbeat_at` and progress counters together in the current `crawl_runs` row. When a reader in rollback-journal mode prevents that commit, the last committed snapshot SHALL stay visible. If the reader releases the lock within the Writer's 30-second wait, the Writer SHALL publish the pending heartbeat as soon as it can commit, without waiting for another five-second tick. If that wait expires, the Writer SHALL report `crawl_busy` under the crawl store's "Reading while a Crawl is written, and waiting for a lock" requirement. When `status`, `stop`, `resume`, `crawls list` or `crawls show` meets a Crawl whose Crawl State is `running`, it SHALL try to take the Crawl's writer claim without waiting. When it gets the claim, no process is running the Crawl, and it SHALL:
 1. in one transaction under the claim, record the Crawl State `interrupted` (with `020-add-crawl-core`'s transition check) and set the last run's `end_state` to `interrupted`, leaving its `ended_at` NULL
 2. release the claim
@@ -326,6 +341,14 @@ Every 5 seconds the Crawl process SHALL attempt to commit its `heartbeat_at` and
 When a process holds the claim but its heartbeat is older than 60 seconds, the state SHALL stay `running`, and `status` SHALL add a `heartbeat_stale` warning.
 
 > **v0.1.**
+
+#### Scenario: Selection leaves a hot DELETE journal untouched
+- **WHEN** Status, Stop or Resume needs rollback to read the selected Crawl in DELETE journal mode
+- **THEN** it exits with code 6 and `crawl_file_invalid`, gives the recovery hint and leaves both files byte-for-byte unchanged
+
+#### Scenario: SQLite can recover a verified copy without writing the original
+- **WHEN** a trusted pair is copied separately, SQLite recovers the copy, integrity and Crawl ID are verified, and Status selects the copy of the killed Crawl by path
+- **THEN** Status reports the original Crawl ID and `interrupted`, and both original files remain byte-for-byte unchanged
 
 #### Scenario: A killed Crawl is reported as interrupted
 - **WHEN** the process of a running Crawl of the slow fixture site is killed with SIGKILL, and `linx status --crawl <id>` runs

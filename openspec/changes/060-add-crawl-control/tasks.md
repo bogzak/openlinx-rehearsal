@@ -87,6 +87,7 @@ flag. Keep Subprocess tasks open for their required platforms.
 - [ ] 3.1 [Subprocess] Drive "A killed Crawl is reported as interrupted". Reuse group 0's writer claim and add `check_writer`, which records `interrupted` under the claim through `020`'s `set_state` with `running` → `interrupted` added to `TRANSITIONS` (design D12).
 - [ ] 3.2 [Subprocess, Windows in CI] Drive "A Crawl ended with TerminateProcess is reported as interrupted (Windows)".
 - [x] 3.3 [3+6] Drive "The interrupted state is recorded": verify `crawl_runs.end_state` = `interrupted` and `ended_at` remains NULL.
+- [ ] 3.3a [Subprocess] Drive "Selection leaves a hot DELETE journal untouched" and "SQLite can recover a verified copy without writing the original". Check exit 6, the recovery hint, both original hashes and Status by path on the recovered copy. Keep automatic interruption detection for Crawls that pass read-only selection.
 - [x] 3.4 [Services + Fake clock] Drive "A stale heartbeat is reported as a warning", with the test process holding the claim through `openlinx.store.claim`.
 - [x] 3.5 [Services] Drive "A Crawl being created is not the latest" (`crawl-store`): `_latest` skips a newest file whose `user_version` is 0 while its claim is held, with the test process holding the claim through `openlinx.store.claim`; `015`'s "A broken newest file is reported, not skipped" still passes (design D12).
 - [x] 3.6 Docs: document dead-process detection, `heartbeat_stale` and a Crawl being created in `docs/crawl-control.md`.
@@ -125,7 +126,7 @@ flag. Keep Subprocess tasks open for their required platforms.
 - [x] 5.7 [3+6] Drive "A detached run is marked".
 - [ ] 5.8 [Subprocess, Windows in CI] Drive "Detach prints absolute Windows paths (Windows)".
 - [x] 5.9 [CLI + Spawn double] Drive "A background process that dies at start is reported": `detach_failed`.
-- [x] 5.10 [CLI + Spawn double + Fake clock] Drive "A slow start is reported, not hidden": `detach_unconfirmed`.
+- [x] 5.10 [CLI + Spawn double + Fake clock] Drive "A slow start is reported, not hidden". Include the OS call in the confirmation budget. Check `detach_unconfirmed` after 10 seconds for a 3-second spawn and immediately on return for an 11-second spawn.
 - [ ] 5.11 [Subprocess, Windows in CI] Drive "Closing the console does not end the Crawl (Windows)": `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP`.
 - [ ] 5.12 [Subprocess, Windows in CI] Drive "No console window appears (Windows)".
 - [ ] 5.13 [Subprocess, Windows in CI] Drive "A job that would end the Crawl is reported (Windows)": `CREATE_BREAKAWAY_FROM_JOB` with its fallback, and the job-object query.
