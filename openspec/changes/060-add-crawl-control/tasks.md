@@ -39,28 +39,33 @@ Seams (docs/testing.md):
 - [x] 0.10 [Services + Subprocess] Drive "A continuing Crawl keeps its writer claim": the existing continue service acquires before reading recorded state and holds through return and writer closure. Use a Crawl created by this build. Include a file symlink, refusal of a replaced selection with the same Crawl id, and refusal of both names of a hard-linked crawl file.
 - [ ] 0.11 Review: Standards and Spec review of group 0, mutation proof for guards that were immediately green, then the full suite and Windows/macOS/Linux CI at the shared qualification step. Do not claim CLI resume complete: public admission, run history and interrupted recovery remain in groups 3–4.
 
+At `3a662efe`, focused Linux runs covered Stop, Status and interrupted Crawls
+(126 passed, two Windows cases skipped) and Resume (41 passed, one Windows
+case skipped). The CLI exercises the ETA examples. Keep 2.6–2.7 open for
+the pure seam and the Subprocess tasks open for their required platforms.
+
 ## 1. Stop requests through the crawl store
 
 - [ ] 1.1 [Subprocess] Drive "A foreground Crawl in another terminal is stopped", after `020`'s `stopped` end (task 9.7 or 13.1, whichever lands first) and post-crawl passes on a stop (task 9.16). It covers:
   - the `stop` Command
   - the `control_requests` table (`id`, `kind`, `requested_at`, `requested_by_pid`) declared with `info={"control": True}`, and `write_control` in `openlinx.store.control` over the `control` connection role (design D12)
   - after `050`'s selected-Crawl reader, the crawl process checking committed requests every second through `reading_selected`, checking again at the next tick if the Store is busy, and entering the ordinary graceful-stop path (design D6). Exercise the independent read, the committed requests during post-crawl passes and before terminal commit, and unchanged writer replay in WAL and rollback-journal mode.
-- [ ] 1.2 [Services] Drive "A control write cannot change other tables": the authorizer of `write_control`.
-- [ ] 1.3 [3+6] Drive "A stop request is recorded as handled": the `handled_at` column.
-- [ ] 1.4 [3+6] Drive "A stop request names who wrote it and which run handled it": the `crawl_runs` table (`id`, `started_at`, `command_argv`, `detached`, `pid`), and `handled_by_run_id`.
-- [ ] 1.5 [CLI] Drive "A stop request refers to its run".
+- [x] 1.2 [Services] Drive "A control write cannot change other tables": the authorizer of `write_control`.
+- [x] 1.3 [3+6] Drive "A stop request is recorded as handled": the `handled_at` column.
+- [x] 1.4 [3+6] Drive "A stop request names who wrote it and which run handled it": the `crawl_runs` table (`id`, `started_at`, `command_argv`, `detached`, `pid`), and `handled_by_run_id`.
+- [x] 1.5 [CLI] Drive "A stop request refers to its run".
 - [ ] 1.6 [Subprocess] Drive "Stop waits for the Crawl to stop": `--wait`, with a default of 60 seconds.
 - [ ] 1.7 [Subprocess] Drive "Stop can return at once": `--wait 0` and `stop_requested`.
 - [ ] 1.8 [Subprocess] Drive "A request that outlasts the grace period stays queued", after `020` task 13.5.
-- [ ] 1.9 [CLI] Drive "Stopping a completed Crawl changes nothing".
+- [x] 1.9 [CLI] Drive "Stopping a completed Crawl changes nothing".
 - [ ] 1.10 [Subprocess] Drive "A Crawl waiting for the network stops at once": a stop request ends `020`'s network pause without waiting for the next probe, after `020` task 12.17.
-- [ ] 1.11 Docs: start `docs/crawl-control.md` with the Crawl State transitions, `stop_requested` and `linx stop`.
+- [x] 1.11 Docs: start `docs/crawl-control.md` with the Crawl State transitions, `stop_requested` and `linx stop`.
 - [ ] 1.12 Review: run the code-review skill on group 1's commits, then refactor with affected checks green.
 
 ## 2. Status, rate and ETA
 
-- [ ] 2.1 [CLI] Drive "Status of a completed Crawl": the `status` Command over `--crawl` (`CrawlOpt`, `resolve_crawl`), with counts from `020`'s `url_counts()` for a Crawl that is not running, `seed_count`, `status_classes` and `completed_at`.
-- [ ] 2.2 [CLI] Drive "Status defaults to the latest Crawl".
+- [x] 2.1 [CLI] Drive "Status of a completed Crawl": the `status` Command over `--crawl` (`CrawlOpt`, `resolve_crawl`), with counts from `020`'s `url_counts()` for a Crawl that is not running, `seed_count`, `status_classes` and `completed_at`.
+- [x] 2.2 [CLI] Drive "Status defaults to the latest Crawl".
 - [x] 2.2a [Services] Drive "Requeue preserves committed URL outcomes": declare `urls.ever_processed` in the Store schema and `docs/schema.md`. Test the first committed outcome, a rolled-back outcome, requeue and retry. Drive counts from first committed transitions of the flag and seed them from the Store at run admission (D7).
 - [x] 2.3 [Services + Fake clock] Drive "The heartbeat records the progress counters", after `020` task 12.4 and 2.2a. Declare `crawl_runs.processed_count` in the Store schema and `docs/schema.md`, seed it at admission and write it at each five-second heartbeat with `heartbeat_at`, the other progress counters, the status classes and `urls_per_second` (D7).
 - [x] 2.3a [Services + real SQLite connections] Drive "A rollback-journal reader delays a heartbeat". Observe the previous committed snapshot while the reader holds the lock and the pending heartbeat after release within the Writer's busy timeout, before the next tick.
@@ -69,43 +74,43 @@ Seams (docs/testing.md):
 - [ ] 2.6 [Pure] Drive "The URL limit caps the ETA".
 - [ ] 2.7 [Pure] Drive "The ETA of a Crawl in Follow links mode is a lower bound" and "The ETA of a List-mode Crawl is not a lower bound".
 - [ ] 2.8 [Subprocess] Drive "A running Crawl hints how to stop it": the next-step hints per Crawl State.
-- [ ] 2.9 [CLI] Drive "A Crawl stopped by the URL limit hints at a higher limit", after `020` task 9.7.
+- [x] 2.9 [CLI] Drive "A Crawl stopped by the URL limit hints at a higher limit", after `020` task 9.7.
 - [ ] 2.10 [Subprocess] Drive "A pending stop request is reported".
-- [ ] 2.11 [CLI] Drive "Status of a failed Crawl shows its error": the `crawl_runs.error` column, after `020` task 12.7.
+- [x] 2.11 [CLI] Drive "Status of a failed Crawl shows its error": the `crawl_runs.error` column, after `020` task 12.7.
 - [ ] 2.12 [Subprocess] Drive "Status of a Crawl waiting for the network": the `crawl_runs.paused_since` column, written by the heartbeat during `020`'s network pause, and `paused_since` in `status`, after `020` task 12.17.
-- [ ] 2.13 Docs: document every `status` field, the source of its counts, the rate window, elapsed time across runs, the average rate's count of distinct URLs, both approximation flags and ETA in `docs/crawl-control.md`.
+- [x] 2.13 Docs: document every `status` field, the source of its counts, the rate window, elapsed time across runs, the average rate's count of distinct URLs, both approximation flags and ETA in `docs/crawl-control.md`.
 - [ ] 2.14 Review: run the code-review skill on group 2's commits, then refactor with affected checks green.
 
 ## 3. Dead processes
 
 - [ ] 3.1 [Subprocess] Drive "A killed Crawl is reported as interrupted". Reuse group 0's writer claim and add `check_writer`, which records `interrupted` under the claim through `020`'s `set_state` with `running` → `interrupted` added to `TRANSITIONS` (design D12).
 - [ ] 3.2 [Subprocess, Windows in CI] Drive "A Crawl ended with TerminateProcess is reported as interrupted (Windows)".
-- [ ] 3.3 [3+6] Drive "The interrupted state is recorded": verify `crawl_runs.end_state` = `interrupted` and `ended_at` remains NULL.
-- [ ] 3.4 [Services + Fake clock] Drive "A stale heartbeat is reported as a warning", with the test process holding the claim through `openlinx.store.claim`.
-- [ ] 3.5 [Services] Drive "A Crawl being created is not the latest" (`crawl-store`): `_latest` skips a newest file whose `user_version` is 0 while its claim is held, with the test process holding the claim through `openlinx.store.claim`; `015`'s "A broken newest file is reported, not skipped" still passes (design D12).
-- [ ] 3.6 Docs: document dead-process detection, `heartbeat_stale` and a Crawl being created in `docs/crawl-control.md`.
+- [x] 3.3 [3+6] Drive "The interrupted state is recorded": verify `crawl_runs.end_state` = `interrupted` and `ended_at` remains NULL.
+- [x] 3.4 [Services + Fake clock] Drive "A stale heartbeat is reported as a warning", with the test process holding the claim through `openlinx.store.claim`.
+- [x] 3.5 [Services] Drive "A Crawl being created is not the latest" (`crawl-store`): `_latest` skips a newest file whose `user_version` is 0 while its claim is held, with the test process holding the claim through `openlinx.store.claim`; `015`'s "A broken newest file is reported, not skipped" still passes (design D12).
+- [x] 3.6 Docs: document dead-process detection, `heartbeat_stale` and a Crawl being created in `docs/crawl-control.md`.
 - [ ] 3.7 Review: run the code-review skill on group 3's commits, then refactor with affected checks green.
 
 ## 4. Resume
 
 - [ ] 4.1 [Subprocess] Drive "A stopped Crawl is completed by resume", after `020` task 14.2: the `resume` Command on `020`'s continue operation, with a new run row and the `run` field, and `interrupted` → `running` added to `TRANSITIONS`.
-- [ ] 4.2 [HTTP] Drive "Fetched URLs are not requested again".
+- [x] 4.2 [HTTP] Drive "Fetched URLs are not requested again".
 - [x] 4.2a [HTTP + Services + Fake clock] Drive "The average rate counts URLs retried on resume once". Hold the resumed fixture's robots.txt response until `status` observes the requeue. Verify the fixture's requests per URL on each run, the Store states and the three status snapshots.
-- [ ] 4.3 [HTTP] Drive "robots.txt is fetched again on resume", after `020` task 10.4.
+- [x] 4.3 [HTTP] Drive "robots.txt is fetched again on resume", after `020` task 10.4.
 - [ ] 4.4 [Subprocess] Drive "A failed Crawl can be resumed", after `020` task 14.5.
-- [ ] 4.5 [CLI] Drive "A completed Crawl cannot be resumed": `crawl_completed` with the re-run hint.
+- [x] 4.5 [CLI] Drive "A completed Crawl cannot be resumed": `crawl_completed` with the re-run hint.
 - [ ] 4.6 [Subprocess] Drive "A running Crawl cannot be resumed": `crawl_locked`, declared by this change.
-- [ ] 4.7 [CLI] Drive "Other settings cannot change on resume": `override_not_allowed`.
-- [ ] 4.8 [CLI] Drive "A Crawl stopped by the URL limit needs a higher limit": `limit_reached`, after `020` task 9.7.
-- [ ] 4.9 [HTTP] Drive "A higher URL limit continues the Crawl".
+- [x] 4.7 [CLI] Drive "Other settings cannot change on resume": `override_not_allowed`.
+- [x] 4.8 [CLI] Drive "A Crawl stopped by the URL limit needs a higher limit": `limit_reached`, after `020` task 9.7.
+- [x] 4.9 [HTTP] Drive "A higher URL limit continues the Crawl".
 - [x] 4.10 [3+6] Drive "A politeness override is recorded".
-- [ ] 4.11 [HTTP] Drive "Proxy variables are read again on resume", with `022`'s local test proxy, after `022` task 2.2, which honours the proxy variables; the rest of 060-min does not depend on `022`.
-- [ ] 4.12 [3+6] Drive "Each run is recorded": the `ended_at` and `stop_reason` columns of `crawl_runs`.
-- [ ] 4.13 [CLI] Drive "Runs share the stop reasons of the Crawl": `stop_reason` from `020`'s `StopReason`.
+- [x] 4.11 [HTTP] Drive "Proxy variables are read again on resume", with `022`'s local test proxy, after `022` task 2.2, which honours the proxy variables; the rest of 060-min does not depend on `022`.
+- [x] 4.12 [3+6] Drive "Each run is recorded": the `ended_at` and `stop_reason` columns of `crawl_runs`.
+- [x] 4.13 [CLI] Drive "Runs share the stop reasons of the Crawl": `stop_reason` from `020`'s `StopReason`.
 - [ ] 4.14 [Subprocess] Drive "Two resumes at the same time": claim acquisition with a 2-second retry.
 - [ ] 4.15 [Subprocess, Windows in CI] Drive "A killed Crawl can be resumed at once (Windows)", including that no URL `fetched` before the kill is requested again.
 - [ ] 4.16 [Subprocess, POSIX in CI] Drive "A killed Crawl can be resumed at once (macOS and Linux)", with the same check.
-- [ ] 4.17 Docs: document `linx resume` (the Crawl States it accepts, what may change, the URL limit, the proxy variables) in `docs/crawl-control.md`.
+- [x] 4.17 Docs: document `linx resume` (the Crawl States it accepts, what may change, the URL limit, the proxy variables) in `docs/crawl-control.md`.
 - [ ] 4.18 Review: run the code-review skill on group 4's commits, then refactor with affected checks green.
 
 ## 5. Background Crawls

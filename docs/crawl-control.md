@@ -22,7 +22,10 @@ This works for older files and renamed copies too. Keep using that path,
 or the same Workspace and ID, for Status, Stop and Resume.
 
 Omitting `--crawl` selects `latest`, which can be a different site in the
-global Workspace. Check `crawl_id`, `state` and `stop_reason` before acting.
+global Workspace. While the writer is creating a Crawl and has yet to
+publish the schema, `latest` skips that file. If the writer exits and leaves
+an invalid file as the newest Crawl, selection reports `crawl_file_invalid`.
+Check `crawl_id`, `state` and `stop_reason` before acting.
 See [Selecting a Crawl](crawl-store.md#selecting-a-crawl) for the search rules.
 The Resume hint after a URL limit keeps the selection. A Workspace supplied
 by name can appear as `--workspace` with its absolute path.
@@ -93,6 +96,9 @@ file and start a new Crawl.
 
 ### Read the result
 
+- `crawl_id` identifies the selected Crawl. `state` gives its current Crawl
+  State and `stop_reason` explains a stop. When present, `hint` suggests a
+  next step for this Crawl, such as a Stop or Resume Command.
 - `started_at` is the start of the first run. `completed_at` records when the
   Crawl completed. For a failed Crawl, `error` gives its recorded diagnostic
   when available.
