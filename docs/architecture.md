@@ -56,7 +56,7 @@ the POSIX implementation from the planned Windows and release checks.
 ## Workspace selection
 
 Resolve the Workspace before loading any settings. A path or a name selects
-one explicitly. Otherwise, use the nearest local Workspace and fall back to
+one explicitly. Otherwise, use the nearest local or named Workspace and fall back to
 the global Workspace. The home directory itself always means global. For a
 new global Crawl, derive the site directory from the first Seed. Doctor
 makes the same choice for an explicit URL. A named Workspace owns its

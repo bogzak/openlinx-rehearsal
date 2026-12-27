@@ -61,9 +61,13 @@ linx crawl https://shop.example.com/ --workspace-name shop
 linx status --workspace-name shop
 ```
 
-Only `linx init` and `linx crawl` can create a missing Workspace **by name**.
-Only `linx init` can create a missing root given **by path**. Otherwise a
-missing Workspace gives `workspace_not_found` (exit 4).
+With **`--workspace-name`**, only `linx init` and `linx crawl` can create a
+missing Workspace. Other Commands, including `linx doctor`, require an existing name.
+
+With **`--workspace PATH`**, only `linx init` creates a missing root.
+[`linx doctor`](doctor.md#workspace) checks whether it could be created and
+leaves it absent. When a Command requires an existing Workspace, a missing
+one gives `workspace_not_found` (exit 4).
 
 Both `--workspace-name` and [`--crawl-name`](crawling.md#options-and-crawl-settings)
 accept 1–64 lowercase ASCII letters, digits, dots, hyphens or underscores.

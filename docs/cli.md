@@ -261,8 +261,8 @@ Use `urls` for URL outcomes and `links` for individual Links. [Crawl file schema
 Commands that use a Workspace accept `--workspace <dir>` or
 `--workspace-name <name>`. Supply only one. `linx init` and `linx crawl`
 can create a named Workspace. Other Commands require an existing name.
-With neither flag, the nearest local Workspace takes precedence. Outside
-one, new global Crawls are grouped by Seed host. A global read includes
+With neither flag, the nearest local or named Workspace takes precedence.
+If neither is found, new global Crawls are grouped by Seed host. A global read includes
 the legacy folder and all named sites. [Workspace layout](workspace.md)
 
 Only `linx crawl` takes `--crawl-name <label>`. It replaces the host prefix

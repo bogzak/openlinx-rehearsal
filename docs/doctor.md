@@ -84,9 +84,10 @@ and removes the temporary probe as soon as the check ends. For an existing
 Crawl data directory, Doctor creates and removes a temporary file there.
 For a missing directory, it creates and removes a temporary folder in the
 nearest existing parent. Doctor creates no Workspace and leaves settings,
-Crawls and installed Skills untouched. A missing Workspace can pass if it
-can be created. If the settings cannot be loaded, review the named settings
-file. If the data location is blocked, use `--workspace` to select a writable
+Crawls and installed Skills untouched. A missing path given with `--workspace`
+can pass if it can be created. A missing name given with `--workspace-name`
+gives `workspace_not_found` (exit 4). If the settings cannot be loaded, review
+the named settings file. If the data location is blocked, use `--workspace` to select a writable
 location. Run `linx init` to set up a new Workspace.
 
 ## WAL

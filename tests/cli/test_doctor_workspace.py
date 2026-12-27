@@ -146,6 +146,15 @@ def test_nothing_written(doctor_cwd: Path, isolated_home: Path, fixture_site: St
     assert list(cwd.iterdir()) == []
 
 
+def test_doctor_requires_an_existing_named_workspace(doctor_url: str, isolated_home: Path) -> None:
+    result = run_cli("doctor", "--url", doctor_url, "--workspace-name", "shop")
+
+    assert result.exit_code == 4, result.stderr
+    (error,) = result.errors()
+    assert error["code"] == "workspace_not_found"
+    assert not (isolated_home / ".openlinx").exists()
+
+
 def test_explicit_workspace_precedes_the_local_workspace(
     doctor_url: str, isolated_home: Path
 ) -> None:
