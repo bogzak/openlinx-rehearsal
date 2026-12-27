@@ -333,7 +333,7 @@ and cache packages under your home folder. To find the folder that holds
 `linx`, run `uv tool dir --bin`. The default is `~/.local/bin`.
 
 If that folder is missing from PATH, the POSIX installer runs `uv tool update-shell`
-to update your shell startup files for new terminals. Pass `--no-modify-path`
+to update the startup files for the shell named by `$SHELL`. Pass `--no-modify-path`
 to leave those files unchanged, even when installing uv. In either case,
 run the printed `export PATH` command to use `linx` in the current terminal.
 

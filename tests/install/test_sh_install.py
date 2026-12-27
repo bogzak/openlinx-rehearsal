@@ -40,6 +40,8 @@ def test_successful_install(
     offline_install: dict[str, str], wheel: Path, tmp_path: Path, doctor_proxy: ForwardProxy | None
 ) -> None:
     profile = Path(offline_install["HOME"])
+    # A Bash session can inherit PowerShell's module path from the runner.
+    offline_install["PSModulePath"] = str(profile / "modules")
     (tmp_path / "openlinx.toml").write_text("[crawl]\n", encoding="utf-8")
     (profile / ".codex").mkdir()
     assert Path(offline_install["UV_TOOL_BIN_DIR"]) not in map(
@@ -49,6 +51,7 @@ def test_successful_install(
     result = run_sh(offline_install, "--no-skill", "--package", str(wheel), timeout=45)
     assert result.returncode == 0, (result.stdout, result.stderr)
     assert_final_message(result.stdout, "0.1.0rc1", "Skipped")
+    assert "$env:PATH" not in result.stderr
     assert result.stdout.index("export PATH=") < result.stdout.index("Try a Crawl")
     assert not list(tmp_path.rglob(".openlinx"))
 
@@ -280,7 +283,7 @@ def test_path_failure_is_not_an_unchanged_profile(
     startup = isolated_home / "configuration files are already up-to-date" / ".zshenv"
     startup.parent.mkdir()
     startup.write_bytes(b"\xff\n")
-    offline_install.update(SHELL="/bin/zsh", ZDOTDIR=str(startup.parent))
+    offline_install.update(SHELL="/bin/zsh", ZDOTDIR=str(startup.parent), BASH_VERSION="5.2")
     # A missed failure must not let Doctor reach the network.
     (tmp_path / "openlinx.toml").write_text("[store", encoding="utf-8")
 
@@ -297,3 +300,4 @@ def test_path_failure_is_not_an_unchanged_profile(
         r"hint: (?:check|inspect|verify) (?:your |the )?shell startup files\.?", hint, re.I
     )
     assert startup.read_bytes() == b"\xff\n"
+    assert not (isolated_home / ".bashrc").exists()

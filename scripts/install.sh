@@ -679,6 +679,9 @@ if [ -z "$uv" ]; then bootstrap_uv; fi
 uv_supported || update_uv
 
 check_install_destinations
+# uv prefers inherited shell markers over SHELL for both PATH hints and startup files.
+# Keep both aligned with the shell validated by check_startup_files.
+unset NU_VERSION FISH_VERSION BASH_VERSION ZSH_VERSION KSH_VERSION PSModulePath
 step 'uv is ready'
 select_install
 if [ -n "$package" ]; then
