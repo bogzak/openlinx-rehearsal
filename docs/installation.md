@@ -1,10 +1,12 @@
 # Install OpenLinx
 
-OpenLinx 0.1.0rc1 is an unpublished release candidate. On Linux and macOS,
-follow the [source installation steps](../README.md#linux-and-macos) to
-build a wheel, preview the plan and install the CLI now. Run
-`sh scripts/install.sh --help` from the checkout for the list of options.
-You can also [run the CLI from a checkout](../CONTRIBUTING.md#set-up).
+OpenLinx 0.1.0rc1 is an unpublished release candidate. To install the CLI
+now, [use uv with the GitHub archive](../README.md#install). This installs
+only the CLI. You can [install the Skill](skill.md) separately.
+
+To test the installer on Linux or macOS, [build a local wheel](../README.md#build-and-install-a-local-wheel).
+Run `sh scripts/install.sh --help` in the checkout for the list of options.
+You can also [run the CLI from a checkout](../README.md#development-quick-start).
 
 ## Linux and macOS
 
@@ -57,6 +59,49 @@ sh -s -- --dry-run --no-modify-path --package "./openlinx-0.1.0rc1-py3-none-any.
 A default run keeps an equal or newer version of OpenLinx installed by uv.
 The plan checks for uv on PATH, in `UV_INSTALL_DIR` and `XDG_BIN_HOME`,
 then in `~/.local/bin`.
+
+## PyPI after publication
+
+If you installed the GitHub archive with uv, follow the
+[steps to switch to PyPI](#switch-from-the-github-archive).
+For a fresh install once `0.1.0rc1` is available on PyPI, run
+
+```sh
+uv tool install --python 3.14 'openlinx==0.1.0rc1'
+```
+
+Alternatively, install Python 3.14 before running pipx.
+
+```sh
+pipx install --python 3.14 'openlinx==0.1.0rc1'
+```
+
+Use double quotes around the package specifier in Windows Command Prompt.
+Run `linx --version` to check the installation.
+
+### Switch from the GitHub archive
+
+The GitHub archive at `4e319a93` and the release candidate both report
+`OpenLinx 0.1.0rc1`. By default, the installer keeps the archive. An
+explicit pin tells uv to reinstall and can replace a newer version.
+
+Once the package is on PyPI and the GitHub Release is public, use the same
+uv tool directory and make sure uv uses PyPI. On Linux and macOS,
+[download and review the script](#inspect-the-script-first) for `v0.1.0rc1`.
+From the folder containing the script, preview the change with
+`sh ./install.sh --dry-run --package openlinx==0.1.0rc1`.
+
+The preview downloads nothing and makes no changes. Check for
+`--reinstall openlinx==0.1.0rc1` and resolve any [errors in the plan](#exit-codes).
+To proceed, repeat the command without `--dry-run`. The installer can still
+print `linx is already up to date` after reinstalling because the version
+stayed the same.
+
+With uv on any platform, you can also replace the archive directly with
+`uv tool install --python 3.14 --reinstall 'openlinx==0.1.0rc1'`.
+Check the installation with `uv tool list` and `linx --version`.
+If you use an agent, [back up any Skill edits](skill.md#protect-an-existing-skill)
+before updating its instructions separately.
 
 ## What the installer changes on your machine
 
@@ -120,8 +165,11 @@ If `linx skill install` also fails, the installer returns 1.
 
 ## Uninstall
 
-Run `uv tool uninstall openlinx` to remove the CLI. To remove the Skill,
-delete its folders from your profile and any projects where you installed it.
+If you used uv or an OpenLinx installer, run `uv tool uninstall openlinx`.
+If you used pipx, run `pipx uninstall openlinx`.
+
+To remove the Skill, delete its folders from your profile and any projects
+where you installed it.
 
 | Item | After uninstall | Locations |
 |---|---|---|

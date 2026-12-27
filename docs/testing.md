@@ -6,11 +6,17 @@ Terms follow [CONTEXT.md](../CONTEXT.md). Test names use them too ("section craw
 
 ## The loop
 
+During development of `100-add-installers`, the [focused installer rule](../CONTRIBUTING.md#checks)
+overrides the default check schedule below. Before scheduling an installer
+matrix, check the [block boundaries and existing results](../CONTRIBUTING.md#after-an-installer-feature-block).
+
 1. **Pick one scenario** from the change's spec (`#### Scenario:` in `openspec/changes/<id>/specs/`).
 2. **Red:** write one test at an agreed seam (below) and watch it fail for the right reason.
 3. **Green:** write only enough code to pass it. Don't anticipate the next test.
-4. **Run the [quick checks](../CONTRIBUTING.md#checks) and the affected tests, then commit.** Each green slice is one commit, and its message names the scenario. Then pick the next scenario.
-5. **Review:** at the end of every task group, [review the commits for Standards and Spec](../CONTRIBUTING.md#test-driven-development), then check and commit any fixes. Run the [full check](../CONTRIBUTING.md#checks) on the clean commit after review and before a pull request. Reuse a passing result on the same clean commit. Keep refactoring outside the red → green loop.
+4. **Check the outcome.** Run affected tests as you work. Related scenarios can share
+   [one commit](../CONTRIBUTING.md#commits-and-pull-requests) after the
+   [checks due for this change](../CONTRIBUTING.md#checks).
+5. **Review:** at the end of every task group, [review the commits for Standards and Spec](../CONTRIBUTING.md#test-driven-development), then check and commit any fixes. Follow the [shared check schedule](../CONTRIBUTING.md#checks) for full checks, installer blocks and reuse. Keep refactoring outside the red → green loop.
 6. **Check the scenarios.** Run `uv run python scripts/scenario_coverage.py openspec/changes/<id>/specs/<capability>/spec.md --release 0.1` to check for exactly one collected test per scenario through that release. Later scenarios are listed as waiting. Name tests `test_` followed by the scenario title in snake case. Drop the trailing platform tag unless two scenarios differ only by platform. Collection checks the mapping. Native runs are required to verify the tests on each platform.
 
 Work in **vertical slices**, one scenario at a time from test to code. Never write all the tests first and all the code afterwards.

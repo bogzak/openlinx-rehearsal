@@ -16,9 +16,11 @@ def test_the_documented_install_selects_the_pre_release() -> None:
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     install = re.search(r"^## Install\n(.*?)(?=^## )", readme, re.M | re.S)
     assert install is not None, "README needs an Install section"
+    assert "docs/installation.md#pypi-after-publication" in install[1]
+    guide = (REPO_ROOT / "docs/installation.md").read_text(encoding="utf-8")
     commands = [
         shlex.split(line)
-        for line in install[1].splitlines()
+        for line in guide.splitlines()
         if line.startswith(("uv tool install ", "pipx install "))
     ]
     assert [command[:-3] for command in commands] == [

@@ -15,11 +15,11 @@
 3. **Start a small fix.** Fork the repository if needed, clone your fork and
    open its root. Start from an up-to-date `main`. Check `git status -sb`
    before switching branches. Use `git switch -c fix-<short-name>` with a
-   descriptive name. Follow [Set up](#set-up), then run the checks below.
+   descriptive name. Follow [Set up](#set-up).
 4. **Show the difference.** Reproduce the problem in a test at an
    [agreed seam](docs/testing.md#seams). Confirm it fails for the expected
    reason, fix the cause and rerun that test. Update the relevant docs.
-   Run the [quick checks](#checks) before each commit and the full check before the pull request.
+   Follow the [check schedule](#checks) for the commit and pull request.
 5. **Open a pull request.** Push your branch to your fork and select
    `openlinx/openlinx` and `main` as the base. Link the issue or scenario,
    describe what failed before the fix and include the commands and results.
@@ -28,8 +28,8 @@
 
 ### Check the checkout
 
-After setup, these commands exercise the CLI and the documentation links
-without crawling a website.
+These examples check the CLI and documentation links after setup without
+crawling a website.
 
 ```sh
 uv run --locked linx --version
@@ -124,7 +124,7 @@ under `.git/` to resume development.
 New or changed behaviour follows the OpenSpec workflow under `openspec/changes/<id>/`. Each change has a proposal, a design, specs with scenarios and a task list. [ROADMAP.md](ROADMAP.md) lists the changes and what each one owns.
 
 1. `/opsx:propose`: create a change and its planning documents.
-2. `/opsx:apply`: implement it, one task group at a time, on a branch named after the change, such as `000-scaffold-project`. Open a draft pull request into `main` early: CI runs on pull requests, not on pushes to other branches.
+2. `/opsx:apply`: implement it, one task group at a time, on a branch named after the change, such as `000-scaffold-project`. Under the default schedule, open a draft pull request into `main` early. This starts CI, so check the [current schedule](#checks) first.
 3. `/opsx:archive`: when every task is done, merge the change's specs into `openspec/specs/`. Then the pull request is merged into `main`.
 
 - Both agents use the canonical OpenSpec workflows in `.agents/skills/`. Claude Code discovers them through the local `.claude/skills/` aliases created above; `/opsx:*` entries load the same SKILL.md and preserve their arguments.
@@ -152,28 +152,61 @@ A reader should get the point of any requirement or decision from one line, and 
 
 Code is written test-first, in vertical slices. [docs/testing.md](docs/testing.md) has the full rules and the agreed test seams.
 
-1. **Red:** write one failing test for one scenario, at an agreed seam, and watch it fail for the right reason.
-2. **Green:** write only enough code to pass it.
-3. Run the [quick checks](#checks), then commit. One green slice is one commit, and its message names the scenario.
+1. **Red.** Write one failing test for one scenario at an agreed seam and watch it fail for the right reason.
+2. **Green.** Write only enough code to pass it.
+3. Run the affected tests. Repeat for a closely related scenario or
+   [commit the outcome](#commits-and-pull-requests) after the [checks due for this change](#checks).
 
-Every task group ends with a review of the group's commits, then refactoring with the checks green. Refactoring happens only there, never inside the red → green loop. The review has two axes:
-- **Standards:** does the code follow [Code style](#code-style), [ADR-0006](docs/adr/0006-functional-core-frozen-records-protocols.md) and the rules that only review catches ([AGENTS.md](AGENTS.md))?
-- **Spec:** does every scenario of the group have a test named after it, and does the code do what the scenario says, and no more?
+If a guard test starts green, apply a mutation that breaks the behaviour,
+verify that the test fails for the expected reason, then restore and verify
+green. Name the mutation in the commit body.
+
+Every task group ends with Standards and Spec review of its commits. Refactor
+only during that review, with the checks green.
+
+- **Standards.** Check [Code style](#code-style), [ADR-0006](docs/adr/0006-functional-core-frozen-records-protocols.md) and the review rules in [AGENTS.md](AGENTS.md). Ask what concrete failure each safeguard prevents, whether the complexity is warranted and whether a simpler approach preserves the guarantee.
+- **Spec.** Check that every scenario has a test named after it and the code stays within the contract.
 
 A person or an agent can run it. The repository ships no review skill; an agent with a code-review skill of its own may use it.
 
 ## Commits and pull requests
 
-- **One commit per green slice.** The subject starts with `feat:`, `fix:`, `test:`, `refactor:` or `docs:` (`docs(plan):` for planning documents, `docs(roadmap):` for ROADMAP.md) and says in one sentence what changed and why. A task of an OpenSpec change ends with its number, such as `(task 10.7)`.
+- **One small, green outcome per commit.** Related scenarios or tasks may
+  share a commit when they can be reviewed and reverted together. Keep each
+  scenario's red and green results distinct. Mark each task complete only
+  when all its scenarios pass. This rule supersedes generic commit counts
+  in older task lists. Keep any explicit dependency or release ordering.
+- **Subject.** Start with `feat:`, `fix:`, `test:`, `refactor:` or `docs:`
+  (`docs(plan):` for planning documents, `docs(roadmap):` for ROADMAP.md).
+  Say what changed and why. For OpenSpec work, end with the task numbers,
+  for example `(task 10.7)` or `(tasks 3.10, 3.12)`.
 - **No attribution trailers:** no `Co-Authored-By` lines and no "generated with" footers, in commits or pull request descriptions.
 - **A pull request** goes into `main`, fills in the template's checklist, and is merged once CI is green on every OS and a maintainer has reviewed it.
 
 ## Checks
 
+**During development of `100-add-installers`**, group related work into one
+outcome. Use the smallest local example that exercises the change, or a
+static check for documentation and workflow edits. Share its result with
+reviewers. Keep the [Standards and Spec review](#test-driven-development)
+for each task group. One coordinator owns any additional runs. Defer the full quick
+check list, project suite, installer matrices and hosted jobs until the
+change is ready for a PR or release candidate, unless the owner explicitly
+requests an earlier run. Leave interrupted runs pending. This supersedes
+the default schedule below and in older task lists. Keep the required PR,
+candidate and publication checks.
+
+**Default schedule.** Run affected scenarios while developing, quick checks once per commit,
+the [installer matrix](#after-an-installer-feature-block) once per planned
+installer block and the [full check](#after-a-task-group-and-before-a-pull-request)
+after group review and before a PR. One person or agent coordinates each
+run. Share the result with reviewers and anyone taking over.
+
 ### Before each commit
 
-Run the quick checks below and the tests for the changed behaviour. Include
-the other users of a shared helper or interface. Stop at the first failure.
+Run all the quick checks below and only the tests directly affected by the
+change. Include tests for consumers of a changed shared component or
+interface. Stop at the first failure.
 
 ```sh
 uv run ruff check .
@@ -185,11 +218,53 @@ uv run pytest tests/test_code_style.py tests/test_naming.py tests/test_dependenc
 ```
 
 Choose the affected tests from the [test map](#find-the-code-and-its-tests).
-For example, for the POSIX installer run `uv run pytest tests/install --no-cov`
-with the [installer fixtures](docs/testing.md) and `shellcheck -s sh scripts/install.sh`.
-Check that the required scenarios actually ran and passed. For OpenSpec or
-Report script changes, run the corresponding gate below. Keep outstanding
-native checks visible in the handoff.
+For a change confined to the POSIX bootstrap check for a tool bin outside
+the profile, run the matching scenario.
+
+```sh
+uv run pytest tests/install/test_sh.py::test_bootstrap_plan_rejects_bin_outside_home --no-cov
+```
+
+For contributor instructions, OpenSpec guidance or the installer plan,
+the default check is `uv run pytest tests/test_docs_links.py --no-cov`.
+Under the [focused installer rule](#checks), a static check of this guide
+can compare paths and test names with the checkout and use `git diff --check`
+for whitespace.
+For POSIX installer changes, also run `shellcheck -s sh scripts/install.sh`.
+Verify that each required scenario ran and passed. For OpenSpec or Report
+script changes, run the corresponding gate below.
+
+### After an installer feature block
+
+Plan the related tasks and the last task of each functional block in
+`tasks.md` before starting work. A block can span several commits. Within
+it, select the affected tests and their consumers on the required hosts.
+Use one supported uv version unless the behaviour depends on the version.
+
+**Before a local matrix or a push to a test branch**, check the plan,
+the jobs the push would start and the results already available. If the
+block is still open, push only a workflow that selects the affected cases.
+A new task, commit or session alone never triggers a matrix.
+
+At the end of the block, run each required local and native matrix once.
+In the existing handoff, record the block, revision, platforms and results.
+Before an early or repeat run, record the shared risk, failed case or
+changed input in the handoff. Run only the affected scope. For
+example, a change to shared profile handling can warrant an earlier check
+on both shells. Reuse a passing GitHub archive check while its pin,
+command and environment are unchanged. Keep all required PR,
+release and candidate checks.
+
+Run the full local `tests/install` matrix with both uv versions.
+For each run in the [POSIX uv loop](docs/testing.md#boundary-doubles), set
+`OPENLINX_TEST_WHEELHOUSE` to the locked Python 3.14 wheels alongside
+`OPENLINX_TEST_UV_OLD` pointing to uv 0.8.0 and `OPENLINX_TEST_UV` pointing
+to the uv version for that run. Without the wheelhouse, real install tests
+such as `test_old_uv_plan_keeps_newer_cli` skip.
+
+Enable additional opt-ins only on runners that meet their prerequisites.
+Record skipped required scenarios as outstanding until they pass. Track
+native CI results separately in the handoff.
 
 ### After a task group and before a pull request
 
@@ -204,9 +279,9 @@ git rev-parse HEAD
 uv run scripts/check.py
 ```
 
-Record the commit ID, outcome and any skipped checks. Reuse a successful
-local result only if HEAD still matches and the checkout is still clean.
-A new commit needs a new full check at the next group or pull request.
+Record the commit SHA, outcome and any skipped checks. Reuse the passing
+result for the same clean HEAD. Run the full check again at the next group
+or pull request if the revision changed.
 Run one full check at a time on a shared machine. The full suite enforces
 90% coverage. CI also builds and smoke-tests the wheel and checks
 repeat-interrupt results on Windows.
@@ -235,9 +310,13 @@ repeat-interrupt results on Windows.
 
 A push to any other branch runs nothing until a pull request is open for it.
 
-Each run is a matrix of 9 cells: Ubuntu, macOS and Windows × Python 3.12, 3.13 and 3.14. Each cell runs independently and has a limit of 60 minutes on Ubuntu and macOS or 90 minutes on Windows. On a pull request, a newer push cancels the run still in progress; every run on `main` finishes.
+Each run of [CI](.github/workflows/ci.yml) has nine OS/Python jobs and two
+POSIX installer jobs. A newer push to a pull request cancels its previous
+run in progress. Pushes to `main` do not cancel a run in progress.
 
-Every cell runs these steps in order, all in bash, including on Windows. It stops at the first failure:
+The OS/Python jobs cover Ubuntu, macOS and Windows with Python 3.12, 3.13
+and 3.14. Each runs independently and has a limit of 60 minutes on Ubuntu
+and macOS or 90 minutes on Windows. The steps use Bash unless noted.
 
 1. Check out the code, and install uv with the cell's Python.
 2. `uv sync --locked`, which fails if `uv.lock` is out of date.
@@ -246,14 +325,23 @@ Every cell runs these steps in order, all in bash, including on Windows. It stop
 5. `mypy` (strict).
 6. `pytest` with the 90% coverage gate and the Hypothesis `ci` profile. On Windows,
    [the native check](scripts/check_windows_owner_death.py) reads the JUnit report
-   and requires all six repeat-interrupt cases to pass.
+   even after a pytest failure and requires all six repeat-interrupt cases to pass.
 7. Build the wheel with `uv build`. Run `linx --version` and `openlinx --version`
    from the wheel in isolation. Both must print the same `OpenLinx <version>` line.
 8. Install Node (current LTS) and OpenSpec 1.13.0.
 9. `openspec validate --all --strict`, with telemetry off.
 10. `node --test "tests/js/**/*.test.mjs"`.
 
-`uv run scripts/check.py` runs the gate commands of steps 4–6, 9 and 10 locally. It runs mypy for Windows, Linux and macOS (`--platform win32`, `linux` and `darwin`, each with its own cache) on every host, because some standard-library types differ per platform and CI's other cells would catch what a single OS misses. Pytest runs with the `dev` hypothesis profile. Steps 9 and 10 are skipped when `openspec` or `node` is not on `PATH`.
+The POSIX installer jobs run `tests/install` in fresh profiles on Ubuntu and
+macOS with Python 3.14. Each has a 15-minute limit and checks the JUnit report
+for one passing result per required case. Ubuntu also runs ShellCheck on
+`scripts/install.sh`.
+
+The [local full check](scripts/check.py) runs Ruff, mypy and pytest. It checks
+types for Windows, Linux and macOS (`--platform win32`, `linux` and `darwin`,
+each with its own cache) on every host because standard-library types differ
+by platform. Pytest defaults to the `dev` Hypothesis profile. The script runs
+step 9 if `openspec` is on `PATH` and step 10 if `node` is on `PATH`.
 
 ## Qualifying a release
 

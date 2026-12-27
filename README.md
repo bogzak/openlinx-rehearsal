@@ -13,93 +13,34 @@ OpenLinx needs no account, sends no telemetry and never calls an LLM
 ([ADR-0004](docs/adr/0004-tool-never-calls-an-llm.md)). An agent can run
 the same CLI through its own shell.
 
-## Status
-
-This checkout is an **unpublished v0.1.0rc1 candidate**. See the
-[changes](CHANGELOG.md) and [known limitations](docs/releases/v0.1.0rc1.md).
-You can [install it on Linux or macOS](#linux-and-macos) or
-[run it from a checkout](#development-quick-start).
-
-- `linx crawl <url>` follows Links from one Seed and prepares Pages in a process pool. Use `--detach` to run a Crawl in the background. `linx status`, `linx stop` and `linx resume` work with the same crawl file. [Crawl control](docs/crawl-control.md)
-- A new Crawl evaluates 42 built-in Rules. Use `linx issues` to find which Rules fired and `linx issues <rule-id>` to page through their Affected URLs. The `summary`, `pages`, `page` and `sql` Commands read the recorded data. [Rules](docs/rules.md) · [Querying](docs/querying.md) · [Summary JSON contract](docs/contracts/summary.md)
-- `linx doctor` checks the installation, Workspace and reachability of a URL. Try the Skill for Claude Code or Codex with `--project` in a new directory. Updating a generated Skill replaces the entire directory, including local edits. [Doctor](docs/doctor.md) · [Skill](docs/skill.md)
-
-The v0.1 qualification plan uses a 10,000-Page HTTP fixture and a separate 20,000-Page Writer check. A Crawl has no default URL limit. The full 500,000-URL measurements follow publication. [Release roadmap](ROADMAP.md)
-
-The `openlinx` project on PyPI and GitHub uses `openlinx.toml` for settings and `.openlinx/` for Workspace data. Merged changes and their checks are recorded in the [development history](docs/development-state.md).
-
 ## Install
 
-### Linux and macOS
-
-You can install `0.1.0rc1` from source now. With Git and
-[uv](https://docs.astral.sh/uv/getting-started/installation/) installed,
-run these commands as your regular user to build the wheel and preview the
-installation. If you already have a checkout, start at `uv build` in its root.
+To try the CLI before publication, use
+[uv](https://docs.astral.sh/uv/getting-started/installation/) to install it
+from the pinned GitHub archive at [`4e319a93`](https://github.com/openlinx/openlinx/commit/4e319a93ecf6a53b10bc1899c9293a25faddfb01).
+Run this in a Linux or macOS terminal or in PowerShell on Windows. You don't need Git.
 
 ```sh
-git clone https://github.com/openlinx/openlinx.git
-cd openlinx
-uv build --wheel
-sh scripts/install.sh --dry-run --package ./dist/openlinx-0.1.0rc1-py3-none-any.whl
+uv tool install --python 3.14 'openlinx @ https://github.com/openlinx/openlinx/archive/4e319a93ecf6a53b10bc1899c9293a25faddfb01.tar.gz'
 ```
 
-Review the plan before continuing. **`--package` replaces any version of
-OpenLinx installed by uv, including a newer one.** The installer uses Python
-3.14, can update your shell startup files and offers the [Skill](docs/skill.md)
-for detected agents. To proceed, run this in the same directory.
+Check that `linx --version` prints `OpenLinx 0.1.0rc1`. If your shell cannot
+find `linx`, run `uv tool update-shell` and open a new terminal.
+You can then [try a two-Page Crawl](docs/quickstart.md#start-a-local-site)
+or [install the Skill](docs/skill.md) for your agent.
 
-```sh
-sh scripts/install.sh --package ./dist/openlinx-0.1.0rc1-py3-none-any.whl
-```
-
-If the installer prints an `export PATH` command, run it in this terminal.
-Check that `linx --version` prints `OpenLinx 0.1.0rc1`, then try the
-[two-Page example](docs/quickstart.md#start-a-local-site).
-See the [installer guide](docs/installation.md) for options, PATH settings,
-Doctor checks, exit codes and removal.
-
-### PyPI after publication
-
-Once `0.1.0rc1` is available on PyPI, install the OpenLinx CLI with either
-command. For pipx, have Python 3.14 installed first.
-
-```sh
-uv tool install --python 3.14 'openlinx==0.1.0rc1'
-```
-
-```sh
-pipx install --python 3.14 'openlinx==0.1.0rc1'
-```
-
-Use double quotes around the package specifier in Windows Command Prompt.
-Run `linx --version` to check the installation.
-
-## Development quick start
-
-You need [uv](https://docs.astral.sh/uv/). By default, uv uses Python 3.14 from
-`.python-version` and installs dependencies from `uv.lock`.
-
-```
-uv sync --locked
-uv run --locked linx --version
-```
-
-To use Python 3.12 or 3.13, pass the same version to both commands. For example:
-
-```
-uv sync --locked --python 3.12
-uv run --locked --python 3.12 linx --version
-```
-
-On Python 3.12 and 3.13, uv installs the locked `backports.zstd` dependency automatically.
-Python 3.14 uses `compression.zstd` from the standard library.
+The archive stays at that commit even as this checkout changes. Both can
+report the same version. After publication, follow the
+[archive upgrade instructions](docs/installation.md#switch-from-the-github-archive)
+to replace it. For a fresh install after publication, see the
+[Linux and macOS installer](docs/installation.md#download-after-publication)
+or [PyPI](docs/installation.md#pypi-after-publication).
 
 ## Using OpenLinx
 
 The [Quick start](docs/quickstart.md) includes a tiny local site and the
 expected output. With that site running and `linx` on PATH, use a separate
-empty directory for your Workspace.
+empty directory outside the served site and the checkout for your Workspace.
 
 ```sh
 linx init
@@ -121,6 +62,74 @@ Review [how requests are counted](docs/crawling.md#the-url-limit) and
 The [Skill guide](docs/skill.md) includes project-local installation steps and
 example prompts for Codex and Claude Code. The local MCP server is planned for
 v0.1.1.
+
+## Status
+
+This checkout is an **unpublished v0.1.0rc1 candidate**. See the
+[changes](CHANGELOG.md) and [known limitations](docs/releases/v0.1.0rc1.md).
+
+- `linx crawl <url>` follows Links from one Seed and prepares Pages in a process pool. Use `--detach` to run a Crawl in the background. `linx status`, `linx stop` and `linx resume` work with the same crawl file. [Crawl control](docs/crawl-control.md)
+- A new Crawl evaluates all 42 built-in Rules by default. Use `linx issues` to find which Rules fired and `linx issues <rule-id>` to page through their Affected URLs. The `summary`, `pages`, `page` and `sql` Commands read the recorded data. [Rules](docs/rules.md) · [Querying](docs/querying.md) · [Summary JSON contract](docs/contracts/summary.md)
+- `linx doctor` checks the installation, Workspace and reachability of a URL. Try the Skill for Claude Code or Codex with `--project` in a new directory. Updating a generated Skill replaces the entire directory, including local edits. [Doctor](docs/doctor.md) · [Skill](docs/skill.md)
+
+The v0.1 qualification plan uses a 10,000-Page HTTP fixture and a separate 20,000-Page Writer check. A Crawl has no default URL limit. The full 500,000-URL measurements follow publication. [Release roadmap](ROADMAP.md)
+
+OpenLinx uses `openlinx.toml` for settings and `.openlinx/` for Workspace data. Merged changes and their checks are recorded in the [development history](docs/development-state.md).
+
+## Development quick start
+
+To work on OpenLinx, get the source with Git. If you already have a
+checkout, start in its root directory.
+
+```sh
+git clone https://github.com/openlinx/openlinx.git
+cd openlinx
+```
+
+### Run from the checkout
+
+You need [uv](https://docs.astral.sh/uv/). By default, uv uses Python 3.14 from
+`.python-version` and installs dependencies from `uv.lock`.
+
+```
+uv sync --locked
+uv run --locked linx --version
+```
+
+To use Python 3.12 or 3.13, pass the same version to both commands. For example:
+
+```
+uv sync --locked --python 3.12
+uv run --locked --python 3.12 linx --version
+```
+
+On Python 3.12 and 3.13, uv installs the locked `backports.zstd` dependency automatically.
+Python 3.14 uses `compression.zstd` from the standard library.
+
+### Build and install a local wheel
+
+On Linux and macOS, run these commands as your regular user from the
+checkout root to build the wheel and preview the installation.
+
+```sh
+uv build --wheel
+sh scripts/install.sh --dry-run --package ./dist/openlinx-0.1.0rc1-py3-none-any.whl
+```
+
+Review the plan before continuing. **`--package` replaces any version of
+OpenLinx installed by uv, including a newer one.** The installer uses Python
+3.14, can update your shell startup files and offers the [Skill](docs/skill.md)
+for detected agents. To proceed, run this in the same directory.
+
+```sh
+sh scripts/install.sh --package ./dist/openlinx-0.1.0rc1-py3-none-any.whl
+```
+
+If the installer prints an `export PATH` command, run it in this terminal.
+Check that `linx --version` prints `OpenLinx 0.1.0rc1`, then try the
+[two-Page example](docs/quickstart.md#start-a-local-site).
+See the [installer guide](docs/installation.md) for options, PATH settings,
+Doctor checks, exit codes and removal.
 
 ## Contribute
 
