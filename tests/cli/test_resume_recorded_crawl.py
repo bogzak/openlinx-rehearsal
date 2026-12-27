@@ -14,7 +14,7 @@ from tests.fixture_site.routes import Page, Site
 from tests.fixture_site.server import ServerHandle
 from tests.support.cli import run_cli, run_cli_process
 from tests.support.crawl_barriers import await_end
-from tests.support.crawls import query
+from tests.support.crawls import crawl_row, query
 from tests.support.proxy import StartProxy
 from tests.support.rules import copy_rules_preview
 from tests.support.workspace import TempWorkspace
@@ -125,7 +125,7 @@ def test_resume_refuses_invalid_crawl_metadata(
     assert error["details"]["file"] == str(file)
     assert query(file, "SELECT state FROM crawl") == [("stopped",)]
     assert query(file, "SELECT id FROM crawl_runs") == [(1,)]
-    assert not file.with_suffix(".log").exists()
+    assert not file.with_name(f"{crawl_row(file)['id']}.log").exists()
     assert [request.path for request in site.requests] == ["/robots.txt", "/"]
 
 
@@ -175,7 +175,7 @@ def test_resume_requires_fresh_secrets_before_launch(
     assert file.read_bytes() == before
     assert query(file, "SELECT state FROM crawl") == [("stopped",)]
     assert query(file, "SELECT id FROM crawl_runs") == [(1,)]
-    assert not file.with_suffix(".log").exists()
+    assert not file.with_name(f"{crawl_row(file)['id']}.log").exists()
     assert [request.path for request in site.requests] == ["/robots.txt", "/"]
 
     proxy = (
@@ -315,7 +315,7 @@ def test_resume_checks_the_recorded_limit_and_applies_overrides(
     assert refused.exit_code == 2, refused.stderr
     [error] = refused.stderr_json_lines()
     assert error["code"] == "limit_reached"
-    assert not file.with_suffix(".log").exists()
+    assert not file.with_name(f"{crawl_row(file)['id']}.log").exists()
     assert query(file, "SELECT id FROM crawl_runs") == [(1,)]
 
     resumed = run_cli_process(*args, "--max-urls", "3", "--concurrency", "2", "--rate", "50")

@@ -12,6 +12,7 @@ from openlinx.output.diagnostics import Diagnostic
 from openlinx.output.reporter import Reporter
 from openlinx.store.ids import Choice, format_start_second, is_crawl_id, start_second
 from openlinx.store.records import CrawlFile, NewCrawl
+from openlinx.workspace.discovery import workspace_for_seed
 
 if TYPE_CHECKING:
     from openlinx.store.crawls import RunAdmission
@@ -61,7 +62,12 @@ def create_crawl_with_admission(
 
     # Before anything is written: no part of the crawl file may hold a secret.
     redacted = redact(request.command_argv, request.config, request.secret_names)
-    request = replace(request, command_argv=redacted.command_argv, config=redacted.config)
+    request = replace(
+        request,
+        workspace=workspace_for_seed(request.workspace, request.seeds[0]),
+        command_argv=redacted.command_argv,
+        config=redacted.config,
+    )
     journal = choose_journal_mode(request.journal_setting, request.workspace.data_dir)
     # Use the same instant for both kinds of ids and the persisted start time.
     started_at = reserved_at if reserved_at is not None else clock.now()

@@ -130,9 +130,11 @@ def test_a_detached_crawl_logs_its_start_before_the_journal_warning(
     temp_workspace: TempWorkspace, fixture_site: StartSite
 ) -> None:
     server = fixture_site(HOME_PAGE)
-    plan = plan_crawl(_given(temp_workspace, {}, seed=server.url("/")))
+    request = _given(temp_workspace, {}, seed=server.url("/"))
+    plan = plan_crawl(replace(request, workspace=temp_workspace.root))
     workspace = plan.new_crawl.workspace
-    # On Linux and macOS a leading // triggers UNC detection but still names the local folder.
+    # A leading // on a local Workspace triggers UNC detection on POSIX. Changing
+    # only a named Workspace's data path would put it outside its managed root.
     workspace = replace(workspace, data_dir=Path(f"/{workspace.data_dir}"))
     clock, log = SystemClock(), io.BytesIO()
 
@@ -244,6 +246,30 @@ def test_a_refused_given_value_is_reported_before_a_refused_file_value(
         "invalid_value",
         "crawl.concurrency",
     )
+
+
+@pytest.mark.parametrize("explicit_home", [True, False])
+def test_site_settings_take_precedence(
+    temp_workspace: TempWorkspace, *, explicit_home: bool
+) -> None:
+    data = temp_workspace.home / ".openlinx"
+    shop = data / "workspaces" / "shop.example.com"
+    shop.mkdir(parents=True)
+    global_file = data / "openlinx.toml"
+    global_file.write_text("[crawl]\nmax_urls = 17\nconcurrency = 2\n", encoding="utf-8")
+    site_file = shop / "openlinx.toml"
+    request = _given(temp_workspace, {}, seed="https://shop.example.com/")
+    if explicit_home:
+        request = replace(request, workspace=temp_workspace.home)
+    inherited = plan_crawl(request)
+    assert (inherited.settings.max_urls, inherited.new_crawl.settings_file) == (17, global_file)
+
+    site_file.write_text("[crawl]\nmax_urls = 23\n", encoding="utf-8")
+    configured = plan_crawl(request)
+    assert (configured.settings.max_urls, configured.settings.concurrency) == (23, 5)
+    assert configured.new_crawl.settings_file == site_file
+    assert configured.new_crawl.workspace.root == shop
+    assert not (shop / "crawls").exists()
 
 
 def test_a_table_that_is_not_registered_is_named(temp_workspace: TempWorkspace) -> None:

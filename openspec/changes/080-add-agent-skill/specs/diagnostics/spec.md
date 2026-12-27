@@ -148,7 +148,9 @@ The `path` check SHALL look up the `linx` command on PATH (`linx.exe` on Windows
 - **THEN** the `path` check has status `"ok"` and `details.command_path` ends with `\linx.exe`
 
 ### Requirement: Workspace check
-The `workspace` check SHALL find the Workspace the same way other Commands do (`010-add-workspace-and-cli-contract`): the `--workspace` flag, then the nearest folder that holds `.openlinx/` or `openlinx.toml`, then the global Workspace `~/.openlinx/`. It SHALL NOT create the Workspace. Its message SHALL name the Workspace path. It SHALL load the Workspace's settings. It SHALL test that a file can be created and deleted there, or, when the Workspace folder does not exist yet, that the folder could be created.
+The `workspace` check SHALL use the normal Workspace selection order. An explicit `--workspace` or `--workspace-name` takes precedence over local discovery and global fallback. For a global selection with an explicit `--url`, Doctor SHALL inspect the named Workspace a new Crawl would use for that Seed. The default connectivity target SHALL NOT implicitly select a site. Doctor SHALL load the effective settings and use them for both the network and journal checks.
+
+The check SHALL NOT create the Workspace. Its message SHALL name the Workspace path when known. It SHALL test that a file can be created and deleted there or, when the Workspace folder does not exist yet, that the folder could be created.
 
 `details` SHALL include:
 - `path`
@@ -168,6 +170,14 @@ Otherwise the status SHALL be `ok`.
 #### Scenario: Global Workspace not created yet
 - **WHEN** `linx doctor` runs in an empty folder with the home folder set to an empty temporary folder `<home>`
 - **THEN** the `workspace` check has status `"ok"`, `details.source` `"global"` and `details.exists` false
+
+#### Scenario: Only an explicit URL selects the site proxy
+- **GIVEN** a global Workspace with a proxy and an `example.com` Workspace with its own proxy
+- **WHEN** `linx doctor` runs outside a local Workspace
+- **THEN** the network check uses the global proxy
+- **WHEN** `linx doctor --url https://example.com/` runs in the same folder
+- **THEN** it uses the site proxy and the Workspace check reports the site folder with source `global`
+- **AND** if the site settings file is missing, it uses the global settings without creating a file
 
 #### Scenario: Global Workspace location blocked
 - **WHEN** `<home>/.openlinx` is a regular file, not a folder, and `linx doctor` runs in an empty folder

@@ -24,7 +24,7 @@ from pydantic_settings import (
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.codes import INVALID_VALUE, SETTINGS_INVALID
 from openlinx.output.diagnostics import OpenLinxError
-from openlinx.workspace.discovery import Workspace
+from openlinx.workspace.discovery import Workspace, effective_settings_file
 from openlinx.workspace.tables import (
     NonNegativeUnboundedInteger,
     SettingsTables,
@@ -62,6 +62,7 @@ class NonNegativeDecimalDigits:
 @dataclass(frozen=True)
 class Settings:
     root: BaseSettings
+    source_file: Path | None = None
 
     def table[M: BaseModel](self, model: type[M]) -> M:
         for value in vars(self.root).values():
@@ -109,10 +110,12 @@ def load_settings(
         name: (table, {} if keyed_entry(table) is not None else table())
         for name, table in tables.items()
     }
-    settings_file = workspace.settings_file
+    settings_file = effective_settings_file(workspace)
     try:
         # Validate and order diagnostics from the same bytes even if the file is replaced.
-        source = _read_settings_source(settings_file)
+        text = _read_settings_source(settings_file)
+        source_file = settings_file if text is not None else None
+        source = text or ""
         file_values, positions, unrecovered = _read_toml(source, fields, settings_file)
     except UnicodeDecodeError as error:
         problem: dict[str, Any] = {"key": None, "message": "The file is not UTF-8.", "line": None}
@@ -137,7 +140,7 @@ def load_settings(
     # Validate the file before a flag can replace an invalid value or an entire table.
     validation_error: ValidationError | None = None
     try:
-        file_settings = Settings(root_model())
+        file_settings = Settings(root_model(), source_file=source_file)
     except ValidationError as error:
         validation_error = error
     else:
@@ -145,7 +148,10 @@ def load_settings(
             if not overrides:
                 return file_settings
             try:
-                return Settings(_settings_model(fields, overrides, file_values)())
+                return Settings(
+                    _settings_model(fields, overrides, file_values)(),
+                    source_file=source_file,
+                )
             except ValidationError as error:
                 refused = refused_given_value(error, overrides)
                 if refused is not None:
@@ -187,13 +193,13 @@ def load_settings(
     ) from validation_error
 
 
-def _read_settings_source(path: Path) -> str:
+def _read_settings_source(path: Path) -> str | None:
     # Path.is_file() can suppress access errors. Only a missing file permits defaults.
     try:
         try:
             mode = path.stat().st_mode
         except (FileNotFoundError, NotADirectoryError):
-            return ""
+            return None
         if not S_ISREG(mode):
             raise _invalid(path, "is not a file", [{"key": None, "message": "Not a file."}])
         data = path.read_bytes()

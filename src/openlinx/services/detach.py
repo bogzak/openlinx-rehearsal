@@ -22,10 +22,9 @@ from openlinx.output.crawl_hints import crawl_control_arguments
 from openlinx.output.diagnostics import Diagnostic, OpenLinxError
 from openlinx.services.detach_process import spawn_detached
 from openlinx.store.claim import writer_claim_held
-from openlinx.store.ids import is_crawl_id
-from openlinx.store.records import CrawlFile
+from openlinx.store.ids import crawl_path, is_crawl_id
+from openlinx.store.records import CrawlFile, NewCrawl
 from openlinx.store.run_launch import read_admitted_run, reserve_crawl_log
-from openlinx.workspace.discovery import Workspace
 
 _HANDOVER = "OPENLINX_BACKGROUND_HANDOVER"
 _PRIVATE_FLAG = "--_run-detached"
@@ -42,7 +41,7 @@ class DetachedChild(msgspec.Struct, frozen=True, kw_only=True):
     crawl_id: str
     leaf: DetachedLeaf
     command_argv: tuple[str, ...]
-    selected_path: str | None = None
+    selected_path: str
     selected_identity: tuple[int, int] | None = None
     reserved_at: Annotated[datetime, msgspec.Meta(tz=True)] | None = None
 
@@ -84,7 +83,7 @@ def read_handover(args: Sequence[str]) -> DetachedChild | None:
         or child.command_argv[0] not in (COMMAND_NAME, PACKAGE_NAME)
         or not is_crawl_id(child.crawl_id)
         or child.crawl_id != args[2]
-        or ((args[0] == "resume") != (child.selected_path is not None))
+        or not Path(child.selected_path).is_absolute()
         or ((args[0] == "resume") != (child.selected_identity is not None))
         or ((args[0] == "crawl") != (child.reserved_at is not None))
     ):
@@ -92,10 +91,20 @@ def read_handover(args: Sequence[str]) -> DetachedChild | None:
     return child
 
 
+def verify_reservation(request: NewCrawl, child: DetachedChild) -> None:
+    # Recompute the destination from the validated arguments. A handover can
+    # veto a changed Workspace, but never direct a write to an arbitrary path.
+    expected = crawl_path(request.workspace.crawls_dir, child.crawl_id, request.file_label)
+    if expected.resolve() != Path(child.selected_path):
+        raise OpenLinxError(
+            DETACH_FAILED,
+            f"The Workspace changed while starting Crawl {child.crawl_id}.",
+            hint="Choose the intended Workspace explicitly and start a new Crawl.",
+        )
+
+
 def detach_new_crawl(
-    workspace: Workspace,
-    command_argv: tuple[str, ...],
-    cwd: Path,
+    request: NewCrawl,
     clock: Clock,
     *,
     workspace_explicit: bool = False,
@@ -103,16 +112,16 @@ def detach_new_crawl(
 ) -> DetachedResult:
     deadline = clock.monotonic() + _START_WINDOW
     reserved_at = clock.now()
-    with reserve_crawl_log(workspace, reserved_at, secrets.choice) as (selected, log, stream):
+    with reserve_crawl_log(request, reserved_at, secrets.choice) as (selected, log, stream):
         if workspace_explicit:
-            selected = replace(selected, workspace_root=workspace.root)
+            selected = replace(selected, workspace_root=request.workspace.root)
         control_args = crawl_control_arguments(selected)
         return _launch(
             selected,
             log,
             stream,
-            command_argv,
-            cwd,
+            tuple(request.command_argv),
+            request.cwd,
             clock,
             spawn,
             deadline=deadline,
@@ -214,7 +223,7 @@ def _launch(
         crawl_id=selected.id,
         leaf=leaf,
         command_argv=command_argv,
-        selected_path=str(identity.path) if identity is not None else None,
+        selected_path=str(identity.path if identity is not None else selected.path.resolve()),
         selected_identity=(identity.device, identity.inode) if identity is not None else None,
         reserved_at=reserved_at,
     )

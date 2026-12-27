@@ -32,6 +32,7 @@ from openlinx.store.connections import connect, not_writable_name, opening
 from openlinx.store.identity import check_crawl_id
 from openlinx.store.ids import Choice, crawl_log_path, crawl_path, new_crawl_id
 from openlinx.store.journal import JournalChoice, confirm_journal_mode
+from openlinx.store.locations import has_crawl, reserve_id
 from openlinx.store.pages import discard_seed_pages, reconcile_seed_pages
 from openlinx.store.preview import is_historical_preview, missing_health_columns
 from openlinx.store.reading import decode_crawl_mode, reading, reading_selected
@@ -63,6 +64,7 @@ from openlinx.store.schema import (
 from openlinx.store.transitions import check_transition
 from openlinx.store.urls import reclassify_urls, requeue_for_a_continue, url_counts
 from openlinx.workspace.creation import as_workspace_not_writable, create_data_folder
+from openlinx.workspace.discovery import Workspace
 
 FIRST_RUN_ID = 1
 
@@ -165,14 +167,15 @@ def create_crawl_file(
     chosen_id: str | None = None,
 ) -> Iterator[tuple[CrawlFile, JournalChoice, RunAdmission]]:
     workspace = request.workspace
+    label = request.file_label
     create_data_folder(workspace)
     with ExitStack() as ownership:
         # Only creation errors belong to the Workspace; the caller runs after this block.
         with as_workspace_not_writable(workspace):
             claim = (
-                _claim_new_file(workspace.crawls_dir, started_at, choice)
+                _claim_new_file(workspace, label, started_at, choice)
                 if chosen_id is None
-                else _claim_chosen_file(workspace.crawls_dir, chosen_id)
+                else _claim_chosen_file(workspace, label, chosen_id)
             )
             crawl_file = ownership.enter_context(claim)
             try:
@@ -514,12 +517,14 @@ def crawl_summary() -> Callable[[Connection], CrawlSummary]:
 
 
 @contextmanager
-def _claim_new_file(crawls_dir: Path, started_at: datetime, choice: Choice) -> Iterator[CrawlFile]:
+def _claim_new_file(
+    workspace: Workspace, label: str, started_at: datetime, choice: Choice
+) -> Iterator[CrawlFile]:
     while True:
         crawl_id = new_crawl_id(started_at, choice)
-        path = crawl_path(crawls_dir, crawl_id)
+        path = crawl_path(workspace.crawls_dir, crawl_id, label)
         log = crawl_log_path(path, crawl_id)
-        if path.exists() or log.exists():
+        if not reserve_id(workspace, crawl_id):
             continue
         crawl_file = CrawlFile(id=crawl_id, path=path)
         with ExitStack() as ownership:
@@ -536,16 +541,21 @@ def _claim_new_file(crawls_dir: Path, started_at: datetime, choice: Choice) -> I
 
 
 @contextmanager
-def _claim_chosen_file(crawls_dir: Path, crawl_id: str) -> Iterator[CrawlFile]:
-    file = CrawlFile(id=crawl_id, path=crawl_path(crawls_dir, crawl_id))
+def _claim_chosen_file(workspace: Workspace, label: str, crawl_id: str) -> Iterator[CrawlFile]:
+    file = CrawlFile(id=crawl_id, path=crawl_path(workspace.crawls_dir, crawl_id, label))
     taken = OpenLinxError(
         CRAWL_ID_TAKEN,
         f"The reserved Crawl id {crawl_id} already has a crawl file.",
         details={"file": str(file.path)},
     )
-    if file.path.exists():
+    if file.log_path.exists():
+        if has_crawl(workspace, crawl_id):
+            raise taken
+    elif not reserve_id(workspace, crawl_id):
         raise taken
     with claim_writer(file):
+        if has_crawl(workspace, crawl_id):
+            raise taken
         try:
             created = _reserve_file(file)
         except FileExistsError as error:

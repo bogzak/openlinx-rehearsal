@@ -1,0 +1,208 @@
+"""Verify named Workspace discovery, creation and settings through the Workspace API."""
+
+import pytest
+
+from openlinx.crawl.settings import CrawlSettings
+from openlinx.output.diagnostics import OpenLinxError
+from openlinx.output.reporter import Collected
+from openlinx.services.settings import default_tables
+from openlinx.services.workspace import InitRequest, init_workspace
+from openlinx.workspace.creation import create_data_folder
+from openlinx.workspace.discovery import named_workspace, resolve_workspace
+from openlinx.workspace.settings import load_settings
+from tests.support.filesystem import before_open, file_symlink
+from tests.support.workspace import TempWorkspace
+
+
+def test_a_named_root_is_also_a_workspace_by_path(temp_workspace: TempWorkspace) -> None:
+    home = temp_workspace.home
+    data = home / ".openlinx"
+    shop = data / "workspaces" / "shop"
+    (shop / "crawls").mkdir(parents=True)
+
+    workspace = resolve_workspace(cwd=shop / "crawls", flag=None, home=home)
+    explicit = resolve_workspace(cwd=temp_workspace.root, flag=shop, home=home)
+
+    assert workspace == explicit
+    assert (
+        workspace.root,
+        workspace.data_dir,
+        workspace.crawls_dir,
+        workspace.settings_file,
+        workspace.is_global,
+        workspace.global_data_dir,
+    ) == (shop, shop, shop / "crawls", shop / "openlinx.toml", False, data)
+
+
+def test_a_named_workspace_inherits_global_settings(temp_workspace: TempWorkspace) -> None:
+    home = temp_workspace.home
+    data = home / ".openlinx"
+    data.mkdir()
+    (data / "openlinx.toml").write_text("[crawl]\nmax_urls = 17\n", encoding="utf-8")
+
+    settings = load_settings(named_workspace(home, "shop"), default_tables())
+
+    assert settings.table(CrawlSettings).max_urls == 17
+    assert not (data / "workspaces").exists()
+
+
+def test_init_by_path_creates_both_data_folders(temp_workspace: TempWorkspace) -> None:
+    home = temp_workspace.home
+    data = home / ".openlinx"
+    shop = data / "workspaces" / "shop"
+    request = InitRequest(cwd=temp_workspace.root, home=home, workspace=shop)
+
+    result = init_workspace(request, Collected())
+
+    assert result.created == [
+        data,
+        data / ".gitignore",
+        data / "crawls",
+        shop,
+        shop / ".gitignore",
+        shop / "crawls",
+        shop / "openlinx.toml",
+    ]
+    for folder in (data, shop):
+        assert (folder / "crawls").is_dir()
+        assert (folder / ".gitignore").read_bytes() == (
+            b"# Created by OpenLinx: crawl data is not committed.\n*\n"
+        )
+    assert (shop / "openlinx.toml").is_file()
+    assert not (data / "openlinx.toml").exists()
+
+
+def test_global_settings_do_not_mark_a_local_parent_of_a_named_workspace(
+    temp_workspace: TempWorkspace,
+) -> None:
+    home = temp_workspace.home
+    data = home / ".openlinx"
+    data.mkdir()
+    global_file = data / "openlinx.toml"
+    global_file.write_bytes(b"[crawl]\nmax_urls = 17\n")
+    shop = data / "workspaces" / "shop"
+    reporter = Collected()
+
+    request = InitRequest(cwd=temp_workspace.root, home=home, workspace=shop)
+    result = init_workspace(request, reporter)
+
+    assert not reporter.warnings
+    assert global_file.read_bytes() == b"[crawl]\nmax_urls = 17\n"
+    assert load_settings(result.workspace, default_tables()).table(CrawlSettings).max_urls is None
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        ".openlinx",
+        ".openlinx/crawls",
+        ".openlinx/openlinx.toml",
+        ".openlinx/workspaces",
+        ".openlinx/workspaces/shop",
+        ".openlinx/workspaces/shop/crawls",
+        ".openlinx/workspaces/shop/openlinx.toml",
+    ],
+)
+def test_named_workspace_refuses_managed_links(
+    temp_workspace: TempWorkspace, relative: str
+) -> None:
+    home = temp_workspace.home
+    link = home / relative
+    link.parent.mkdir(parents=True, exist_ok=True)
+    file_symlink(link, str(temp_workspace.root / "missing"))
+
+    with pytest.raises(OpenLinxError) as raised:
+        named_workspace(home, "shop")
+
+    assert raised.value.code == "workspace_not_writable"
+    assert raised.value.diagnostic.details["path"] == str(link)
+
+
+@pytest.mark.parametrize("linked_home", [False, True])
+def test_init_by_path_cannot_resolve_away_a_linked_site(
+    temp_workspace: TempWorkspace, linked_home: bool
+) -> None:
+    home = temp_workspace.home
+    if linked_home:
+        alias = home.with_name("alias")
+        file_symlink(alias, str(home))
+        home = alias
+    shop = home / ".openlinx" / "workspaces" / "shop"
+    shop.parent.mkdir(parents=True)
+    file_symlink(shop, str(temp_workspace.root))
+    request = InitRequest(cwd=temp_workspace.root, home=home, workspace=shop)
+
+    with pytest.raises(OpenLinxError) as raised:
+        init_workspace(request, Collected())
+
+    assert raised.value.code == "workspace_not_writable"
+    assert list(temp_workspace.root.iterdir()) == []
+
+
+def test_data_creation_rechecks_links_after_discovery(temp_workspace: TempWorkspace) -> None:
+    home = temp_workspace.home
+    workspace = named_workspace(home, "shop")
+    sites = home / ".openlinx" / "workspaces"
+    sites.mkdir(parents=True)
+    file_symlink(sites / "shop", str(temp_workspace.root))
+
+    with pytest.raises(OpenLinxError) as raised:
+        create_data_folder(workspace)
+
+    assert raised.value.code == "workspace_not_writable"
+    assert list(temp_workspace.root.iterdir()) == []
+
+
+def test_inherited_settings_cannot_be_redirected_after_discovery(
+    temp_workspace: TempWorkspace,
+) -> None:
+    home = temp_workspace.home
+    workspace = named_workspace(home, "shop")
+    data = home / ".openlinx"
+    data.mkdir()
+    outside = temp_workspace.root / "other.toml"
+    outside.write_bytes(b"[crawl]\nmax_urls = 1\n")
+    file_symlink(data / "openlinx.toml", str(outside))
+
+    with pytest.raises(OpenLinxError) as raised:
+        load_settings(workspace, default_tables())
+
+    assert raised.value.code == "workspace_not_writable"
+
+
+def test_concurrent_creators_share_the_global_data_folder(temp_workspace: TempWorkspace) -> None:
+    home = temp_workspace.home
+    data = home / ".openlinx"
+    shop = data / "workspaces" / "shop"
+    other = named_workspace(home, "other")
+    workspace = named_workspace(home, "shop")
+
+    def create_other() -> None:
+        create_data_folder(other)
+
+    with before_open(data / ".gitignore", create_other):
+        created = create_data_folder(workspace)
+
+    assert created == [data, shop, shop / ".gitignore", shop / "crawls"]
+    assert (data / "workspaces" / "other" / "crawls").is_dir()
+    assert (data / "crawls").is_dir()
+    assert not (shop / "openlinx.toml").exists()
+
+
+def test_a_link_inserted_while_creating_the_global_folder_cannot_receive_a_site(
+    temp_workspace: TempWorkspace,
+) -> None:
+    home = temp_workspace.home
+    data = home / ".openlinx"
+    workspace = named_workspace(home, "shop")
+
+    with (
+        before_open(
+            data / ".gitignore", lambda: file_symlink(data / "workspaces", str(temp_workspace.root))
+        ),
+        pytest.raises(OpenLinxError) as raised,
+    ):
+        create_data_folder(workspace)
+
+    assert raised.value.code == "workspace_not_writable"
+    assert list(temp_workspace.root.iterdir()) == []

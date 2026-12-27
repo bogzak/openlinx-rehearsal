@@ -6,7 +6,7 @@ from typing import Annotated, Any
 import typer
 
 from openlinx.cli.meta import Example, command_meta
-from openlinx.cli.options import CrawlOpt, FormatOpt, WorkspaceOpt
+from openlinx.cli.options import CrawlOpt, FormatOpt, WorkspaceNameOpt, WorkspaceOpt, workspace_path
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.writer import Format
 from openlinx.services.query import QueryRequest
@@ -22,6 +22,7 @@ from openlinx.store.records import LATEST
 def page(
     url: Annotated[str, typer.Argument(help="URL of the recorded Page.")],
     workspace_dir: WorkspaceOpt = None,
+    workspace_name: WorkspaceNameOpt = None,
     crawl: CrawlOpt = LATEST,
     output_format: FormatOpt = Format.JSON,
     headers: Annotated[
@@ -29,5 +30,10 @@ def page(
     ] = False,
 ) -> dict[str, Any]:
     """Show the columns, Issues, redirects and Link counts of a Page."""
-    request = QueryRequest(cwd=Path.cwd(), home=Path.home(), workspace=workspace_dir, crawl=crawl)
+    request = QueryRequest(
+        cwd=Path.cwd(),
+        home=Path.home(),
+        workspace=workspace_path(workspace_dir, workspace_name),
+        crawl=crawl,
+    )
     return read_page(request, url, headers=headers)

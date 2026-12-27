@@ -50,6 +50,15 @@ WorkspaceOpt = Annotated[
     ),
     GLOBAL,
 ]
+WorkspaceNameOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--workspace-name",
+        help="Select a named Workspace under "
+        f"{GLOBAL_DATA_DIR}/workspaces/ instead of using --workspace.",
+    ),
+    GLOBAL,
+]
 CrawlOpt = Annotated[
     str,
     typer.Option(
@@ -75,6 +84,18 @@ SortOpt = Annotated[
     ),
 ]
 _SORT_COLUMN_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+
+
+def workspace_path(folder: Path | None, name: str | None, *, create: bool = False) -> Path | None:
+    """Map a name to its managed root before passing it to a path-based Command."""
+    if name is None:
+        return folder
+    from openlinx.workspace.discovery import requested_workspace, require_workspace
+
+    workspace = requested_workspace(Path.home(), folder, name)
+    if not create:
+        require_workspace(workspace)
+    return workspace.root
 
 
 def validate_rate(rate: float | None) -> float | None:

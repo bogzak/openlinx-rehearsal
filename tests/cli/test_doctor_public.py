@@ -34,7 +34,8 @@ IDS = [
 def test_doctor_help_and_commands_metadata() -> None:
     root = run_cli("doctor", "--help")
     assert (root.exit_code, root.stderr) == (0, b"")
-    assert all(f"--{flag}".encode() in root.stdout for flag in ("format", "url", "workspace"))
+    for flag in ("--format", "--url", "--workspace", "--workspace-name"):
+        assert flag.encode() in root.stdout
     assert b"--proxy" not in root.stdout
     assert b"jsonl" not in root.stdout
 
@@ -42,7 +43,7 @@ def test_doctor_help_and_commands_metadata() -> None:
     assert entry["formats"] == ["json", "table"]
     options = {option["name"]: option for option in entry["options"]}
     assert options["--url"]["default"] == "https://example.com/"
-    assert set(options) == {"--format", "--url", "--workspace"}
+    assert set(options) == {"--format", "--url", "--workspace", "--workspace-name"}
 
 
 def test_check_ids_and_order(doctor_url: str) -> None:

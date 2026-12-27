@@ -6,7 +6,7 @@ from typing import cast
 import typer
 
 from openlinx.cli.meta import Example, command_meta
-from openlinx.cli.options import CrawlOpt, FormatOpt, WorkspaceOpt
+from openlinx.cli.options import CrawlOpt, FormatOpt, WorkspaceNameOpt, WorkspaceOpt, workspace_path
 from openlinx.cli.runner import Invocation
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.writer import Format
@@ -21,6 +21,7 @@ from openlinx.store.records import LATEST
 def status(
     ctx: typer.Context,
     workspace_dir: WorkspaceOpt = None,
+    workspace_name: WorkspaceNameOpt = None,
     crawl: CrawlOpt = LATEST,
     output_format: FormatOpt = Format.JSON,
 ) -> dict[str, object]:
@@ -31,6 +32,10 @@ def status(
 
     invocation: Invocation = ctx.obj
     result = show_status(
-        Path.cwd(), Path.home(), workspace_dir=workspace_dir, crawl=crawl, clock=invocation.clock
+        Path.cwd(),
+        Path.home(),
+        workspace_dir=workspace_path(workspace_dir, workspace_name),
+        crawl=crawl,
+        clock=invocation.clock,
     )
     return cast(dict[str, object], to_builtins(result))

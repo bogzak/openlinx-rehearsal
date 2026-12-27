@@ -31,7 +31,9 @@ When a Crawl would use the global Workspace, the Seed selects a named
 Workspace. A supplied name has the same layout. A named settings file
 replaces the global fallback as a whole. Merging files could bring unrelated
 credentials into a configured site. For local projects the normal Workspace
-continues to own all their Crawls, even across domains. A read without
+continues to own all their Crawls, even across domains. Doctor treats an
+explicit target like a Seed and keeps its default network check global
+when there is no local or explicit Workspace. A read without
 a Seed can select a name or search globally. No last-used-site pointer
 can go stale or switch a Command to another user's active project.
 

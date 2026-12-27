@@ -326,6 +326,7 @@ def test_issues_is_described_as_a_list_command() -> None:
         "--priority",
         "--crawl",
         "--workspace",
+        "--workspace-name",
         "--format",
         "--limit",
         "--cursor",
@@ -334,6 +335,8 @@ def test_issues_is_described_as_a_list_command() -> None:
         "--sort",
     }
     assert (options["--crawl"]["global"], options["--crawl"]["default"]) == (True, "latest")
+    named = options["--workspace-name"]
+    assert (named["global"], named["default"]) == (True, None)
     assert options["--sort"]["multiple"]
 
 

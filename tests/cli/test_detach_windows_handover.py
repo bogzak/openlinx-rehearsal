@@ -176,7 +176,9 @@ def test_detach_prints_absolute_windows_paths(
             assert re.match(r"^[A-Za-z]:\\", started["crawl_file"])
             assert re.match(r"^[A-Za-z]:\\", started["log_file"])
             assert started["log_file"].endswith(".log")
-            assert Path(started["log_file"]) == Path(started["crawl_file"]).with_suffix(".log")
+            assert Path(started["log_file"]) == Path(started["crawl_file"]).with_name(
+                f"{started['crawl_id']}.log"
+            )
         finally:
             pass_barrier(site, "/release")
         _assert_completed(started, site, monotonic() + CLI_PROCESS_TIMEOUT)

@@ -4,14 +4,24 @@ How OpenLinx stores each Crawl. The spec is [openspec/specs/crawl-store/spec.md]
 
 ## Crawl files
 
-Each Crawl is one SQLite file in the `crawls/` folder of the Workspace's data folder ([workspace.md](workspace.md)):
+Each Crawl is one SQLite file in the `crawls/` folder of its [Workspace](workspace.md).
+For example, crawling `https://shop.example.com:8443/catalog?q=1` from the local
+Workspace `~/work/shop` can produce this file.
 
 ```
-~/work/shop/.openlinx/crawls/20260927-140312-k3f9.sqlite    a Crawl of the local Workspace ~/work/shop
-~/.openlinx/crawls/20260927-140312-k3f9.sqlite              a Crawl of the global Workspace
+~/work/shop/.openlinx/crawls/shop.example.com-20260927-140312-k3f9.sqlite
 ```
 
-- The file name is the crawl id followed by `.sqlite`.
+Files have the form `<label>-<id>.sqlite`. The label comes from the first Seed's
+normalised host, including subdomains. The port, path, query and redirect target
+do not affect it. International hosts use ASCII (for example, `xn--bcher-kva.example`).
+IPv6 uses `ipv6~` and hyphens in place of colons. A long host or a reserved device
+name gets a short prefix and a digest. Use [`--crawl-name`](crawling.md#options-and-crawl-settings)
+to supply a different label. This changes neither the Seed recorded in SQLite nor the id.
+
+- Use the returned `crawl_file` for the path and `crawl_id` for the id.
+- Existing `<id>.sqlite` files stay in place. No migration is required. To select a
+  renamed copy, pass its path, for example `linx status --crawl ./backup.sqlite`.
 - The Crawl uses the public schema of [schema.md](schema.md). Copy the `.sqlite` file on its own once the Crawl is closed and SQLite has checkpointed any WAL changes. Use SQLite's backup API for a consistent copy of a live Crawl.
 - Every new file is built from the schema the tool declares, and a test checks that its tables and columns are exactly the documented ones.
 
@@ -24,7 +34,7 @@ A crawl id is the Crawl's UTC start time and 4 random characters:
 YYYYMMDD-HHMMSS-xxxx
 ```
 
-- **Sortable:** ids sort by start time, to the second, so `ls` lists Crawls in the order they started.
+- **Order.** Ids sort by start time to the second. Sorting filenames groups them by label first.
 - **The random characters** come from `0123456789abcdefghjkmnpqrstvwxyz`. It leaves out `i`, `l`, `o` and `u`, so an id read aloud or copied by hand is not mistaken for another.
 - **Never a taken id:** an id is taken when its crawl file, writer claim file or log exists. The parent of a background Crawl reserves its id by creating `<id>.log` exclusively.
 - **Two processes cannot get the same id.** The crawl file is created exclusively, so when two processes draw the same id in the same second, only one of them creates the file and the other draws again.
@@ -40,7 +50,7 @@ Every Command that reads a Crawl takes the global flag `--crawl`, next to `--wor
 | a path: a value that contains `/` (or `\` on Windows) or ends in `.sqlite` | that crawl file, from any folder; a relative path is taken from the current folder. The Crawl is the one its `crawl` row names, whatever the file is called, so a copied or renamed file works |
 
 - **Latest** is read from the ids, which start with the start time. Among ids of the same second, the later `crawl.started_at` wins, and then the greater id, so the choice is always the same. A `running` Crawl can be the latest.
-- **Only crawl files are Crawls.** Only files named `<id>.sqlite` in `crawls/` count; any other file there is ignored.
+- **Only crawl files are Crawls.** Selection by id or `latest` recognises both `<label>-<id>.sqlite` and `<id>.sqlite` in `crawls/`. If the selected id has two files, give a path to disambiguate them.
 - **A broken file is reported, never skipped.** The selected file is read before the Command uses it. When the newest file is not a readable crawl file, `latest` fails with `crawl_file_invalid` naming it, instead of quietly reading an older Crawl.
 - **Selecting creates no folder and no crawl file:** no data folder, no `crawls/` folder and no `.sqlite` file, even in a global Workspace that has none yet. Reading an existing crawl file may leave SQLite's own `-wal` and `-shm` companions next to it, because a reader in WAL mode needs the shared-memory file. They are part of that crawl file, never Crawls of their own.
 
@@ -49,7 +59,7 @@ Every Command that reads a Crawl takes the global flag `--crawl`, next to `--wor
 | `no_crawls` | 4 | the Workspace has no Crawl; the hint says how to start one with `linx crawl` |
 | `crawl_not_found` | 4 | no Crawl in the Workspace has the given id, or no file exists at the given path (`details.file`) |
 | `crawl_busy` | 5 | SQLite held the crawl file for longer than the reader waits; `details.file` names it |
-| `crawl_file_invalid` | 6 | the selected file cannot be read, including when it becomes unavailable during selection, or a file selected by id or `latest` holds another id (`details.expected_id` and `details.found_id`); `details.file` names the selected path |
+| `crawl_file_invalid` | 6 | the selected id is ambiguous, the selected file cannot be read, including when it becomes unavailable during selection, or a file selected by id or `latest` holds another id (`details.expected_id` and `details.found_id`); `details.file` names the selected path |
 | `crawl_schema_too_new` | 6 | the crawl file's schema is newer than this tool supports; `details` gives both schema versions |
 | `invalid_value` | 2 | the value is not `latest`, a crawl id or a path |
 
