@@ -593,7 +593,7 @@ The `response_headers` table keeps the headers of each URL whose last attempt go
 - **Timeout:** a request attempt that has not completed within `--timeout` seconds (default 20) fails, its body included, so a server that sends its headers and then the body a byte at a time is cut off too. A URL whose attempts all time out is recorded with `fetch_state` = `error` and `fetch_error` = `timeout`. A value of 0, a negative one or one that is not finite is rejected as `invalid_value` (exit code 2), or in `openlinx.toml` as `settings_invalid` (exit code 3).
 - **Retries:** a request that times out (`timeout`), cannot connect (`connection_refused`, `connection_error`) or gets a 429 or 5xx status is tried again up to `--retries` times (default 2, at most 10), robots.txt's included. A name that does not resolve (`dns_error`), a certificate that does not verify (`tls_error`) and a response that is not HTTP (`invalid_response`) are answers and are not retried, so a dead External domain costs one lookup; nor is any other status: a 404 is requested once. A network-wide outage is the network pause's to wait out, not the retries'.
 - **Backoff:** before retry n the Crawl waits 2^(n-1) seconds, 1, then 2, then 4, with no jitter. A waiting retry holds none of the host's `--concurrency` slots, and each attempt waits its `--rate` turn again.
-- **Retry-After and 429:** a valid `Retry-After` header on a 429 or 503 response sets the wait instead, capped at 120 seconds. It gives seconds in ASCII digits (`0`–`9`) or an HTTP date. A numeric value may have surrounding spaces or tabs. An unrecognised value is ignored. A 429 without a valid value waits 10 seconds. During such a wait the host is paused: no request to it starts, the retried one's or any other, with or without `--rate`. The pause comes whether or not the URL has a retry left, with `--retries 0` too.
+- **Retry-After and 429:** a valid `Retry-After` header on a 429 or 503 response sets the wait instead, capped at 120 seconds. It gives seconds in ASCII digits (`0`–`9`) or an HTTP date. The older `asctime` date format implies GMT even though it omits the zone. A numeric value may have surrounding spaces or tabs. An unrecognised value is ignored. A 429 without a valid value waits 10 seconds. During such a wait the host is paused: no request to it starts, the retried one's or any other, with or without `--rate`. The pause comes whether or not the URL has a retry left, with `--retries 0` too.
 - **What is recorded:** the last attempt's response or failure, and `urls.attempt_count`, the number of requests made for the URL, 0 when it was not requested. A retry is the same URL, so only its first attempt counts towards `--max-urls`.
 
 ### Body size and compression
@@ -629,7 +629,11 @@ The `response_headers` table keeps the headers of each URL whose last attempt go
 
 ### URL length
 
-A URL longer than 2,000 characters, counted on the normalised URL with its non-ASCII characters percent-encoded, is not requested: it is recorded with `fetch_state` = `skipped` and `skip_reason` = `url_too_long`, before any `--include` or `--exclude` pattern is matched against it.
+OpenLinx checks the 2,000-character limit on the normalised URL with non-ASCII
+characters percent-encoded, before matching `--include` or `--exclude` patterns.
+An overlong Seed is rejected with `seed_out_of_scope` before a crawl file is
+created. An overlong URL discovered during a Crawl is recorded with
+`fetch_state` = `skipped` and `skip_reason` = `url_too_long` without a request.
 
 ### Explicit proxy
 
@@ -720,6 +724,8 @@ A `<meta http-equiv="refresh">` and an HTTP `Refresh` header are Links of type `
 Before its first request to an origin, the Crawl requests the origin's `/robots.txt`, once per origin in a run, and obeys it for the robots user-agent token (see [The robots user-agent token](#the-robots-user-agent-token)). Every origin is asked: Internal ones, External ones and those of Resources. A URL recorded without a request, such as an excluded URL or an External URL under `--no-check-external`, never makes its origin's robots.txt be requested, and neither does a URL that the URL limit refuses.
 
 - A robots.txt request goes through the same per-host limits as a URL's, but it is not recorded as a URL and does not count toward `--max-urls`.
+- With one URL left, a new origin waits for any pending robots.txt verdict
+  that could take that place. A disallowed URL leaves the place free.
 - A redirected robots.txt is followed for up to 5 hops; a longer chain counts as missing.
 - A redirect hop that gets no HTTP response counts as missing too, since the origin itself answered: every URL is allowed, the origin's row keeps the redirect's status and the hop's error, and an Internal origin gives a `robots_redirect_failed` warning.
 - Only its first 512,000 bytes are parsed, without a line that this limit cuts, decoded as UTF-8 with replacement; a leading byte order mark is dropped. So a cut `Disallow: /private` never becomes the shorter `Disallow: /priv`.

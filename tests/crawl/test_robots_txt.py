@@ -2,11 +2,15 @@
 
 from pathlib import Path
 
+import pytest
+
 from tests.fixture_site.hosts import StartHosts
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Redirect, Robots, Site, Status, redirect_chain
+from tests.support.clock import FakeClock
 from tests.support.crawling import crawl_result, crawled
 from tests.support.crawls import crawl_row, query
+from tests.support.fetcher import FakeFetcher, FakePage
 from tests.support.sites import NINE_PAGES
 from tests.support.workspace import TempWorkspace
 
@@ -331,6 +335,58 @@ def test_a_url_that_the_url_limit_refuses_never_requests_robots_txt(
         [request.path for request in hosts.other.requests],
         query(crawl_file, "SELECT robots_state FROM origins WHERE origin = 'http://other.test'"),
     ) == ([], [(None,)])
+
+
+@pytest.mark.parametrize("blocked", [False, True], ids=["allowed", "blocked"])
+def test_new_origins_share_the_last_url_after_robots_txt(
+    temp_workspace: TempWorkspace, *, blocked: bool
+) -> None:
+    clock = FakeClock()
+    seed, a, b = "http://site.test/", "http://a.test/", "http://b.test/"
+    pages = {
+        seed: FakePage(f'<a href="{a}">A</a><a href="{b}">B</a>'),
+        a + "robots.txt": FakePage(
+            "User-agent: *\nDisallow: /\n" if blocked else "", "text/plain", delay=2
+        ),
+        b + "robots.txt": FakePage("", delay=2),
+    }
+    fetcher = FakeFetcher(clock, pages)
+
+    crawl_result(seed, clock=clock, fetcher=fetcher, max_urls=2)
+
+    requests = [(url, at) for url, at in fetcher.starts if url.startswith((a, b))]
+    if blocked:
+        assert requests == [(a + "robots.txt", 0), (b + "robots.txt", 2), (b, 4)]
+    else:
+        assert requests == [(a + "robots.txt", 0), (a, 2)]
+
+
+def test_a_shared_verdict_can_arrive_while_waiting_for_the_last_url(
+    temp_workspace: TempWorkspace,
+) -> None:
+    clock = FakeClock()
+    pages = {
+        "/": FakePage(
+            '<a href="http://a.test/">A</a><a href="http://b.test/open">B</a>'
+            '<a href="http://b.test/private">Private</a>'
+        ),
+        "http://a.test/robots.txt": FakePage("User-agent: *\nDisallow: /\n", "text/plain", delay=2),
+        "http://b.test/robots.txt": FakePage("User-agent: *\nDisallow: /private\n", "text/plain"),
+        "http://b.test/open": FakePage("Open"),
+    }
+    fetcher = FakeFetcher(clock, pages)
+
+    result = crawl_result("http://site.test/", clock=clock, fetcher=fetcher, max_urls=2)
+
+    assert result.summary.state == "completed"
+    assert query(
+        result.crawl_file,
+        "SELECT fetch_state, skip_reason FROM urls WHERE url = 'http://b.test/private'",
+    ) == [("skipped", "blocked_by_robots_txt")]
+    assert [url for url, _ in fetcher.starts if url.startswith("http://b.test/")] == [
+        "http://b.test/robots.txt",
+        "http://b.test/open",
+    ]
 
 
 def test_a_known_verdict_records_a_disallowed_url_past_the_url_limit(
