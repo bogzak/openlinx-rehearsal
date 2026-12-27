@@ -71,19 +71,24 @@ Python test modules. At that point, 172 modules and 2,403 of 2,671 node IDs rema
 
 Four isolated mutations exposed gaps in existing tests:
 
-- [ ] In the [Hook row-value test](../tests/crawl/test_hooks.py), dropping the `values` Handler's
-  row for `/a` passed the row-value comparison. Check the exact URL set and row
-  count before comparing values. [Per-response hook contract](../openspec/specs/crawling/spec.md#requirement-per-response-hook)
-- [ ] In the [Writer window test](../tests/store/test_writer.py), dropping the 2,000th submitted
-  unit passed the test that checks whether `run` consumes a window slot. Check
-  that all accepted units complete after the held unit is released. [Writer contract](../openspec/specs/crawl-store/spec.md#requirement-submitting-units-with-their-outcome-at-the-commit)
-- [ ] The [insert_urls guard](../tests/test_code_style.py) passed when the
-  Seed insert bypassed the helper with an inline statement in `store/urls.py`.
-  The CLI regression failed with exit 70. Add inline positive and negative
-  cases for the module that owns the helper. [022 D2](../openspec/changes/archive/2026-11-18-022-add-fetch-policy/design.md#d2-redirects-are-url-rows)
-- [ ] The [TID251 guard](../tests/test_code_style.py) passed with the same glob
-  in both Ruff ignore tables when only `per-file-ignores` contained TID251.
-  Ruff still suppressed TID251. Check rules from both tables for that glob.
+- [x] The [Hook row-value test](../tests/crawl/hooks/test_handler_persistence.py)
+  passed without the `values` Handler's row for `/a`. It now checks for one row
+  per expected URL in both `urls` and `test_values` before comparing values.
+  [PR #48](https://github.com/openlinx/openlinx/pull/48) ·
+  [Per-response hook contract](../openspec/specs/crawling/spec.md#requirement-per-response-hook)
+- [x] The [Writer window test](../tests/store/test_writer.py) passed when the
+  Writer dropped the 2,000th submitted unit. After releasing the held `run`, the
+  test now checks all 2,000 stored positions and the result of each submitted unit.
+  [PR #49](https://github.com/openlinx/openlinx/pull/49) ·
+  [Writer contract](../openspec/specs/crawl-store/spec.md#requirement-submitting-units-with-their-outcome-at-the-commit)
+- [x] The [insert_urls guard](../tests/test_code_style.py) missed an inline Seed
+  insert in `store/urls.py` that failed the CLI regression with exit 70. It now
+  accepts inline inserts inside `insert_urls` and flags them outside it.
+  [PR #51](https://github.com/openlinx/openlinx/pull/51) ·
+  [022 D2](../openspec/changes/archive/2026-11-18-022-add-fetch-policy/design.md#d2-redirects-are-url-rows)
+- [x] The [TID251 guard](../tests/test_code_style.py) missed a suppression when
+  both Ruff ignore tables shared a glob and only `per-file-ignores` listed TID251.
+  It now checks both tables independently. [PR #50](https://github.com/openlinx/openlinx/pull/50)
 
 In [code style](../tests/test_code_style.py), describe the leaf `crawl.urls`
 module's absence of OpenLinx imports and the resulting lack of a module-level
