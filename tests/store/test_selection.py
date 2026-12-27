@@ -84,7 +84,12 @@ def test_two_copies_require_a_path(temp_workspace: TempWorkspace, reference: str
     assert re.search(
         r"\b(?:more than one|multiple|two|several|duplicate|ambiguous)\b", diagnostic.message, re.I
     )
-    assert "path" in (diagnostic.hint or "").casefold()
+    assert re.search(
+        r"^(?:please )?(?:give|pass|supply|provide|specify|use) "
+        r"(?:(?:the|an?|explicit|full|absolute|file) )*path\b",
+        diagnostic.hint or "",
+        re.I,
+    )
     selected = resolve_crawl(str(other), workspace=workspace, cwd=temp_workspace.root)
     assert (selected.id, selected.path) == ("20260927-100000-aaaa", other)
 
