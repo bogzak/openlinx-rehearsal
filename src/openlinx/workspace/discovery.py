@@ -211,6 +211,16 @@ def _managed_spelling(path: Path, home: Path, data: Path) -> Path:
         raise _unsafe_path(path, error) from error
 
 
+def _external_link(path: Path) -> bool:
+    # Path.is_symlink() can hide access errors. Only missing paths are safe to create.
+    try:
+        return S_ISLNK(path.lstat().st_mode) or path.is_junction()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError as error:
+        raise _unsafe_path(path, error) from error
+
+
 def _resolve_paths(path: Path, home: Path) -> tuple[Path, Path]:
     home = home.resolve()
     data = home / DATA_DIR_NAME
@@ -227,7 +237,7 @@ def _resolve_paths(path: Path, home: Path) -> tuple[Path, Path]:
         current = _managed_spelling(current / name, home, data)
         if current.is_relative_to(data) or not links_left:
             managed_mode(current)
-        elif current.is_symlink() or current.is_junction():
+        elif _external_link(current):
             # Check every component of the target. resolve() here would also
             # follow a second link inside a managed Workspace.
             try:

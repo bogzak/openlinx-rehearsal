@@ -212,19 +212,23 @@ def test_only_the_same_directory_inherits_managed_workspace_rules(
     assert workspace.data_dir == expected
 
 
+@pytest.mark.parametrize("failure", ["stat-denied", "link-removed"])
 def test_init_reports_an_unreadable_external_alias(
-    temp_workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch
+    temp_workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     alias = temp_workspace.home / "site"
     file_symlink(alias, str(temp_workspace.root), directory=True)
-    readlink = Path.readlink
+    lstat = Path.lstat
 
-    def inaccessible(path: Path) -> Path:
+    def inspect_link(path: Path) -> os.stat_result:
+        info = lstat(path)
         if path == alias:
-            raise PermissionError("The link target is no longer readable.")
-        return readlink(path)
+            if failure == "stat-denied":
+                raise PermissionError("The link is no longer accessible.")
+            path.unlink()
+        return info
 
-    monkeypatch.setattr(Path, "readlink", inaccessible)
+    monkeypatch.setattr(Path, "lstat", inspect_link)
     request = InitRequest(cwd=temp_workspace.root, home=temp_workspace.home, workspace=alias)
     with pytest.raises(OpenLinxError) as raised:
         init_workspace(request, Collected())
