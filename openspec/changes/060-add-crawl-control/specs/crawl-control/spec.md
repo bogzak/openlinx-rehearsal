@@ -57,7 +57,7 @@ Other rules:
 - **Secrets:** they SHALL be passed to the background process through its environment, never on its command line.
 - **Failure to start:** if the background process exits before it has created the Crawl, the Command SHALL exit with code 1 and error code `detach_failed`, with a hint that contains the log file's path.
 
-> **v0.1**, except the scenario "A secret is not on the background command line", which needs the `--auth` flag of `022-add-fetch-policy` (**v0.2**).
+> **v0.1.** A new Crawl already accepts `--auth`. The background process must keep it off its command line.
 
 #### Scenario: Detach returns while the Crawl runs
 - **WHEN** `linx crawl {site}/ --detach` runs against the slow fixture site
@@ -384,18 +384,23 @@ With `--detach`, it SHALL run in the background and print the output of `crawl -
 `resume` SHALL accept `--crawl`, `--detach` and the global flags of `010-add-workspace-and-cli-contract`. Of the crawl flags, it SHALL accept only these:
 - `--max-urls`
 - `--concurrency` and `--rate`
-- `--auth`, `--header` and `--proxy` (`022-add-fetch-policy`). A `--header` replaces a recorded header of the same name.
+- **v0.2 only:** `--auth`, `--header` and `--proxy` (`022-add-fetch-policy`). A `--header` replaces a recorded header of the same name.
 
 Any other crawl flag SHALL be rejected with exit code 2 and error code `override_not_allowed`. Accepted values SHALL update the `crawl` table of `crawl.config`, with secrets redacted.
 
-Secrets are never stored in clear:
-- A secret first given as a flag SHALL be given again as a flag. Otherwise `resume` SHALL be refused with exit code 2 and error code `secrets_required`, with a hint that names the flag.
-- A secret that came from `openlinx.toml` SHALL be read again from `openlinx.toml`. When it is no longer there, `resume` SHALL be refused in the same way.
+When a recorded Crawl needs a fresh secret, v0.1 Resume SHALL refuse it with
+exit code 2 and `secrets_required`. The hint SHALL direct the caller to supply
+the credential in Workspace settings and start a new Crawl. Editing those
+settings SHALL NOT enable Resume of the original Crawl.
+
+Secrets are never stored in clear.
+- **v0.2:** A secret first given as a flag SHALL be given again as a flag. Otherwise `resume` SHALL be refused with exit code 2 and error code `secrets_required`, with a hint that names the flag.
+- **v0.2:** A secret that came from `openlinx.toml` SHALL be read again from `openlinx.toml`. When it is no longer there, `resume` SHALL be refused in the same way.
 - The proxy variables (`022-add-fetch-policy`) SHALL be read again from the resuming process's environment, and SHALL never cause `secrets_required`.
 
 `resume` SHALL also be refused with exit code 2 and error code `limit_reached` when the URLs requested so far already reach `--max-urls`, with a hint that gives `--max-urls`.
 
-> **v0.1**, except the credential overrides `--auth`, `--header` and `--proxy`, secrets from flags or `openlinx.toml` and `secrets_required`, with the scenarios "Redacted credentials must be given again", "Credentials given again are used" and "Credentials from openlinx.toml are read again", which are **v0.2** with those flags of `022-add-fetch-policy`. v0.1 has no secret crawl setting. The proxy variables are v0.1, with `022`'s minimum.
+> **v0.2** adds the scenarios "Redacted credentials must be given again", "Credentials given again are used" and "Credentials from openlinx.toml are read again". The environment proxy rules and safe refusal of a Crawl that needs fresh credentials apply in v0.1.
 
 #### Scenario: Other settings cannot change on resume
 - **WHEN** `linx resume --crawl <id> --include "/x"` runs for a `stopped` Crawl
@@ -754,7 +759,7 @@ It SHALL print `{"removed": [<crawl ids>], "paths": [<removed paths>], "freed_by
 
 #### Scenario: A completed Crawl is removed
 - **WHEN** `linx crawls rm <id>` runs for a `completed` Crawl
-- **THEN** it prints `"removed": ["<id>"]`, and neither `<id>.sqlite` nor `<id>.log` exists in the crawls folder
+- **THEN** it prints `"removed": ["<id>"]`, and neither the selected crawl file nor `<id>.log` exists in the crawls folder
 
 #### Scenario: A Crawl's reports are removed with it
 - **WHEN** the Workspace holds `.openlinx/reports/<id>/report.html` and `.openlinx/reports/<id>/notes/summary.md` for a `completed` Crawl, and `linx crawls rm <id>` runs
@@ -762,7 +767,7 @@ It SHALL print `{"removed": [<crawl ids>], "paths": [<removed paths>], "freed_by
 
 #### Scenario: A running Crawl is not removed
 - **WHEN** `linx crawls rm <id>` runs while a Crawl of the slow fixture site is running in another process
-- **THEN** it exits with code 5 with the error code `crawl_locked`, and `<id>.sqlite` still exists
+- **THEN** it exits with code 5 with the error code `crawl_locked`, and the selected crawl file still exists
 
 #### Scenario: latest is not accepted
 - **WHEN** `linx crawls rm latest` runs
@@ -770,8 +775,8 @@ It SHALL print `{"removed": [<crawl ids>], "paths": [<removed paths>], "freed_by
 
 #### Scenario: A crawl file open in another process is not removed (Windows)
 - **WHEN** on Windows another process holds an open SQLite connection to the crawl file of a `completed` Crawl, and `linx crawls rm <id>` runs
-- **THEN** it exits with code 5 with the error code `file_in_use`, and `<id>.sqlite` still exists
+- **THEN** it exits with code 5 with the error code `file_in_use`, and the selected crawl file still exists
 
 #### Scenario: A crawl file open for reading is removed (macOS and Linux)
 - **WHEN** on macOS or Linux another process holds an open read-only SQLite connection to the crawl file of a `completed` Crawl, and `linx crawls rm <id>` runs
-- **THEN** it exits with code 0, and `<id>.sqlite` no longer exists
+- **THEN** it exits with code 0, and the selected crawl file no longer exists

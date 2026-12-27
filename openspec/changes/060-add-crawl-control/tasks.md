@@ -1,14 +1,17 @@
 > Group 0 covers writer ownership in the existing Crawl Service. Groups 1–11 are Draft. `Green:` names are hints.
 
-Each task below is one vertical TDD slice and one commit. It is done when:
-1. the test for the named scenario, or trivial pair of scenarios, written first at the named seam, fails for the right reason
-2. only enough code is written to make it pass
-3. the [quick checks](../../../CONTRIBUTING.md#checks) and the affected tests pass
-4. the commit message names the scenario
+Drive each scenario from red to green. Related tasks may share a [commit for one outcome](../../../CONTRIBUTING.md#commits-and-pull-requests).
+1. Write the test first at the named seam for one scenario or a trivial pair. Verify the reason for the failure.
+2. Write only enough code to make it pass.
+3. Run the affected tests and any other checks due for this change.
+
+Follow the [shared check schedule](../../../CONTRIBUTING.md#checks) for group reviews,
+full checks and CI. During installer development, the focused rule applies.
+Keep the Standards and Spec review for every group.
 
 A slice that needs a new table or column adds it through `018`'s `public_table()`, with its description, and updates `docs/schema.md` in the same commit, so the contract test never goes red. "The slow fixture site" is the one defined in the spec, built with the fixture site's `delay` option.
 
-**Releases:** groups 0–6 are 060-min and `resume`, in v0.1 (ROADMAP). Group 7 is v0.1.1, and groups 8–11 are v0.2; each is marked in its heading, as the spec marks each requirement.
+**Releases:** groups 0–6 are 060-min and `resume`, in v0.1 (ROADMAP). Group 7 is v0.1.1, and groups 8–11 are v0.2 except 8.4. The background command line check in 8.4 belongs with group 5 because new Crawls already accept secrets.
 
 **Order against `020`:** this change starts once `020`'s first pull request (its groups 1–6) is on main, and needs only `015` and `020` (`022` only for task 4.11). A task that needs a later part of `020` says "after `020` task N", and waits until that task is on main. The claim, the control table, dead-process detection and detaching a Crawl that completes need nothing later.
 
@@ -34,7 +37,7 @@ Seams (docs/testing.md):
 - [x] 0.8 [Services + Subprocess] Drive "Post-crawl passes keep the writer claim": hold a registered pass with a bounded handshake and prove another process cannot acquire the claim.
 - [x] 0.9 [Services + Subprocess] Drive "Failure recording keeps the writer claim": trigger a real SQLite failure through the approved full-disk boundary and observe the fallback writer while a separate process probes the claim. Prove no ownership gap when writers change.
 - [x] 0.10 [Services + Subprocess] Drive "A continuing Crawl keeps its writer claim": the existing continue service acquires before reading recorded state and holds through return and writer closure. Use a Crawl created by this build. Include a file symlink, refusal of a replaced selection with the same Crawl id, and refusal of both names of a hard-linked crawl file.
-- [ ] 0.11 Review: Standards and Spec review of group 0, mutation proof for guards that were immediately green, then the full suite and actual Windows/macOS/Linux CI. Do not claim CLI resume complete: public admission, run history and interrupted recovery remain in groups 3–4.
+- [ ] 0.11 Review: Standards and Spec review of group 0, mutation proof for guards that were immediately green, then the full suite and Windows/macOS/Linux CI at the shared qualification step. Do not claim CLI resume complete: public admission, run history and interrupted recovery remain in groups 3–4.
 
 ## 1. Stop requests through the crawl store
 
@@ -52,7 +55,7 @@ Seams (docs/testing.md):
 - [ ] 1.9 [CLI] Drive "Stopping a completed Crawl changes nothing".
 - [ ] 1.10 [Subprocess] Drive "A Crawl waiting for the network stops at once": a stop request ends `020`'s network pause without waiting for the next probe, after `020` task 12.17.
 - [ ] 1.11 Docs: start `docs/crawl-control.md` with the Crawl State transitions, `stop_requested` and `linx stop`.
-- [ ] 1.12 Review: run the code-review skill on group 1's commits, then refactor with the whole suite green.
+- [ ] 1.12 Review: run the code-review skill on group 1's commits, then refactor with affected checks green.
 
 ## 2. Status, rate and ETA
 
@@ -71,7 +74,7 @@ Seams (docs/testing.md):
 - [ ] 2.11 [CLI] Drive "Status of a failed Crawl shows its error": the `crawl_runs.error` column, after `020` task 12.7.
 - [ ] 2.12 [Subprocess] Drive "Status of a Crawl waiting for the network": the `crawl_runs.paused_since` column, written by the heartbeat during `020`'s network pause, and `paused_since` in `status`, after `020` task 12.17.
 - [ ] 2.13 Docs: document every `status` field, the source of its counts, the rate window, elapsed time across runs, the average rate's count of distinct URLs, both approximation flags and ETA in `docs/crawl-control.md`.
-- [ ] 2.14 Review: run the code-review skill on group 2's commits, then refactor with the whole suite green.
+- [ ] 2.14 Review: run the code-review skill on group 2's commits, then refactor with affected checks green.
 
 ## 3. Dead processes
 
@@ -81,7 +84,7 @@ Seams (docs/testing.md):
 - [ ] 3.4 [Services + Fake clock] Drive "A stale heartbeat is reported as a warning", with the test process holding the claim through `openlinx.store.claim`.
 - [ ] 3.5 [Services] Drive "A Crawl being created is not the latest" (`crawl-store`): `_latest` skips a newest file whose `user_version` is 0 while its claim is held, with the test process holding the claim through `openlinx.store.claim`; `015`'s "A broken newest file is reported, not skipped" still passes (design D12).
 - [ ] 3.6 Docs: document dead-process detection, `heartbeat_stale` and a Crawl being created in `docs/crawl-control.md`.
-- [ ] 3.7 Review: run the code-review skill on group 3's commits, then refactor with the whole suite green.
+- [ ] 3.7 Review: run the code-review skill on group 3's commits, then refactor with affected checks green.
 
 ## 4. Resume
 
@@ -103,7 +106,7 @@ Seams (docs/testing.md):
 - [ ] 4.15 [Subprocess, Windows in CI] Drive "A killed Crawl can be resumed at once (Windows)", including that no URL `fetched` before the kill is requested again.
 - [ ] 4.16 [Subprocess, POSIX in CI] Drive "A killed Crawl can be resumed at once (macOS and Linux)", with the same check.
 - [ ] 4.17 Docs: document `linx resume` (the Crawl States it accepts, what may change, the URL limit, the proxy variables) in `docs/crawl-control.md`.
-- [ ] 4.18 Review: run the code-review skill on group 4's commits, then refactor with the whole suite green.
+- [ ] 4.18 Review: run the code-review skill on group 4's commits, then refactor with affected checks green.
 
 ## 5. Background Crawls
 
@@ -125,7 +128,7 @@ Seams (docs/testing.md):
 - [ ] 5.16 [Subprocess] Drive "A resumed Crawl is running again".
 - [ ] 5.17 [Subprocess] Drive "A Crawl that reaches its end is completed".
 - [ ] 5.18 Docs: document background Crawls, log files, agent sandboxes and Windows job objects, and the Hand-off flow, in `docs/crawl-control.md`.
-- [ ] 5.19 Review: run the code-review skill on group 5's commits, then refactor with the whole suite green.
+- [ ] 5.19 Review: run the code-review skill on group 5's commits, then refactor with affected checks green.
 
 ## 6. Change check (v0.1)
 
@@ -133,7 +136,7 @@ Seams (docs/testing.md):
 - [ ] 6.2 [Subprocess] The end-to-end CI test on Windows, macOS and Linux (ROADMAP, 060-min): `crawl --detach` → `status` → `issues`, with a `sql` query while the Crawl is still running, then `stop`, after `050`'s `issues` and `sql`.
 - [ ] 6.3 Verify that the whole suite, including the subprocess scenarios, passes in CI on Windows, macOS and Linux × Python 3.12–3.14 with the coverage gate.
 - [ ] 6.4 **Guard:** every v0.1 code this change declares (design D14) is listed by `linx commands` with its level and exit code, at the CLI seam. The v0.2 codes join the guard in the slices that raise them.
-- [ ] 6.5 Review: run the code-review skill on groups 1–6 against `specs/crawl-control/spec.md`, then refactor with the whole suite green.
+- [ ] 6.5 Review: run the code-review skill on groups 1–6 against `specs/crawl-control/spec.md`, then refactor with affected checks green.
 
 ## 7. (v0.1.1) Crawls started without a command line
 
@@ -144,16 +147,16 @@ Seams (docs/testing.md):
 - [ ] 8.1 [CLI] Drive "Redacted credentials must be given again": `secrets_required` for secrets that came from flags.
 - [ ] 8.2 [HTTP] Drive "Credentials given again are used".
 - [ ] 8.3 [HTTP] Drive "Credentials from openlinx.toml are read again".
-- [ ] 8.4 [Subprocess] Drive "A secret is not on the background command line": secrets handed over in one environment variable, which the child removes after reading.
+- [ ] 8.4 **v0.1, with group 5** [Subprocess] Drive "A secret is not on the background command line": secrets handed over in one environment variable, which the child removes after reading.
 - [ ] 8.5 Docs: document the credential overrides of `resume` and secrets in `docs/crawl-control.md`.
-- [ ] 8.6 Review: run the code-review skill on group 8's commits, then refactor with the whole suite green.
+- [ ] 8.6 Review: run the code-review skill on group 8's commits, then refactor with affected checks green.
 
 ## 9. (v0.2) Detached List mode
 
 - [ ] 9.1 [Subprocess] Drive "A detached Crawl reads its list from standard input": the parent reads the list and writes the Seed hand-over file.
 - [ ] 9.2 [CLI] Drive "A bad list fails before anything starts".
 - [ ] 9.3 Docs: document detached List mode in `docs/crawl-control.md`.
-- [ ] 9.4 Review: run the code-review skill on group 9's commits, then refactor with the whole suite green.
+- [ ] 9.4 Review: run the code-review skill on group 9's commits, then refactor with affected checks green.
 
 ## 10. (v0.2) Dry run, estimate and equivalent command
 
@@ -179,7 +182,7 @@ Seams (docs/testing.md):
 - [ ] 10.20 [HTTP] Drive "A dry run without network still validates", with `020`'s DNS resolver hook failing every lookup.
 - [ ] 10.21 [Subprocess] Drive "The command reproduces the config": the round trip.
 - [ ] 10.22 Docs: document the dry run, the estimate (basis, confidence, what it does not count, a null estimate) and the Hand-off command in `docs/crawl-control.md`.
-- [ ] 10.23 Review: run the code-review skill on group 10's commits, then refactor with the whole suite green.
+- [ ] 10.23 Review: run the code-review skill on group 10's commits, then refactor with affected checks green.
 
 ## 11. (v0.2) Listing, showing and removing Crawls
 
@@ -196,4 +199,4 @@ Seams (docs/testing.md):
 - [ ] 11.11 [Subprocess, Windows in CI] Drive "A crawl file open in another process is not removed (Windows)": rename first, report `file_in_use`, delete nothing.
 - [ ] 11.12 [Subprocess, POSIX in CI] Drive "A crawl file open for reading is removed (macOS and Linux)".
 - [ ] 11.13 Docs: document `crawls list|show|rm`, including the removal of reports and notes, in `docs/crawl-control.md`.
-- [ ] 11.14 Review: run the code-review skill on group 11's commits, then refactor with the whole suite green, and the whole change against `specs/crawl-control/spec.md`.
+- [ ] 11.14 Review: run the code-review skill on group 11's commits, then refactor with affected checks green, and the whole change against `specs/crawl-control/spec.md`.

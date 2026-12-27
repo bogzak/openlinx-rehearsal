@@ -5,9 +5,9 @@
 See proposal.md (Why) for the motivation. The approach is shaped by these constraints:
 
 - **`015-add-crawl-store`,** as built and archived:
-  - one crawl file per Crawl in `.openlinx/crawls/`
+  - one crawl file per Crawl in the Workspace’s `crawls/` folder
   - the Crawl State values `running`, `stopped`, `completed`, `failed` and `interrupted`
-  - crawl ids, taken when `<id>.sqlite` exists, and crawl files created exclusively
+  - crawl ids, taken when a file for the id exists, and crawl files created exclusively
   - the `CrawlWriter`, which is the only writer while no Crawl can be resumed or detached
   - redaction of whole and partial secrets, and `--crawl`
   - It does not build the writer claim, `crawl_locked`, control writes by other processes, recording a dead Crawl as `interrupted`, or reserved and chosen ids. They moved to this change on 2026-10-05 (ROADMAP.md), and D12 defines them.
@@ -107,8 +107,8 @@ No moment exists in which a Crawl exists without a live writer, so a concurrent 
 
 ### D8. What resume may change, and secrets
 Everything that decides which URLs belong to the Crawl stays fixed: the Crawl Mode, the Seeds, the Scope, include/exclude, the depth limit, stripped parameters, robots.txt handling and Link following.
-- **What may change:** the URL limit, which can only be raised; politeness (`--concurrency`, `--rate`); and credentials (`--auth`, `--header`, `--proxy`).
-- **Where secrets came from** is read from the recorded command:
+- **v0.1:** the URL limit can only be raised. Politeness (`--concurrency`, `--rate`) can change. Resume reads proxy environment variables afresh. A stored configuration that needs a fresh secret fails with `secrets_required`. Rereading a changed settings file would silently change how the Crawl authenticates.
+- **v0.2:** add explicit credential overrides (`--auth`, `--header`, `--proxy`). Use the recorded command to identify where the secrets came from.
   - A secret in `crawl.command_argv` came from a flag and must be given again.
   - A redacted value in `crawl.config` with no flag in the argv came from `openlinx.toml` and is read again from it.
   - The proxy variables (the `environment` table) are simply read again from the resuming process's environment.
@@ -129,7 +129,7 @@ Everything that decides which URLs belong to the Crawl stays fixed: the Crawl Mo
 - **Synthesised commands:** the Crawl Service uses the same renderer to synthesise `crawl.command_argv` for callers without a command line, which is the MCP server's case.
 
 ### D11. Listing and removing
-- **Listing:** `crawls list` goes through `.openlinx/crawls/*.sqlite`, opens each file read-only through `015`, and probes the claim only for Crawls stored as `running`. An unreadable file becomes an item with a full `crawl_file_invalid` diagnostic.
+- **Listing:** `crawls list` uses the same folders and filename parser as selection by id, opens each file read-only through `015`, and probes the claim only for Crawls stored as `running`. An unreadable file becomes an item with a full `crawl_file_invalid` diagnostic.
 - **Removing:** `crawls rm` acquires the claim, which rules out a writer, and then renames the crawl file to a temporary name.
   - On Windows the rename fails when another process has the file open, and the Command reports `file_in_use` before anything is deleted.
   - Otherwise it deletes, and lists in `paths`:
@@ -155,7 +155,7 @@ Everything that decides which URLs belong to the Crawl stays fixed: the Crawl Mo
 - **Control writes** (`write_control`, in `openlinx.store.control`): a read-write connection without the claim, opened with `opening(path, role="control", busy_seconds=5)`, a new `ConnectionRole` whose connect listener installs a SQLite authorizer that refuses every write to a table not marked `info={"control": True}`. The connection refuses files with multiple hard links before opening SQLite for writing.
 - **Recording `interrupted`** (`check_writer`, in the same module): it tries the claim without waiting. When it gets it and the state is `running`, one transaction records `interrupted` through `020`'s `set_state`, whose `TRANSITIONS` this change extends with `running` → `interrupted` and `interrupted` → `running`, and sets the last run's `end_state`. Then it releases the claim.
 - **Reserved and chosen ids** (`crawl-store`'s "Crawl ids", modified): the id draw (`new_crawl_id` and `_claim_new_file`) also counts `<id>.lock` and `<id>.log` as taken. The detaching parent reserves an id by creating `<id>.log` exclusively, and `create_crawl` accepts a chosen id, failing with `crawl_id_taken` when the exclusive create of `<id>.sqlite` finds the file.
-- **A Crawl being created is not latest** (ROADMAP's checklist, ruled 2026-10-14): `_claim_new_file` creates `<id>.sqlite` empty, and `_set_journal_mode` sets its journal mode outside any transaction, before `_write_new_file` writes the schema, `PRAGMA user_version`, the `crawl` row and the Seeds in one transaction. So a reader sees either no schema or all of it, and `user_version` = `SCHEMA_VERSION` marks a complete file. `latest` (`_latest` in `openlinx.store.selection`) skips a newest file whose `user_version` is 0 while its writer claim is held, and picks the newest of the others; the claim is taken before `<id>.sqlite` exists (above), so a file being created always has a live claim. A file without a complete schema whose claim is free is broken, and `015`'s "A broken newest file is reported, not skipped" still reports it as `crawl_file_invalid`. The probe takes the claim without waiting and releases it at once, the same probe as D2's.
+- **A Crawl being created is not latest** (ROADMAP's checklist, ruled 2026-10-14): `_claim_new_file` creates the selected crawl file empty, and `_set_journal_mode` sets its journal mode outside any transaction, before `_write_new_file` writes the schema, `PRAGMA user_version`, the `crawl` row and the Seeds in one transaction. So a reader sees either no schema or all of it, and `user_version` = `SCHEMA_VERSION` marks a complete file. `latest` (`_latest` in `openlinx.store.selection`) skips a newest file whose `user_version` is 0 while its writer claim is held, and picks the newest of the others; the claim is taken before `<id>.sqlite` exists (above), so a file being created always has a live claim. A file without a complete schema whose claim is free is broken, and `015`'s "A broken newest file is reported, not skipped" still reports it as `crawl_file_invalid`. The probe takes the claim without waiting and releases it at once, the same probe as D2's.
   - *Alternative:* create the file as `<id>.sqlite.tmp`, counted as taken, and rename it once its schema is written. It adds a second taken name, and the rename needs every handle closed and the `-wal` and `-shm` companions gone; on Windows an antivirus or indexer that holds the file makes the rename the flaky step. Rejected.
   - *Alternative:* skip every file without a complete schema. It hides a broken file that `015` decided to report. Rejected.
 - *Alternative:* `filelock`, as `015`'s first draft planned. It is a new dependency for about 30 lines of standard-library code. Rejected, unless the two platform locks prove awkward when they are built.
@@ -179,11 +179,11 @@ Both tables go through `018`'s `public_table()`, so they are `STRICT`, with CHEC
 Declared as `DiagnosticCode` constants in `openlinx.output.codes`, as `020` D17 does, each by the slice that first raises it. Exit codes follow `010`'s classes and naming rule; every warning has the level `warning` and no exit code.
 - **v0.1:**
   - errors, exit 1: `crawl_completed` (`resume` of a `completed` Crawl), `detach_failed` (the background process ended before it created the Crawl)
-  - errors, exit 2: `override_not_allowed`, `limit_reached` (`resume` arguments)
-  - errors, exit 5: `crawl_locked` (another process holds the writer claim), `crawl_id_taken` (a chosen id whose `<id>.sqlite` another process already made; the detaching parent reports it as `detach_failed`)
+  - errors, exit 2: `override_not_allowed`, `limit_reached`, `secrets_required` (`resume` arguments or missing credentials)
+  - errors, exit 5: `crawl_locked` (another process holds the writer claim), `crawl_id_taken` (a chosen id whose database another process already made; the detaching parent reports it as `detach_failed`)
   - warnings: `detach_unconfirmed`, `heartbeat_stale`, `job_may_end_crawl`
 - **v0.2:**
-  - errors, exit 2: `secrets_required` (`resume` credentials), `explicit_id_required` (`crawls rm latest`)
+  - errors, exit 2: `explicit_id_required` (`crawls rm latest`)
   - error, exit 5: `file_in_use` (`crawls rm` on Windows)
   - warnings: `estimate_unavailable`, `estimate_exceeds_max_urls`, `secrets_redacted`, `list_from_stdin`, `settings_not_in_command`
 
