@@ -172,22 +172,41 @@ def _marker_mode(path: Path) -> int:
         return 0
 
 
+def _path_root(path: Path) -> Path:
+    # Compare against the resolved home even if POSIX preserved two leading
+    # slashes or Windows readlink returned an extended drive or share name.
+    if path.anchor == "//":
+        return Path("/")
+    if path.drive.upper().startswith("\\\\?\\UNC\\"):
+        return Path("\\\\" + path.anchor[8:])
+    if path.drive.startswith("\\\\?\\") and path.drive.endswith(":"):
+        return Path(path.anchor[4:])
+    return Path(path.anchor)
+
+
 def _resolve_paths(path: Path, home: Path) -> tuple[Path, Path]:
-    # Resolve external aliases before inspecting their children. Resolving
-    # the whole path first could hide a second link inside a managed folder.
     home = home.resolve()
     data = home / DATA_DIR_NAME
     absolute = path.absolute()
-    current = Path(absolute.anchor)
-    for name in absolute.parts[1:]:
+    current = _path_root(absolute)
+    pending = list(reversed(absolute.parts[1:]))
+    # Bound expansion even when a link points back to itself with more components.
+    links_left = 40
+    while pending:
+        name = pending.pop()
         if name == "..":
             current = current.parent
             continue
         current /= name
-        if current.is_relative_to(data):
+        if current.is_relative_to(data) or not links_left:
             managed_mode(current)
         elif current.is_symlink() or current.is_junction():
-            current = current.resolve()
+            # Check every component of the target. resolve() here would also
+            # follow a second link inside a managed Workspace.
+            target = current.parent / current.readlink()
+            current = _path_root(target)
+            pending.extend(reversed(target.parts[1:]))
+            links_left -= 1
     return current.resolve(), home
 
 

@@ -1,5 +1,7 @@
 """Verify named Workspace discovery, creation and settings through the Workspace API."""
 
+import os
+
 import pytest
 
 from openlinx.crawl.settings import CrawlSettings
@@ -141,6 +143,61 @@ def test_init_by_path_cannot_resolve_away_a_linked_site(
 
     assert raised.value.code == "workspace_not_writable"
     assert list(temp_workspace.root.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "kind", ["absolute", "relative"] + (["double-slash"] if os.name == "posix" else [])
+)
+def test_init_refuses_an_external_alias_to_a_linked_site(
+    temp_workspace: TempWorkspace, kind: str
+) -> None:
+    home = temp_workspace.home
+    shop = home / ".openlinx" / "workspaces" / "shop"
+    shop.parent.mkdir(parents=True)
+    outside = temp_workspace.root
+    file_symlink(shop, str(outside), directory=True)
+    alias = home.with_name("alias")
+    target = str(shop)
+    if kind == "relative":
+        target = str(shop.relative_to(alias.parent))
+    elif kind == "double-slash":
+        target = "/" + target
+    file_symlink(alias, target, directory=True)
+    request = InitRequest(cwd=temp_workspace.root, home=home, workspace=alias)
+
+    with pytest.raises(OpenLinxError) as raised:
+        init_workspace(request, Collected())
+
+    assert raised.value.code == "workspace_not_writable"
+    assert list(outside.iterdir()) == []
+
+
+def test_external_aliases_can_select_a_real_named_workspace(temp_workspace: TempWorkspace) -> None:
+    home = temp_workspace.home
+    shop = home / ".openlinx" / "workspaces" / "shop"
+    shop.mkdir(parents=True)
+    file_symlink(home / "site", str(shop), directory=True)
+    file_symlink(temp_workspace.root / "alias", "../site", directory=True)
+
+    workspace = resolve_workspace(cwd=temp_workspace.root / "alias", flag=None, home=home)
+
+    assert workspace.root == workspace.data_dir == shop
+    assert workspace.global_data_dir == home / ".openlinx"
+
+
+def test_init_refuses_a_cycle_of_external_workspace_aliases(temp_workspace: TempWorkspace) -> None:
+    home = temp_workspace.home
+    alias = home / "alias"
+    file_symlink(alias, "other", directory=True)
+    file_symlink(home / "other", "alias", directory=True)
+
+    request = InitRequest(cwd=temp_workspace.root, home=home, workspace=alias)
+
+    with pytest.raises(OpenLinxError) as raised:
+        init_workspace(request, Collected())
+
+    assert raised.value.code == "workspace_not_writable"
+    assert raised.value.diagnostic.details["error"] == "ELOOP"
 
 
 def test_data_creation_rechecks_links_after_discovery(temp_workspace: TempWorkspace) -> None:
