@@ -767,9 +767,10 @@ def test_an_overlong_seed_reports_the_url_limit_before_patterns(
     (error,) = result.errors()
     assert error["code"] == "seed_out_of_scope"
     reason = f"{error['message']} {error['hint']}"
-    assert re.search(r"\b2,?000[ -]characters?\b", reason, re.I)
+    limit = r"2,?000[ -]characters?\b"
     assert re.search(
-        r"\b(?:exceeds?|too long|longer than|more than|at most|up to|maximum|or fewer)\b",
+        rf"\b(?:Seed|URL) (?:exceeds (?:the )?|is longer than |has more than ){limit}"
+        rf"|\b(?:Seed|URL) is too long\b.*?\b(?:at most|up to|maximum of) {limit}",
         reason,
         re.I,
     ), reason
