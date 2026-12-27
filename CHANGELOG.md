@@ -47,6 +47,9 @@ the [6 December source baseline](https://github.com/openlinx/openlinx/tree/c0162
 
 ### Fixed
 
+- A path alias can no longer bypass a link check inside a
+  [named Workspace](docs/workspace.md#named-workspaces). `linx init`
+  checks each link before writing settings.
 - A competing `resume --detach` reports `crawl_locked` even if the other
   writer acquires its claim after validation. A late start confirmation
   returns `detach_unconfirmed`. Use `linx status` before retrying.
