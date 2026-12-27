@@ -115,10 +115,13 @@ _ATTRIBUTE = re.compile(
 # A quote opens a value only after '='. Consume that value through the byte
 # limit if needed, so the search cannot restart at a '<meta' inside it.
 _PRESCAN = re.compile(
-    r"<!--.*?(?:-->|\Z)|<(?P<name>[A-Za-z][^\t\n\x0c\r />]*)"
-    rf"(?P<attrs>(?:[\t\n\x0c\r /=]|{_ATTRIBUTE.pattern})*+)(?P<end>>|\Z)",
+    r"<!--.*?(?:-->|\Z)|<(?P<close>/?)(?P<name>[A-Za-z][^\t\n\x0c\r />]*)"
+    rf"(?P<attrs>(?:[\t\n\x0c\r =]|/(?!>)|{_ATTRIBUTE.pattern})*+)(?P<end>/?>|\Z)",
     re.DOTALL,
 )
+_FOREIGN_ROOTS = {"svg", "math"}
+# These elements bring their children back into HTML inside an SVG or MathML fragment.
+_HTML_INTEGRATION = {"foreignobject", "desc", "mi", "mo", "mn", "ms", "mtext"}
 _TEXT_END = {
     name: re.compile(rf"</{name}(?=[\t\n\x0c\r />])[^>]*>", re.ASCII | re.IGNORECASE)
     for name in (
@@ -184,13 +187,25 @@ def _content_type_encoding(content_type: str) -> str | None:
 def _meta_encoding(head: bytes) -> str | None:
     text = head.decode("latin-1")
     offset = 0
+    containers: list[str] = []
     while tag := _PRESCAN.search(text, offset):
         offset = tag.end()
-        if tag["end"] != ">":
+        if not tag["end"]:
             continue
         element = tag["name"].lower()
+        if tag["close"]:
+            if containers and containers[-1] == element:
+                containers.pop()
+            continue
+        if element in _FOREIGN_ROOTS or (containers and element in _HTML_INTEGRATION):
+            if tag["end"] == ">":
+                containers.append(element)
+            continue
         # Match Page preparation with scripting enabled. Tags in noscript are text too.
         if element in _TEXT_END:
+            # An SVG title can close itself. In HTML the same slash is ignored.
+            if tag["end"] == "/>" and containers and containers[-1] in _FOREIGN_ROOTS:
+                continue
             closing = _TEXT_END[element].search(text, offset)
             if closing is None:
                 return None

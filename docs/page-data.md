@@ -40,6 +40,10 @@ Page preparation decodes an analysed Page's body once, as Link discovery does, f
 3. a `<meta charset>` or `<meta http-equiv="Content-Type">` declaration in the first 1024 bytes, outside comments; a declaration of UTF-16 means UTF-8, since it was read from ASCII bytes
 4. UTF-8, or windows-1252 when the body is not valid UTF-8
 
+A self-closing SVG element such as `<title/>` leaves a later HTML charset
+declaration visible. In HTML, a slash on `<script/>` leaves the script open.
+Text resembling a charset declaration inside the script is ignored.
+
 Labels are those of the WHATWG Encoding Standard, and an unknown label is skipped, so the next source applies. A byte that does not decode becomes U+FFFD. The Page extractor reads the parsed document and never decodes anything itself.
 
 ## Text
