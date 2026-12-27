@@ -1,0 +1,108 @@
+# Copy only into an isolated rehearsal fork after disabling production publication.
+name: OpenLinx TestPyPI rehearsal
+'on':
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    if: github.event.repository.fork && github.repository != 'openlinx/openlinx' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      wheel: ${{ steps.bundle.outputs.wheel_sha256 }}
+      sdist: ${{ steps.bundle.outputs.sdist_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Require a rehearsal checkout
+        run: test ! -e .github/workflows/release.yml
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7
+        with:
+          version: "0.13.4"
+
+      - name: Verify the selected tag, checkout and Skill
+        run: |
+          uv run --no-project --python "$(cat .python-version)" python scripts/release.py verify-source \
+            --tag "$GITHUB_REF_NAME" --event-sha "$GITHUB_SHA"
+          uv sync --locked
+          uv run --locked python scripts/release.py verify-skill
+
+      - name: Build and verify the bundle
+        id: bundle
+        run: |
+          record="$(uv run --locked python scripts/release.py build --tag "$GITHUB_REF_NAME" \
+            --event-sha "$GITHUB_SHA" --backend-version 0.12.24 --out-dir release-bundle)"
+          uv run --locked python scripts/release.py build --tag "$GITHUB_REF_NAME" \
+            --event-sha "$GITHUB_SHA" --backend-version 0.12.24 --out-dir release-rebuild
+          diff -r release-bundle release-rebuild
+          printf '%s\n' "$record" | uv run --locked python scripts/release.py verify-handoff \
+            --tag "$GITHUB_REF_NAME" --event-sha "$GITHUB_SHA" --record release-bundle/build.json \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Stage the two verified distributions
+        env:
+          SOURCE_SHA: ${{ steps.bundle.outputs.source_sha }}
+          WHEEL: ${{ steps.bundle.outputs.wheel_sha256 }}
+          SDIST: ${{ steps.bundle.outputs.sdist_sha256 }}
+          SH: ${{ steps.bundle.outputs.install_sh_sha256 }}
+          PS1_DIGEST: ${{ steps.bundle.outputs.install_ps1_sha256 }}
+          SUMS: ${{ steps.bundle.outputs.checksums_sha256 }}
+        run: |
+          uv run --locked python scripts/release.py verify-publication --tag "$GITHUB_REF_NAME" \
+            --event-sha "$GITHUB_SHA" --build-source-sha "$SOURCE_SHA" \
+            --record release-bundle/build.json --wheel-sha256 "$WHEEL" --sdist-sha256 "$SDIST" \
+            --install-sh-sha256 "$SH" --install-ps1-sha256 "$PS1_DIGEST" \
+            --checksums-sha256 "$SUMS" --out-dir pypi-dists
+          sha256sum pypi-dists/*
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
+        with:
+          name: rehearsal-${{ github.run_attempt }}
+          path: pypi-dists
+          if-no-files-found: error
+
+  testpypi:
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: testpypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          merge-multiple: true
+          path: pypi-dists
+
+      - name: Compare both files with the original build
+        env:
+          WHEEL: ${{ needs.build.outputs.wheel }}
+          SDIST: ${{ needs.build.outputs.sdist }}
+        run: |
+          cd pypi-dists
+          version=${GITHUB_REF_NAME#v}
+          shopt -s dotglob nullglob
+          assets=(*)
+          test "${#assets[@]}" = 2
+          printf '%s  %s\n' "$WHEEL" "openlinx-$version-py3-none-any.whl" \
+            "$SDIST" "openlinx-$version.tar.gz" | sha256sum --strict -c -
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          packages-dir: pypi-dists/
+          repository-url: https://test.pypi.org/legacy/
