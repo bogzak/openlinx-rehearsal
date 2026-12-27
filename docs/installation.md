@@ -295,9 +295,9 @@ because the version stayed the same. Follow any printed PATH instructions and ru
 `linx --help` directly in a terminal. The new CLI shows the
 [First Crawl guide](cli.md#find-a-command).
 
-If you already use an agent, review the [Skill instructions](skill.md)
-before relying on the CLI upgrade. Set `--max-urls` explicitly until
-the instructions are current.
+If you already use an agent, [check and refresh its Skill](skill.md#how-the-agent-checks-the-cli).
+The archive Skill may look up the wrong URL limit for a site with its own
+settings file. Set `--max-urls` explicitly until the instructions are current.
 
 ## Why Python 3.14
 

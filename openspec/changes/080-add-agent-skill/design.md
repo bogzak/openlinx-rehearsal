@@ -221,8 +221,9 @@ The draft checked only that each recipe's SQL exits with code 0. A wrong join, a
 The seams are those of docs/testing.md:
 - **CLI (1):** covers `skill install`, the Skill's content (read from the installed folder), the notice and `doctor`, tested in-process with `CliRunner`.
   - Every test sets the home folder (`HOME` on POSIX, `USERPROFILE` on Windows) and the current folder to temporary folders.
-  - Real subprocess runs are used only for three cases: the Windows locked-file case, the code-page-437 console case, and the detached Crawl whose log is checked for the notice.
+  - Real subprocesses exercise OS behaviour, including handle sharing, competing directory renames, the code-page-437 console and the detached Crawl log.
   - Stamps `0.0.1` and `999.0.0` stand for "older" and "newer", so no test needs to fake the CLI version.
+- **Services (2):** exercise independent Skill installation results and the Reporter with real target folders.
 - **HTTP fixture site (3):**
   - `network` checks against the plain-HTTP fixture site of `000-scaffold-project`, and uses a closed local port for "unreachable".
   - `tls` checks against the HTTPS listener and test CA that `022-add-fetch-policy` adds to the fixture site. This change adds no fixture support of its own.

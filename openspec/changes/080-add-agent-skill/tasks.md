@@ -14,6 +14,11 @@ Keep the Standards and Spec review for every group.
 
 ## v0.1 Linux integration evidence
 
+- At `8fc2410e` the integrated Linux checks for the installed Skill, generation,
+  the detached notice and the release guard passed 229 cases. The Windows lock
+  case did not run. The review of groups 4–6 caught reversed guidance, stale
+  Rule and Link examples, and duplicate notices in a home folder. The corrected
+  checks exercise the installed files and real Crawl data.
 - The standalone Skill passed the full local gate. The integrated Skill, detached notice, Status and schema tests passed 63 cases on Linux. The Windows handle-sharing case awaits its native run.
 - The installed Skill for both project targets matched all six regenerated files and the repository copy byte for byte. Every file ended in one LF. The generated schema described `links_target_type` and `crawl_runs.paused_since`, and the CLI recipes ran against real Crawl files with the selected Link layout.
 - On the local fixture, a detached Crawl using the Workspace budget stopped after one Page with `max_urls` as its stop reason. An explicit budget of 10 took precedence and the Crawl completed with three Pages. A separate Status test observed a UTC `paused_since` while the Crawl waited for the network and a null value after Stop.
@@ -48,7 +53,10 @@ Keep the Standards and Spec review for every group.
 - [x] 2.6 Drive "Unknown target" (CLI seam): a usage error with nothing on stdout.
 - [ ] 2.7 Drive "Locked file on Windows" (CLI seam, as a real subprocess with an open file handle in the Windows CI job). Add rollback, a rename retry of up to 1 s, and clean-up of the staging and backup folders.
 - [ ] 2.8 Drive "Target error in the diagnostic shape" (CLI seam, in the Windows CI job): `skill_write_failed` as `{level, code, message, hint, details}`.
-- [x] 2.8a Exercise a real symbolic link in each managed path component, a file in place of the destination, nested stamp metadata, quoted inline metadata with commas, and a POSIX unwritable directory in the previous Skill. Check all previous files after failure.
+- [x] 2.8a Drive "A managed path contains a symbolic link" for each managed component,
+  "A nested metadata map resembles a generated stamp", "An inline metadata value resembles a generated stamp"
+  with quoted commas and "The old Skill includes an unwritable directory (POSIX)".
+  Also check a file in place of the destination. Check all previous files after failure.
 - [x] 2.8b Drive "An older generated Skill has a plain description with spaces" for block and inline stamps with BOM and CRLF variants. Keep the existing author-file preservation cases green.
 - [x] 2.8c Drive "Filesystem refuses staging cleanup after a successful swap" for each target, with an empty staging directory and a partly deleted backup. Check stdout, stderr, all installed bytes and a later install that leaves unrelated staging folders intact.
 - [x] 2.8d Drive "Require missing creates a Skill" at CLI seam 1. Check all six files and
@@ -60,8 +68,10 @@ Keep the Standards and Spec review for every group.
 - [ ] 2.8f Drive "Require missing preserves a late empty directory on POSIX" at CLI seam 1.
   Create the directory at the final rename boundary on Linux and macOS. Check its identity
   and contents after failure. Verify refusal if the filesystem lacks an exclusive rename.
-  Linux passed the final rename race and the refusal when libc lacks the exclusive rename
-  symbol. macOS and refusal from a filesystem without exclusive rename support remain open.
+  Linux passed the final rename race and the missing-symbol check. A Linux FUSE
+  mount accepted ordinary directory renames and rejected `RENAME_NOREPLACE` with
+  `EOPNOTSUPP`. Both home and project installs returned `skill_write_failed` and
+  left no destination or staging directory. macOS remains open.
 - [ ] 2.8g Drive "Require missing preserves a late Skill on Windows" at CLI seam 1 on Windows.
   Check the entire competing tree after the attempted install.
 - [x] 2.8h Drive "Require missing conflicts with force" at CLI seam 1. Check exit 2, the
@@ -82,13 +92,13 @@ Keep the Standards and Spec review for every group.
   copy in the release commit and run `scripts/release.py verify-skill`.
 - [x] 3.3 Drive "Ask before installing" (CLI seam).
 - [x] 3.4 Drive "Quick check order" (CLI seam).
-- [ ] 3.4a (v0.2) Drive "Quick check starts with a dry run" (CLI seam).
+- [ ] 3.4a (v0.2) Drive "Quick check starts with a dry run (v0.2)" (CLI seam).
 - [ ] 3.5 (v0.2) Drive "Full audit order" (CLI seam).
 - [ ] 3.6 (v0.2) Drive "Recap is the last step" (CLI seam).
 - [ ] 3.7 (v0.2) Drive "One subagent per Report Section" (CLI seam), with the subagent prompt template.
 - [ ] 3.8 (v0.2) Drive "Notes file names come from the brief" (CLI seam), using `summary.md` and `section.notes_file` from `070-add-html-report`.
 - [ ] 3.9 (v0.2) Drive "Report Section ids are listed" (CLI seam), from the accepted values of `report brief --section` in the command metadata.
-- [x] 3.10 Drive "Section Crawl flags" (CLI seam). The Segment guidance joins it in v0.2.
+- [x] 3.10 Drive "Section Crawl flags" (CLI seam).
 - [x] 3.11 Docs: describe the install section and the Quick check, Section Crawl check and Large Crawl workflows in `docs/skill.md`.
 - [ ] 3.12 Review: run the code-review skill on group 3's commits, then refactor with affected checks green.
 
@@ -111,7 +121,7 @@ Keep the Standards and Spec review for every group.
 - [x] 4.7 Drive "Line budget" and "Reference links resolve" (CLI seam). This is a trivial pair: both read the structure of the whole SKILL.md.
 - [x] 4.8 Drive "All command lines parse" (CLI seam). The lint extracts every `linx …` line from the fenced blocks of all installed files, replaces each `<placeholder>` with a sample value, and checks the result against `linx commands --format json`.
 - [x] 4.9 Docs: describe the Guardrails and output hygiene in `docs/skill.md`.
-- [ ] 4.10 Review: run the code-review skill on group 4's commits, then refactor with affected checks green.
+- [x] 4.10 Review: run the code-review skill on group 4's commits, then refactor with affected checks green.
 
 ## 5. Generated references
 
@@ -131,9 +141,9 @@ Keep the Standards and Spec review for every group.
 - [x] 5.14 Drive "Recipe SQL returns the expected rows" (CLI seam, with a Crawl of the local fixture site made once per test session). Write each recipe's expected rows by hand from the fixture's pages first, then run each fenced `sql` block with `linx sql` and compare the rows. A recipe without expected rows, or whose expected rows are empty, fails the test (design D13). Then write the recipes.
 - [x] 5.14a Drive "Recipe finds an exact query parameter" by executing the generated SQL through the CLI on a fixture Crawl.
 - [x] 5.15 Drive "Header recipe reads response_headers" (CLI seam, with the same Crawl): add `/noindex-header` with `X-Robots-Tag: noindex` to the fixture site when it has no such page, and write the `json_each` recipe of design D13.
-- [ ] 5.16 (v0.2) Drive "Segment recipe is valid" (CLI seam, with a Crawl of the local fixture site), using the `blog` and `shop` Segments in the `[segments]` table of `050-add-query-and-segments`.
+- [ ] 5.16 (v0.2) Drive "Segment guidance" and "Segment recipe is valid" (CLI seam, with a Crawl of the local fixture site), using the `blog` and `shop` Segments in the `[segments]` table of `050-add-query-and-segments`.
 - [x] 5.17 Docs: list the five reference files and where each comes from in `docs/skill.md`, with which parts of `sql-schema.md` are generated and which are written, and how the recipes are checked.
-- [ ] 5.18 Review: run the code-review skill on group 5's commits, then refactor with affected checks green.
+- [x] 5.18 Review: run the code-review skill on group 5's commits, then refactor with affected checks green.
 
 ## 6. Outdated-Skill notice
 
@@ -145,7 +155,7 @@ Keep the Standards and Spec review for every group.
 - [x] 6.6 Drive "Stamp beyond 4 KiB is ignored" (CLI seam).
 - [x] 6.7 Drive "A detached Crawl's log has no notice" (CLI seam, as a real `--detach` run against the local fixture site). The background process skips the check.
 - [x] 6.8 Docs: describe the notice, its diagnostic line, and where it is not printed in `docs/skill.md`.
-- [ ] 6.9 Review: run the code-review skill on group 6's commits, then refactor with affected checks green.
+- [x] 6.9 Review: run the code-review skill on group 6's commits, then refactor with affected checks green.
 
 ## 7. Developer script, repository copy and plugin marketplace
 
@@ -158,7 +168,7 @@ Keep the Standards and Spec review for every group.
 - [ ] 7.5 (v0.2) Drive "Plugin manifest" and "One Skill in the plugin (v0.2)"
   (install-and-packaging seam) with `.claude-plugin/plugin.json` and the Skill from 7.4.
 - [ ] 7.6 (v0.2) Drive "Marketplace manifest" (install-and-packaging seam) by adding `.claude-plugin/marketplace.json`.
-- [ ] 7.7 (v0.2) Drive "Copy and plugin share one version" (install-and-packaging seam).
+- [ ] 7.7 (v0.2) Drive "Copy and plugin share one version (v0.2)" (install-and-packaging seam).
 - [ ] 7.8 (085 release gate) Drive "Copy matches the generator at a release tag"
   at the install-and-packaging seam. `scripts/release.py verify-skill` checks the
   committed copy in the release workflow. The ordinary suite exercises the same
