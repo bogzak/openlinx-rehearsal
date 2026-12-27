@@ -6,12 +6,17 @@ commit per outcome. The CLI and two installer scripts can proceed in parallel.
 
 ## 1. Root help in a terminal
 
-- [ ] 1.1 Drive “Wide guide” at CLI seam 1. Use a real terminal and check the version, examples, groups, line lengths and equal output with no arguments and `--help`. Keep “Help starts light” green on the guide path.
+On Linux the guide fits both script names in 22 lines at 80 columns and
+21 lines at 40. Redirected output matches the previous full help. The
+[native Windows console case](../../../tests/cli/test_help_windows.py)
+for 1.2 still needs a Windows result.
+
+- [x] 1.1 Drive “Wide guide” at CLI seam 1. Use a real terminal and check the version, examples, groups, line lengths and equal output with no arguments and `--help`. Keep “Help starts light” green on the guide path.
 - [ ] 1.2 Drive “Narrow guide with the longer script name” and “Windows console” at seam 1. Measure the 40-column output of each script, including wrapped usage. Record native Windows evidence separately.
-- [ ] 1.3 Drive “Simple terminal”, “Colour disabled on a terminal” and “Terminal signals leave agent output alone” at seam 1. Check the plain name, absence of escape bytes where required and identical `linx commands` output.
-- [ ] 1.4 Protect “Redirected help is complete”, “Usage names the script that ran” and “Nested help stays complete” at seam 1. Compare file and pipe bytes to full help captured before the change at the same width. Verify nested help still starts with usage.
-- [ ] 1.5 Document the guide and full help in `docs/cli.md`. Match the examples and script names against the seam 1 results.
-- [ ] 1.6 Review the group commits for Standards and Spec. Confirm the guide has no input, network or Workspace side effects and preserves the existing help and version paths. Refactor with affected checks green.
+- [x] 1.3 Drive “Simple terminal”, “Colour disabled on a terminal” and “Terminal signals leave agent output alone” at seam 1. Check the plain name, absence of escape bytes where required and identical `linx commands` output.
+- [x] 1.4 Protect “Redirected help is complete”, “Usage names the script that ran” and “Nested help stays complete” at seam 1. Compare file and pipe bytes to full help captured before the change at the same width. Verify nested help still starts with usage.
+- [x] 1.5 Document the guide and full help in `docs/cli.md`. Match the examples and script names against the seam 1 results.
+- [x] 1.6 Review the group commits for Standards and Spec. Confirm the guide has no input, network or Workspace side effects and preserves the existing help and version paths. Refactor with affected checks green.
 
 ## 2. Final message in both installers
 

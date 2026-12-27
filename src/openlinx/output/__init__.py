@@ -15,6 +15,7 @@ SUBFOLDER_IS_ROOT, UNKNOWN_COLUMN, UNKNOWN_TABLE, URL_NOT_FOUND, USAGE_ERROR, WO
 WORKSPACE_NOT_FOUND, WORKSPACE_NOT_WRITABLE, warning_policy_for.
 diagnostics: Diagnostic, OpenLinxError, Outcome, decode_recorded_warnings.
 events: timestamp_text.
+guide: GUIDE_COMMANDS, GuideStyle, render_guide.
 paging: CURSOR_VERSION, Fields, Page, cursor_payload, decode_cursor, encode_cursor,
 fingerprint, invalid_cursor, paginate, project, select_fields.
 reporter: CliReporter, Collected, Reporter.

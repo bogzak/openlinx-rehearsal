@@ -292,7 +292,8 @@ missing Skills.
 
 The installer can still print `linx is already up to date` after reinstalling
 because the version stayed the same. Follow any printed PATH instructions and run
-`linx --help` directly in a terminal.
+`linx --help` directly in a terminal. The new CLI shows the
+[First Crawl guide](cli.md#find-a-command).
 
 If you already use an agent, review the [Skill instructions](skill.md)
 before relying on the CLI upgrade. Set `--max-urls` explicitly until

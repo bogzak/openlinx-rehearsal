@@ -347,6 +347,7 @@ reported by `uv tool dir --bin`.
    Code. Verify that every Skill file still matches the saved copy,
    including the edit. Both builds report
    `OpenLinx 0.1.0rc1`, so the installer can say `linx is already up to date`.
+   Confirm that `linx --help` in the same terminal now shows `First Crawl`.
    Repeat the migration for the Codex target in a separate profile.
 
 If a public command fails, keep the working archive command in the README.

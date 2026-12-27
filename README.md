@@ -17,26 +17,39 @@ the same CLI through its own shell.
 
 To try the CLI before publication, use
 [uv](https://docs.astral.sh/uv/getting-started/installation/) to install it
-from the pinned GitHub archive at [`4e319a93`](https://github.com/openlinx/openlinx/commit/4e319a93ecf6a53b10bc1899c9293a25faddfb01).
-Run this in a Linux or macOS terminal or in PowerShell on Windows. You don't need Git.
+from the pinned GitHub archive at `4e319a93`. Run this in a Linux or macOS terminal
+or in PowerShell on Windows. You don't need Git.
 
 ```sh
 uv tool install --python 3.14 'openlinx @ https://github.com/openlinx/openlinx/archive/4e319a93ecf6a53b10bc1899c9293a25faddfb01.tar.gz'
 ```
 
-Check that `linx --version` prints `OpenLinx 0.1.0rc1`. If your shell cannot
-find `linx`, run `uv tool update-shell` and open a new terminal.
+Check that `linx --version` prints `OpenLinx 0.1.0rc1`. The archive and the
+newer unpublished candidate in this checkout report the same version.
+When the release is available, follow the
+[archive upgrade instructions](docs/installation.md#switch-from-the-github-archive)
+to replace the archive even if the version number matches.
+If your shell cannot find `linx`, run `uv tool update-shell` and open a new terminal.
 You can then [try a two-Page Crawl](docs/quickstart.md#start-a-local-site)
 or [install the Skill](docs/skill.md) for your agent.
 
-The archive stays at that commit even as this checkout changes. Both can
-report the same version. After publication, follow the
-[archive upgrade instructions](docs/installation.md#switch-from-the-github-archive)
-to replace it. For a fresh install after publication, see the
-[Linux and macOS installer](docs/installation.md#download-after-publication)
-or [PyPI](docs/installation.md#pypi-after-publication).
+If you already have the installer and wheel, you can
+[install from a local bundle](docs/installation.md#install-from-a-local-bundle).
+On success, the scripts in this checkout show the verified version, Doctor
+and Skill results and [commands for a first Crawl](docs/installation.md#after-installation).
+You decide when to start it.
+
+After publication, you can also install from GitHub Releases with
+[curl](docs/installation.md#download-after-publication) or
+[PowerShell](docs/installation.md#powershell-download-after-publication),
+or use [PyPI](docs/installation.md#pypi-after-publication).
 
 ## Using OpenLinx
+
+Run `linx` or `linx --help` in a terminal to see the Commands. The pinned
+archive prints full help. This checkout groups the Commands on one screen
+with examples for a first Crawl.
+Use `linx crawl --help` for all options of that Command.
 
 The [Quick start](docs/quickstart.md) includes a tiny local site and the
 expected output. With that site running and `linx` on PATH, use a separate
