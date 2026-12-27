@@ -318,27 +318,26 @@ def test_the_url_limit_counts_over_the_crawl_s_whole_life(
 def test_warnings_cover_the_crawl_s_whole_life(
     temp_workspace: TempWorkspace, fixture_site: StartSite
 ) -> None:
-    # The first run meets the dotted Origin. /p5, which only Continue fetches, links to
-    # the undotted form of that host and to a different host.
-    links = '<a href="http://a.site.test./a">A</a>' + "".join(
-        f'<a href="/p{n}">P{n}</a>' for n in range(1, 6)
-    )
     opened: list[tuple[str, int, str]] = []
 
     def next_page(path: str) -> Page | None:
-        if path != "/p5":
+        if path != "/p3":
             return None
         [snapshot] = query(
             stopped.crawl_file,
             "SELECT state, (SELECT count(*) FROM crawl_runs), warnings FROM crawl",
         )
         opened.append(snapshot)
+        # Continue sees the undotted form of the first host and a different host.
         return Page(body='<a href="http://a.site.test/c">C</a><a href="http://b.site.test/b">B</a>')
 
+    # Links at the same depth can race for the URL limit. The chain spends all three
+    # requests on /, /p1 and /p2 before /p3 can be requested.
     seed_site = Site(
         routes={
-            "/": Page(body=links),
-            **{f"/p{n}": Page(body=f"<p>{n}</p>") for n in range(1, 5)},
+            "/": Page(body='<a href="http://a.site.test./a">A</a><a href="/p1">P1</a>'),
+            "/p1": Page(body='<a href="/p2">P2</a>'),
+            "/p2": Page(body='<a href="/p3">P3</a>'),
         },
         resolve=next_page,
     )
@@ -352,6 +351,9 @@ def test_warnings_cover_the_crawl_s_whole_life(
         "http://site.test/", resolver=resolver, scope="subdomains", max_urls=3, retries=0
     )
 
+    assert query(
+        stopped.crawl_file, "SELECT fetch_state FROM urls WHERE url = 'http://site.test/p3'"
+    ) == [("queued",)]
     [(warnings,)] = query(stopped.crawl_file, "SELECT warnings FROM crawl")
     previous = json.loads(warnings)
     assert sorted(w["code"] for w in previous) == ["max_urls_reached", "robots_unreachable"]
