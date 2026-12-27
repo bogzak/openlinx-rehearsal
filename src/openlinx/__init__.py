@@ -6,7 +6,8 @@ clock: Clock, SystemClock.
 file_open: create_file_no_follow, open_file_no_follow.
 json_numbers: decode_json_object, encode_json.
 naming: COMMAND_NAME, CRAWLER_PAGE_URL, DATA_DIR_NAME, DEFAULT_ROBOTS_TOKEN,
-GLOBAL_DATA_DIR, PACKAGE_NAME, PRODUCT_NAME, SETTINGS_FILE_NAME, SKILL_NAME, invoked_command.
+GLOBAL_DATA_DIR, PACKAGE_NAME, PRODUCT_NAME, REPOSITORY_URL, SETTINGS_FILE_NAME, SKILL_NAME,
+invoked_command.
 proxy_urls: proxy_url, split_absolute_url.
 
 Importing the package reads the installed distribution version. The __version__

@@ -13,15 +13,53 @@ metadata:
 ## Install
 
 Generated for `{{ product }} {{ version }}`. Compare it with `{{ command }} --version`.
-If the CLI is older, ask the user to upgrade it to the Skill's version.
-If the CLI is newer, run `{{ command }} skill install` for the appropriate target and scope.
+When uv is available, run `uv tool list --no-cache` even if `{{ command }}` is missing from PATH.
+If you cannot read the inventory, stop and report the error. If it lists `{{ package }}`,
+find the existing `{{ command }}` in the directory from `uv tool dir --bin` and check its version.
+If the listed tool cannot be verified, stop. Use the newest installed CLI.
+Use its absolute path for every command below, including Skill updates. Substitute
+that path for `{{ command }}` in the examples even when PATH selects an older CLI.
+If the versions match, skip installation and continue to Quick check.
 
-Ask the user before installing or upgrading the CLI. Use the same version on macOS, Linux
-and Windows.
+If the CLI is newer, keep it and offer to update this Skill for the same target and scope.
+Explain that replacement discards local edits. Wait for consent before replacing files.
+For a Codex project, run `{{ command }} skill install --target codex --project` in the project
+root. Use `--target claude` for Claude Code. Omit `--project` for a user Skill.
+Skip the CLI installation commands below.
+
+### Missing or older CLI
+
+Explain that the scripts can change the user PATH. If the CLI is missing, ask the user
+to install it. If the CLI is older, ask the user to upgrade it to {{ version }}.
+Wait for consent before downloading or installing anything. Choose one command.
+If this release is unavailable, report it and stop.
+
+**With uv on any supported system**
 
 ```sh
 uv tool install --python 3.14 "{{ package }}=={{ version }}"
 ```
+
+If uv is missing, choose the installer for the current system.
+{% set release = repository ~ "/releases/download/v" ~ version %}
+
+**Linux or macOS**
+
+```sh
+(s=$(curl -fsSL {{ release }}/install.sh) && [ -n "$s" ] || exit 1; sh -c "$s" sh --yes --no-skill)
+```
+
+**Windows PowerShell 5.1 or PowerShell 7**
+
+```powershell
+& { $global:LASTEXITCODE = 1; $s = Invoke-RestMethod -ErrorAction Stop {{ release }}/install.ps1; if ([string]::IsNullOrWhiteSpace($s)) { throw 'Empty installer' }; & ([scriptblock]::Create($s)) -Yes -NoSkill }
+```
+
+Check the exit status (`$LASTEXITCODE` in PowerShell). Report any error and stop.
+If uv was just installed, follow the installer's PATH instructions for this terminal.
+Find the installed executable in the directory from `uv tool dir --bin`. Run
+`{{ command }} --version` by its absolute path (`{{ command }}.exe` on Windows).
+Continue only if it reports {{ product }} {{ version }}.
 
 ## Quick check
 

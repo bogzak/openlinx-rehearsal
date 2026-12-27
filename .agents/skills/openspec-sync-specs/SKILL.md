@@ -173,7 +173,10 @@ Only on a delta that introduces a brand-new capability. Seeds the new main spec.
 ## ADDED Requirements
 
 ### Requirement: New Feature
-The system SHALL do something new.
+
+**In short:** X produces Y for the user.
+
+The system SHALL return Y when the user does X.
 
 #### Scenario: Basic case
 - **WHEN** user does X
@@ -182,7 +185,10 @@ The system SHALL do something new.
 ## MODIFIED Requirements
 
 ### Requirement: Existing Feature
-The system SHALL keep doing the existing thing, now also handling A.
+
+**In short:** The feature now handles A as well as X.
+
+The system SHALL return Y for X and B for A.
 
 #### Scenario: Scenario the main spec already has
 - **WHEN** user does X
@@ -215,7 +221,10 @@ Short description of what this capability does and why it exists.
 ## Requirements
 
 ### Requirement: New Feature
-The system SHALL do something new.
+
+**In short:** X produces Y for the user.
+
+The system SHALL return Y when the user does X.
 
 #### Scenario: Basic case
 - **WHEN** user does X

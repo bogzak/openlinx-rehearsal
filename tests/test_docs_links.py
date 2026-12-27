@@ -57,13 +57,20 @@ def resolves(doc: Path, target: str) -> bool:
 def contributor_docs() -> list[Path]:
     return [
         REPO_ROOT / "AGENTS.md",
+        REPO_ROOT / "CLAUDE.md",
         REPO_ROOT / "CHANGELOG.md",
         REPO_ROOT / "CONTEXT.md",
         REPO_ROOT / "README.md",
         REPO_ROOT / "CONTRIBUTING.md",
         REPO_ROOT / "ROADMAP.md",
-        REPO_ROOT / "tests" / "fixture_site" / "README.md",
+        REPO_ROOT / ".agents" / "CODEX.md",
+        *sorted((REPO_ROOT / "tests").rglob("README.md")),
         *sorted((REPO_ROOT / "docs").rglob("*.md")),
+        *sorted((REPO_ROOT / "openspec").rglob("*.md")),
+        *sorted((REPO_ROOT / "skills").rglob("*.md")),
+        *sorted((REPO_ROOT / ".github").rglob("*.md")),
+        *sorted((REPO_ROOT / ".agents" / "skills").rglob("*.md")),
+        *sorted((REPO_ROOT / ".claude" / "commands").rglob("*.md")),
     ]
 
 

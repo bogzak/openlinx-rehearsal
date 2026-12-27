@@ -15,6 +15,9 @@ def outdated_skill_notice(cwd: Path, home: Path) -> Diagnostic | None:
     locations: list[dict[str, Any]] = []
     hints = []
     for scope, base in (("user", home), ("project", cwd)):
+        # At home both scopes point to the user install, which can be updated from any cwd.
+        if scope == "project" and cwd == home:
+            continue
         outdated = []
         for target in SkillTarget:
             path = skill_path(base, target)

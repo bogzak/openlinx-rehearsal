@@ -9,6 +9,7 @@ import pytest
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Redirect, Site, Status
 from tests.support.cli import CRAWL_PROCESS_TIMEOUT, run_cli, run_cli_process
+from tests.support.skill import check_upgrade_advice, installed_instructions
 from tests.support.workspace import TempWorkspace
 
 
@@ -96,6 +97,61 @@ def test_recipe_sql_returns_the_expected_rows(
     ((schema_version,),) = stored.json()["rows"]
     reference = (references / "sql-schema.md").read_text(encoding="utf-8")
     assert f"Schema version: {schema_version}" in reference.splitlines()
+
+
+@pytest.fixture
+def install_section(temp_workspace: TempWorkspace) -> str:
+    result = run_cli("skill", "install", "--target", "codex", "--project")
+    assert result.exit_code == 0, result.stderr
+    return " ".join(installed_instructions(temp_workspace.root, "0.1.0rc1").split())
+
+
+def test_agent_explains_path_and_waits_for_consent_before_any_download(
+    install_section: str,
+) -> None:
+    version = install_section.index("linx --version")
+    notice = re.search(r"scripts (?:can|may) (?:change|modify) the user PATH", install_section)
+    consent = re.search(
+        r"(?:Wait for|Obtain) (?:consent|approval) before downloading or installing",
+        install_section,
+    )
+    assert notice
+    assert consent
+    assert version < notice.start() < consent.start()
+    for command in (
+        'uv tool install --python 3.14 "openlinx==0.1.0rc1"',
+        "curl -fsSL",
+        "Invoke-RestMethod",
+    ):
+        assert consent.end() < install_section.index(command)
+
+
+def test_agent_checks_for_a_newer_uv_tool_even_when_linx_is_off_path(install_section: str) -> None:
+    check, update = install_section.split("linx skill install", 1)
+    inventory = check.index("uv tool list --no-cache")
+    assert check.index("linx --version") < inventory < check.index("uv tool dir --bin")
+    assert re.search(r"even (?:if|when) `linx` is (?:missing from|absent from) PATH", check)
+    assert re.search(r"cannot read the inventory, (?:stop|halt)", check)
+    assert re.search(r"versions match, (?:skip|omit) installation", check)
+    assert re.search(r"Use the (?:newest|latest) installed CLI", check)
+    assert re.search(
+        r"(?:Use|Run) (?:its|the selected CLI's) absolute path for (?:every|each) command", check
+    )
+    assert "uv tool install" in update
+
+
+def test_agent_verifies_the_installed_tool_outside_path(install_section: str) -> None:
+    after_install = install_section.split("-Yes -NoSkill }", 1)[1]
+    assert after_install.index("uv tool dir --bin") < after_install.index("linx --version")
+    assert re.search(r"(?:by|using) (?:its|the) absolute path", after_install)
+
+
+def test_agent_offers_a_skill_update_in_place_only_after_consent(install_section: str) -> None:
+    check_upgrade_advice(install_section)
+    update, _, _ = install_section.partition("linx skill install")
+    assert re.search(r"(?:same|existing) target and scope", update)
+    assert re.search(r"(?:discards|removes) local edits", update)
+    assert "linx skill install --target codex --project" in install_section
 
 
 def test_installed_guidance_uses_available_commands(temp_workspace: TempWorkspace) -> None:

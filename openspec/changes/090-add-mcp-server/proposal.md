@@ -2,11 +2,11 @@
 
 In Claude Desktop and claude.ai, skills run in Anthropic's cloud sandbox. Crawling from there needs the "All domains" egress setting, and the sandbox can never reach local or staging sites, so Claude Desktop users need a local MCP server. MCP-first clients such as Codex, Cursor, VS Code and Gemini CLI also work better with tools than with shell commands. A thin MCP layer over the same services gives all of them the CLI's data, in the CLI's JSON, with no second API to maintain.
 
-This change is **v0.1.1**, the first change after v0.1, as the maintainer decided on 2026-10-01. It builds on the released v0.1 and on 060-min, which also ships in v0.1.1.
+This change is **v0.1.1**, the first change after v0.1, as the maintainer decided on 2026-10-01. It will build on v0.1, including the background Crawls and Resume from 060.
 
 ## What Changes
 
-> **v0.1.1 scope (2026-10-05, see ROADMAP.md):** the tools for the foreground and the detached crawl in Follow links mode, `crawl_status`, `crawl_stop`, and the v0.1 queries `summary`, `pages`, `page`, `issues`, `sql` and `rules`, plus `schema` and `doctor`. **Deferred to v0.2:** `crawl_resume`, `crawls_list`, `dry_run`, the `urls` and `sitemap` inputs (`024`), `page`'s `html`, the `report` and `report_brief` tools with inline Report Notes (`070`), and the dry-run and Hand-off guardrails in the server instructions.
+> **v0.1.1 scope (see ROADMAP.md):** `crawl_start` (detached, Follow links mode), `crawl_status`, `crawl_stop`, `crawl_resume`, and the v0.1 queries `summary`, `pages`, `page`, `issues`, `sql` and `rules`, plus `schema` and `doctor`. **Deferred to v0.2:** `crawls_list`, `dry_run`, the `urls` and `sitemap` inputs (`024`), `page`'s `html`, the `report` and `report_brief` tools with inline Report Notes (`070`), and the dry-run and Hand-off guardrails in the server instructions.
 
 - **New Command `linx mcp [--workspace <path>]`.** It runs a local stdio MCP server built on the MCP Python SDK `mcp` 2.x (`MCPServer`). Its tools mirror the crawl-control, query and report Commands:
 
@@ -62,7 +62,8 @@ This change is **v0.1.1**, the first change after v0.1, as the maintainer decide
 - `mcp-server`: `linx mcp`, its tools and their inputs and outputs, error mapping, Workspace selection, write confinement, server instructions, the `.mcpb` bundle, and the documented client configurations with the `.mcp.json` example.
 
 ### Modified Capabilities
-- The release capability of `085-add-release`, named when 085 is drafted: its workflow builds the `.mcpb` and attaches it to each GitHub release. The delta in `specs/installation/` moves there when this change is re-grounded.
+- `release` (085) builds the `.mcpb` and attaches it to each GitHub release. The draft keeps the bundle scenarios in `specs/installation/` until 085 is archived. Move the asset requirements to `release` before implementing 090.
+- `installation` (100) keeps the Python version in the bundle and both install scripts in sync.
 - `agent-skill`: `linx mcp` does not print the outdated-Skill notice.
 
 ## Non-goals
@@ -89,7 +90,7 @@ This change is **v0.1.1**, the first change after v0.1, as the maintainer decide
   - `024-add-list-and-sitemap-modes` (v0.2): `mode_conflict`, and the List and Sitemap modes
   - `040-add-rules`: rules
   - `050-add-query-and-segments`: the query services and `sql`; `page` with `html` and `encoding` from v0.2
-  - `060-add-crawl-control`: 060-min (v0.1.1) for detach, status and stop, and the command it records for Crawls started through MCP; `resume --detach`, dry run and `crawls list` from v0.2
+  - `060-add-crawl-control`: detach, status, stop and `resume --detach` in v0.1. Record an equivalent command for Crawls started through MCP in v0.1.1. Dry run and `crawls list` follow in v0.2
   - `070-add-html-report` (v0.2): report with `--dest`, report brief, and the Report Notes contract
   - `080-add-agent-skill`: `doctor` and the outdated-Skill notice
   - `085-add-release`: the release workflow

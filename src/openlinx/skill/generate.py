@@ -12,6 +12,7 @@ from openlinx.naming import (
     DATA_DIR_NAME,
     PACKAGE_NAME,
     PRODUCT_NAME,
+    REPOSITORY_URL,
     SETTINGS_FILE_NAME,
     SKILL_NAME,
 )
@@ -54,6 +55,7 @@ def render_skill(
         "data_dir": DATA_DIR_NAME,
         "settings_file": SETTINGS_FILE_NAME,
         "package": PACKAGE_NAME,
+        "repository": REPOSITORY_URL,
         "skill": SKILL_NAME,
         "version": __version__,
         "rules": sorted(default_rule_items(), key=lambda rule: rule["id"]),

@@ -8,9 +8,10 @@ PACKAGE_NAME = "openlinx"
 SKILL_NAME = PACKAGE_NAME
 # The product in prose, in --version and in the User-Agent's product token.
 PRODUCT_NAME = "OpenLinx"
+REPOSITORY_URL = "https://github.com/openlinx/openlinx"
 # Named in every request's User-Agent: the page that tells a site owner what the crawler does
 # and how to limit it.
-CRAWLER_PAGE_URL = "https://github.com/openlinx/openlinx/blob/main/docs/crawler.md"
+CRAWLER_PAGE_URL = f"{REPOSITORY_URL}/blob/main/docs/crawler.md"
 DATA_DIR_NAME = f".{PACKAGE_NAME}"
 SETTINGS_FILE_NAME = f"{PACKAGE_NAME}.toml"
 # Selects robots.txt groups and prefixed robots directives unless --robots-user-agent is given.
