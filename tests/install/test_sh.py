@@ -17,6 +17,7 @@ import pytest
 from packaging.requirements import Requirement
 from packaging.version import Version
 
+from tests.install.first_run import assert_no_final_message
 from tests.support.installer import SCRIPT, run_sh
 
 pytestmark = [
@@ -46,12 +47,14 @@ def test_unknown_option_in_sh(
     result = run_sh(installer_env, *args, "--bogus")
     assert result.returncode == 2, result.stderr
     assert "usage:" in result.stderr
+    assert_no_final_message(result.stdout)
     assert not any(Path(installer_env["HOME"]).iterdir())
 
 
 def test_sh_help(installer_env: dict[str, str]) -> None:
     result = run_sh(installer_env, "--help")
     assert result.returncode == 0, result.stderr
+    assert_no_final_message(result.stdout)
     for literal in (
         "usage:",
         "--yes",
@@ -77,6 +80,7 @@ def test_sh_help(installer_env: dict[str, str]) -> None:
 def test_first_install_plan(with_uv: dict[str, str]) -> None:
     result = run_sh(with_uv, "--dry-run")
     assert result.returncode == 0, result.stderr
+    assert_no_final_message(result.stdout)
     assert (
         "would run: uv tool install --python 3.14 openlinx==0.1.0rc1" in result.stdout.splitlines()
     )
@@ -499,6 +503,27 @@ def test_bootstrap_plan_rejects_bin_outside_home(
     assert_destination_error(error, hint, "UV_TOOL_BIN_DIR")
 
 
+@pytest.mark.parametrize(
+    ("destination", "subdir"),
+    [
+        (".agents/skills/openlinx", ""),
+        ("project/.agents/skills/openlinx", ""),
+        ("project/.claude/skills/openlinx", "tools/bin"),
+    ],
+)
+def test_tool_bin_cannot_write_into_an_existing_skill(
+    installer_env: dict[str, str], isolated_home: Path, destination: str, subdir: str
+) -> None:
+    skill = isolated_home / destination
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("My edits", encoding="utf-8")
+    installer_env["UV_TOOL_BIN_DIR"] = str(skill / subdir)
+    error, hint = bootstrap_blocker(installer_env, "--no-skill", "--no-modify-path")
+    assert "Skill" in error
+    assert "UV_TOOL_BIN_DIR" in hint
+    assert "outside" in hint
+
+
 def test_bootstrap_plan_rejects_zsh_startup_outside_home(
     installer_env: dict[str, str], isolated_home: Path
 ) -> None:
@@ -744,6 +769,27 @@ def test_package_spec(with_uv: dict[str, str], wheel: Path) -> None:
     assert "openlinx==" not in result.stdout
 
 
+@pytest.mark.parametrize("package", ["other==1", "other-1-py3-none-any.whl"])
+def test_plan_rejects_another_package_before_bootstrap(
+    installer_env: dict[str, str], tmp_path: Path, package: str
+) -> None:
+    if package.endswith(".whl"):
+        (tmp_path / package).touch()
+    before = profile_tree(tmp_path)
+    args = ("--package", package)
+    actual = run_sh(installer_env, *args)
+    assert actual.returncode == 1, (actual.stdout, actual.stderr)
+    assert actual.stdout == ""
+    error, hint = actual.stderr.splitlines()
+    assert "openlinx" in error.lower()
+    assert "wheel" in error.lower()
+    assert re.search(r"\b(?:exact|pinned)\b", error, re.I)
+    assert "--package" in hint
+    assert profile_tree(tmp_path) == before
+
+    assert bootstrap_blocker(installer_env, *args) == (error, hint)
+
+
 def test_uv_tool_bin_query_failure_stops_the_plan(
     with_uv: dict[str, str], isolated_home: Path
 ) -> None:
@@ -827,12 +873,24 @@ def test_supported_uv_plan_rejects_destination_outside_home(
 
 @pytest.mark.parametrize(
     "args",
-    [("--package",), ("--package", ""), ("--package", "--bogus")],
-    ids=["missing", "empty", "option"],
+    [
+        ("--package",),
+        ("--package", ""),
+        ("--package", "--bogus"),
+        ("--package", "openlinx==1", "--package", "openlinx==2"),
+    ],
+    ids=["missing", "empty", "option", "duplicate"],
 )
 def test_package_requires_a_value(with_uv: dict[str, str], args: tuple[str, ...]) -> None:
     result = run_sh(with_uv, "--dry-run", *args)
     assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    error = result.stderr.splitlines()[0]
+    assert "--package" in error
+    if args.count("--package") > 1:
+        assert re.search(r"\b(?:duplicate|repeated|more than once)\b", error, re.I)
+    else:
+        assert re.search(r"\b(?:missing|requires|needs|expected)\b", error, re.I)
     assert "usage:" in result.stderr
 
 
@@ -876,6 +934,22 @@ def test_path_update_planned(
     else:
         assert install < lines.index(update) < version
         assert f'would run: export PATH="{tools}:$PATH"' in lines
+
+
+def test_an_earlier_linx_needs_only_a_current_shell_instruction(
+    with_uv: dict[str, str], tmp_path: Path
+) -> None:
+    tools = with_uv["UV_TOOL_BIN_DIR"]
+    other = tmp_path / "other bin"
+    other.mkdir()
+    (other / "linx").symlink_to(sys.executable)
+    with_uv["PATH"] = os.pathsep.join((str(other), with_uv["PATH"], tools))
+    result = run_sh(with_uv, "--dry-run", "--no-skill")
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert "would run: uv tool update-shell" not in lines
+    instruction = f'would run: export PATH="{tools}:$PATH"'
+    assert lines.index(instruction) < lines.index("would run: linx --version")
 
 
 @pytest.mark.parametrize("startup_shell", [None, "/bin/dash"], ids=["default", "dash"])

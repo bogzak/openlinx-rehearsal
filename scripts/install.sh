@@ -24,6 +24,7 @@ show_help=no
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --package)
+            [ -z "$package" ] || invalid_option 'duplicate option: --package'
             [ "$#" -ge 2 ] && [ -n "$2" ] || invalid_option '--package requires a value'
             case "$2" in -*) invalid_option '--package requires a value' ;; esac
             package=$2
@@ -85,7 +86,7 @@ install_failed() {
 }
 
 invalid_package() {
-    fail 'expected a local OpenLinx wheel or an exact OpenLinx version' \
+    report_blocker 'expected a local OpenLinx wheel or an exact OpenLinx version' \
         'use --package <wheel> or --package openlinx==<version>'
 }
 
@@ -162,14 +163,21 @@ tool_bin_on_path() (
         normalize_path_entry "${rest%%:*}"
         rest=${rest#*:}
         [ "$normalized" = "$wanted" ] && return 0
+        # A previous executable wins even if the tool directory is already on PATH.
+        if [ "${1:-}" = before-linx ] && [ -f "${normalized:-.}/linx" ] &&
+            [ -x "${normalized:-.}/linx" ]; then
+            return 1
+        fi
     done
     return 1
 )
 
 offer_skill() {
+    skill_outcome=
     [ -d "$HOME/.$1" ] || command -v "$1" >/dev/null || return 0
-    detected=yes
+    skill_outcome=Skipped
     if [ -e "$3" ] || [ -L "$3" ]; then
+        skill_outcome=Preserved
         return 0
     fi
     if [ "$dry_run" = yes ]; then
@@ -197,25 +205,50 @@ offer_skill() {
     fi
     # A Skill may have appeared since detection, especially while waiting for an answer.
     if [ -e "$3" ] || [ -L "$3" ]; then
+        skill_outcome=Preserved
         return 0
     fi
     step "Install the OpenLinx Skill for $2"
     "$bin/linx" skill install --target "$1" --require-missing ||
         fail "Skill installation failed for $2" "check the path and permissions for $3"
+    skill_outcome=Installed
 }
 
 offer_skills() {
     [ "$skills" = yes ] || return 0
-    detected=no
     offer_skill claude 'Claude Code' "$HOME/.claude/skills/openlinx"
+    claude_skill=$skill_outcome
     offer_skill codex Codex "$HOME/.agents/skills/openlinx"
-    if [ "$detected" = no ]; then
+    codex_skill=$skill_outcome
+    if [ -z "$claude_skill$codex_skill" ]; then
         later='Install the Skill later with linx skill install --require-missing'
         if [ "$dry_run" = yes ]; then
             printf "would run: echo '%s'\n" "$later"
         else
             printf '%s\n' "$later"
         fi
+    fi
+}
+
+print_final_message() {
+    printf '\nOpenLinx %s installed\n\n  Doctor  Passed\n' "$installed"
+    if [ "$skills" = no ]; then
+        printf '%s\n' '  Skill   Skipped'
+    elif [ -z "$claude_skill$codex_skill" ]; then
+        printf '%s\n' '  Skill   No agent detected'
+    else
+        printf '%s\n' '  Skill'
+        if [ -n "$claude_skill" ]; then printf '    Claude Code  %s\n' "$claude_skill"; fi
+        if [ -n "$codex_skill" ]; then printf '    Codex  %s\n' "$codex_skill"; fi
+    fi
+    printf '%s\n' '' 'Try a Crawl' \
+        '  linx crawl https://example.com/ --max-urls 10' \
+        '  linx summary --format table' \
+        '  linx issues --format table' \
+        '' 'More commands' '  linx --help'
+    if [ "$skills" = yes ] && { [ "$claude_skill" = Installed ] || [ "$codex_skill" = Installed ]; }; then
+        printf '%s\n' '' 'Ask your agent' \
+            '  Crawl https://example.com/ (up to 10 URLs). Show the summary and any Issues.'
     fi
 }
 
@@ -244,8 +277,8 @@ print_plan() {
     elif [ "$action" = install ]; then
         printf 'would run: uv tool install --python %s openlinx==%s\n' "$PYTHON_VERSION" "$OPENLINX_VERSION"
     fi
-    if ! tool_bin_on_path; then
-        if [ "$modify_path" = yes ]; then
+    if ! tool_bin_on_path before-linx; then
+        if [ "$modify_path" = yes ] && ! tool_bin_on_path; then
             printf '%s\n' 'would run: uv tool update-shell'
         fi
         # The user may paste this line into a shell that expands the real PATH.
@@ -270,6 +303,18 @@ inside_home() (
         [ -n "$target" ] || return 1
     done
     CDPATH='' cd -P "$target" 2>/dev/null || return 1
+    # A project Skill can be a link or reached through one. Check both paths.
+    for directory in "$target" "$PWD"; do
+        case "$directory/" in
+            */.agents/skills/openlinx/*|*/.claude/skills/openlinx/*) return 3 ;;
+        esac
+    done
+    # Also protect the physical destinations of linked user Skills.
+    for skill in "$profile/.agents/skills/openlinx" "$profile/.claude/skills/openlinx"; do
+        [ -d "$skill" ] || continue
+        root=$(CDPATH='' cd -P "$skill" && printf '%s.' "$PWD") || return 1
+        case "$PWD/" in "${root%.}/"*) return 3 ;; esac
+    done
     case "$PWD/" in "$profile/"*) return 0 ;; esac
     return 1
 )
@@ -277,6 +322,8 @@ inside_home() (
 check_destination() {
     inside_home "$2" && return 0
     case $? in
+        3) report_blocker "$1 would write into an existing OpenLinx Skill" \
+                "set $1 to a directory outside the Skill under your home directory" ;;
         2) destination_error="$1 has a path component that is not a directory" ;;
         *) destination_error="$1 must be within the user profile" ;;
     esac
@@ -603,19 +650,21 @@ else
     uv=
     prepare_bootstrap
 fi
-if [ "$dry_run" = yes ]; then print_plan; fi
 
 pin=
 case "$package" in
     '') selected=$OPENLINX_VERSION ;;
     *.whl)
-        [ -f "$package" ] ||
-            install_failed "wheel not found: $package" 'check the path supplied to --package'
+        # A preview can describe a wheel that has yet to be built.
+        if [ "$dry_run" = no ]; then
+            [ -f "$package" ] ||
+                install_failed "wheel not found: $package" 'check the path supplied to --package'
+            package=$(absolute_path "$package")
+        fi
         filename=${package##*/}
         case "$filename" in openlinx-*-*.whl) ;; *) invalid_package ;; esac
         release=${filename#openlinx-}
-        selected=${release%%-*}
-        package=$(absolute_path "$package") ;;
+        selected=${release%%-*} ;;
     *)
         # Restrict the input to one exact OpenLinx requirement. uv validates the version.
         LC_ALL=C PIN="$package" awk 'BEGIN {
@@ -625,10 +674,14 @@ case "$package" in
         }' || invalid_package
         pin=${package#*==} ;;
 esac
+if [ "$dry_run" = yes ]; then print_plan; fi
 if [ -z "$uv" ]; then bootstrap_uv; fi
 uv_supported || update_uv
 
 check_install_destinations
+# uv prefers inherited shell markers over SHELL for both PATH hints and startup files.
+# Keep both aligned with the shell validated by check_startup_files.
+unset NU_VERSION FISH_VERSION BASH_VERSION ZSH_VERSION KSH_VERSION PSModulePath
 step 'uv is ready'
 select_install
 if [ -n "$package" ]; then
@@ -645,8 +698,8 @@ elif [ "$action" = install ]; then
         install_failed 'OpenLinx installation failed' "check the package and Python $PYTHON_VERSION"
 fi
 step 'Check PATH'
-if ! tool_bin_on_path; then
-    if [ "$modify_path" = yes ]; then
+if ! tool_bin_on_path before-linx; then
+    if [ "$modify_path" = yes ] && ! tool_bin_on_path; then
         update_shell
     fi
     printf "export PATH=\"%s:\$PATH\"\n" "$(escape_for_quotes "$bin")"
@@ -666,4 +719,5 @@ step 'Run Doctor'
 status=0
 "$bin/linx" doctor --format table || status=10
 offer_skills
+if [ "$status" -eq 0 ]; then print_final_message; fi
 exit "$status"

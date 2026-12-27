@@ -1,4 +1,4 @@
-"""Check the POSIX installer's privilege boundary and its dedicated CI job."""
+"""Check the installers' privilege boundary and CI jobs."""
 
 import os
 import subprocess
@@ -12,20 +12,41 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_no_elevation_in_the_scripts() -> None:
-    script = (ROOT / "scripts/install.sh").read_text(encoding="utf-8").lower()
-    assert "sudo" not in script
-    assert "runas" not in script
+@pytest.mark.parametrize("filename", ["install.sh", "install.ps1"])
+def test_no_elevation_in_the_scripts(filename: str) -> None:
+    script = (ROOT / "scripts" / filename).read_text(encoding="utf-8").casefold()
+    for token in ("sudo", "runas"):
+        assert token not in script, f"{filename} contains {token}"
 
 
 @pytest.fixture
-def posix_job() -> dict[str, Any]:
+def ci_jobs() -> dict[str, Any]:
     workflow: dict[str, Any] = yaml.safe_load(
         (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     )
-    assert "install-posix" in workflow["jobs"]
-    job: dict[str, Any] = workflow["jobs"]["install-posix"]
+    jobs: dict[str, Any] = workflow["jobs"]
+    return jobs
+
+
+@pytest.fixture
+def posix_job(ci_jobs: dict[str, Any]) -> dict[str, Any]:
+    job: dict[str, Any] = ci_jobs["install-posix"]
     return job
+
+
+def test_windows_ci_checks_the_powershell_installer(ci_jobs: dict[str, Any]) -> None:
+    job = ci_jobs["checks"]
+    matrix = job["strategy"]["matrix"]
+    assert "windows-latest" in matrix["os"]
+    assert "3.14" in matrix["python"]
+    assert "if" not in job
+    assert not job.get("continue-on-error")
+    (step,) = (step for step in job["steps"] if "Invoke-ScriptAnalyzer" in step.get("run", ""))
+    assert step["shell"] == "pwsh"
+    assert step["if"] == "runner.os == 'Windows' && matrix.python == '3.14'"
+    assert not step.get("continue-on-error")
+    assert "Invoke-ScriptAnalyzer -Path scripts/install.ps1" in step["run"]
+    assert "throw 'PSScriptAnalyzer reported diagnostics'" in step["run"]
 
 
 @pytest.fixture
