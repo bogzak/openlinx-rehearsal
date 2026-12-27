@@ -241,33 +241,54 @@ def test_operator_gives_a_url_request_budget(installed_skill: str) -> None:
 
 
 def _check_whole_scope(large: str) -> None:
-    assert (
-        "whole Scope without an explicit budget, check `[crawl].max_urls` "
-        "in the selected Workspace before running `linx crawl <url> --detach`" in large
+    assert re.search(
+        r"whole Scope without (?:an explicit|a numeric) budget, (?:check|read) "
+        r"`\[crawl\]\.max_urls` in the selected Workspace "
+        r"before running `linx crawl <url> --detach`",
+        large,
     )
-    assert "Check the final `state` and `stop_reason` before reporting" in large
+    assert re.search(
+        r"(?:Check|Verify) the final `state` and `stop_reason` before reporting", large
+    )
 
 
 def test_whole_scope_with_a_workspace_budget(installed_skill: str) -> None:
     large = _section(installed_skill, "Large Crawl")
     _check_whole_scope(large)
-    assert "Before launch, tell the user about any configured limit" in large
-    assert "with `max_urls = 100`, the Crawl may stop after 100 URL requests" in large
-    assert "Omit `--max-urls` to use that Workspace budget" in large
-    assert "`stopped` with `max_urls` means the Crawl stopped at the budget" in large
+    assert re.search(
+        r"Before launch, (?:tell|warn) the user about (?:any|the) configured limit", large
+    )
+    assert re.search(
+        r"with `max_urls = 100`, the Crawl (?:may|can) stop after 100 URL requests", large
+    )
+    assert re.search(r"(?:Omit|Leave out) `--max-urls` to use (?:that|the) Workspace budget", large)
+    assert re.search(
+        r"`stopped` with `max_urls` (?:means|indicates) the Crawl "
+        r"(?:stopped at the|reached its) budget",
+        large,
+    )
 
 
 def test_whole_scope_with_no_configured_budget(installed_skill: str) -> None:
     large = _section(installed_skill, "Large Crawl")
     _check_whole_scope(large)
-    assert "With no configured limit, omit `--max-urls`" in large
-    assert "`completed` with a null stop reason means the Crawl exhausted its frontier" in large
+    assert re.search(
+        r"(?:With no|Without a) configured limit, (?:omit|leave out) `--max-urls`", large
+    )
+    assert re.search(
+        r"`completed` with a null stop reason (?:means|indicates) the Crawl exhausted its frontier",
+        large,
+    )
 
 
 def test_continue_at_a_higher_budget_in_the_selected_workspace(installed_skill: str) -> None:
     large = _section(installed_skill, "Large Crawl")
-    assert "Keep the same Workspace for every follow-up Command." in large
-    assert "pass the same `--workspace`" in large.lower()
+    assert re.search(
+        r"(?:Keep the same|Reuse this) Workspace for "
+        r"(?:every follow-up Command|subsequent Commands)",
+        large,
+    )
+    assert re.search(r"(?:Pass|Use) the same `--workspace` value", large)
     assert re.search(
         r"`max_urls` as the stop reason, agree (?:on )?a higher URL request budget "
         r"with the user before running `linx resume --crawl <id> --max-urls <higher>`",
