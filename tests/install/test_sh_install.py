@@ -13,6 +13,7 @@ import pytest
 from packaging.metadata import Metadata
 from packaging.utils import canonicalize_name
 
+from tests.install.first_run import assert_final_message, assert_no_final_message
 from tests.support.installer import run_sh
 from tests.support.proxy import ForwardProxy
 
@@ -39,13 +40,20 @@ def test_successful_install(
     offline_install: dict[str, str], wheel: Path, tmp_path: Path, doctor_proxy: ForwardProxy | None
 ) -> None:
     profile = Path(offline_install["HOME"])
+    # A Bash session can inherit PowerShell's module path from the runner.
+    offline_install["PSModulePath"] = str(profile / "modules")
     (tmp_path / "openlinx.toml").write_text("[crawl]\n", encoding="utf-8")
+    (profile / ".codex").mkdir()
     assert Path(offline_install["UV_TOOL_BIN_DIR"]) not in map(
         Path, offline_install["PATH"].split(os.pathsep)
     )
     assert shutil.which("linx", path=offline_install["PATH"]) is None
     result = run_sh(offline_install, "--no-skill", "--package", str(wheel), timeout=45)
     assert result.returncode == 0, (result.stdout, result.stderr)
+    assert_final_message(result.stdout, "0.1.0rc1", "Skipped")
+    assert "$env:PATH" not in result.stderr
+    assert result.stdout.index("export PATH=") < result.stdout.index("Try a Crawl")
+    assert not list(tmp_path.rglob(".openlinx"))
 
     bin_dir = subprocess.run(
         ["uv", "tool", "dir", "--bin"],
@@ -96,6 +104,19 @@ def test_step_lines(offline_install: dict[str, str], wheel: Path, tmp_path: Path
     steps = [line[4:].strip() for line in result.stdout.splitlines() if line.startswith("==> ")]
     assert len(steps) >= 4
     assert all(steps)
+
+
+def test_broken_wheel_in_installer_ci(
+    offline_install: dict[str, str], wheel: Path, tmp_path: Path
+) -> None:
+    damaged = tmp_path / wheel.name
+    data = wheel.read_bytes()
+    damaged.write_bytes(data[: len(data) // 2])
+    result = run_sh(offline_install, "--no-skill", "--package", str(damaged), timeout=45)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert damaged.name in result.stderr
+    assert "OpenLinx 0.1.0rc1" not in result.stdout.splitlines()
+    assert not (Path(offline_install["UV_TOOL_BIN_DIR"]) / "linx").exists()
 
 
 def test_install_fails(with_uv: dict[str, str], tmp_path: Path) -> None:
@@ -191,6 +212,7 @@ def test_codex_hint_when_uv_cannot_resolve_dependencies(
         assert "network access" not in hint.lower()
 
 
+@pytest.mark.usefixtures("doctor_proxy")
 def test_doctor_reports_a_failure(
     offline_install: dict[str, str], tmp_path: Path, wheel: Path
 ) -> None:
@@ -198,6 +220,7 @@ def test_doctor_reports_a_failure(
     settings.write_text("[store", encoding="utf-8")
     result = run_sh(offline_install, "--no-skill", "--package", str(wheel), timeout=45)
     assert result.returncode == 10, (result.stdout, result.stderr)
+    assert_no_final_message(result.stdout)
     assert re.findall(r"^│\s*(\S+)\s*│\s*fail\s*│", result.stdout, re.M | re.I) == ["workspace"]
     # Wrapped cells lose spaces at line breaks, including spaces in the settings path.
     row = re.search(r"^│\s*workspace\s*│.*(?:\n│ +│ +│.*)*", result.stdout, re.M)
@@ -212,6 +235,7 @@ def test_doctor_reports_a_failure(
     assert_installed_version(offline_install)
 
 
+@pytest.mark.usefixtures("doctor_proxy")
 def test_requested_skill_fails_after_doctor(
     offline_install: dict[str, str], tmp_path: Path, isolated_home: Path, wheel: Path
 ) -> None:
@@ -222,6 +246,7 @@ def test_requested_skill_fails_after_doctor(
     result = run_sh(offline_install, "--yes", "--package", str(wheel), timeout=45)
     assert result.returncode == 1, (result.stdout, result.stderr)
     assert parent.read_bytes() == b"keep"
+    assert_no_final_message(result.stdout)
     assert re.search(r"\bworkspace\s*│\s*fail\b", result.stdout), result.stderr
     doctor, skill = [
         json.loads(line) for line in result.stderr.splitlines() if line.startswith("{")
@@ -258,7 +283,7 @@ def test_path_failure_is_not_an_unchanged_profile(
     startup = isolated_home / "configuration files are already up-to-date" / ".zshenv"
     startup.parent.mkdir()
     startup.write_bytes(b"\xff\n")
-    offline_install.update(SHELL="/bin/zsh", ZDOTDIR=str(startup.parent))
+    offline_install.update(SHELL="/bin/zsh", ZDOTDIR=str(startup.parent), BASH_VERSION="5.2")
     # A missed failure must not let Doctor reach the network.
     (tmp_path / "openlinx.toml").write_text("[store", encoding="utf-8")
 
@@ -275,3 +300,4 @@ def test_path_failure_is_not_an_unchanged_profile(
         r"hint: (?:check|inspect|verify) (?:your |the )?shell startup files\.?", hint, re.I
     )
     assert startup.read_bytes() == b"\xff\n"
+    assert not (isolated_home / ".bashrc").exists()

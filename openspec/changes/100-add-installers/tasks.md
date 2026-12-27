@@ -15,8 +15,10 @@ Use the [installer matrix rules](../../../CONTRIBUTING.md#after-an-installer-fea
 at that point.
 
 Installer tests live in `tests/install/`. The regular CI jobs include the applicable
-tests on each OS. The separate `install-posix` job runs on Linux and macOS.
-See group 6 for the planned release checks in four fresh profiles.
+tests on each OS. The separate `install-posix` job runs on Linux and macOS. Real
+PowerShell installations need a disposable Windows account and the
+[Windows test setup](../../../docs/testing.md#boundary-doubles). See group 6 for
+the release workflow's four fresh installations of the same wheel.
 
 The tests use real scripts and a temporary home. Installation cases use real uv
 and a wheel built from the checkout (`<wheel>`) with `--package`. Bootstrap
@@ -87,9 +89,9 @@ Our CLI is never replaced, and no fake `claude` or `codex` program is used: agen
 
 ### Windows check boundaries
 
-Use the [focused installer rule](../../../CONTRIBUTING.md#checks) during
-development. When matrix checks are due, run each matrix once for the
-completed block. Use disposable runners for persistent user PATH changes.
+Run each installer matrix once after all tasks in its row pass. During
+development, run only affected cases in Windows PowerShell 5.1 and
+PowerShell 7. Use disposable runners for persistent user PATH changes.
 
 | Tasks | Scope | At completion |
 |---|---|---|
@@ -98,48 +100,56 @@ completed block. Use disposable runners for persistent user PATH changes.
 | 3.13d, 3.13e, 3.13f | Protect user edits, handle older CLIs and offer a deferred Skill install | Installer matrix |
 | 3.14, 3.15 | Windows guide and final review of group 3 | Group review |
 
-Before pushing a test branch, inspect the workflow at the proposed revision.
-For an intermediate run, select the affected tests and check their results
-in both hosts. Reuse the GitHub archive check while its inputs are unchanged.
-Guide and review work alone requires no additional installer matrix.
+Before pushing to `ci/windows-installer`, inspect the workflow in the tree
+to be pushed. For an intermediate run, select the affected tests and
+check that they ran in both hosts. Exclude the separate GitHub archive
+jobs while the documented archive install and its inputs are unchanged.
+Task 3.15 includes the [full project check](../../../CONTRIBUTING.md#after-a-task-group-and-before-a-pull-request)
+after review and fixes. Guide and review work alone requires no additional installer matrix.
 
 ### Windows tasks
 
-- [ ] 3.1 Drive "Unknown option in PowerShell" (install-and-packaging seam, under `powershell` 5.1 and `pwsh` 7). Write a script skeleton with plain switches, leftover arguments in `$args`, usage on stderr and exit code 2.
-- [ ] 3.2 Drive "Session survives a dry run" (install-and-packaging seam). Call `exit` only when `$PSCommandPath` is set. Otherwise set `$global:LASTEXITCODE` and return.
-- [ ] 3.3 Drive "Session survives an invalid option" (install-and-packaging seam).
-- [ ] 3.3a Drive "Child status in PowerShell" and "Failed download in PowerShell" at seams 3 and 8 in both hosts. Check the calling session after the failure.
-- [ ] 3.4 Drive "PowerShell help" (install-and-packaging seam).
-- [ ] 3.5 Drive "uv missing on Windows" (install-and-packaging seam), with TLS 1.2 or higher for downloads.
-- [ ] 3.6 Drive "Profile path with a space" (install-and-packaging seam), including agent detection under `USERPROFILE`, and `Read-Host` only in an interactive, non-redirected host.
-- [ ] 3.7 Drive "Pinned Windows plan" and "Windows dry run preserves the profile" at seam 8, including both hosts and an absent cache.
-- [ ] 3.8 Drive the Windows run of "Package spec" (install-and-packaging seam).
-- [ ] 3.9 Drive the Windows run of "Successful install" (install-and-packaging seam). Save and restore `[Console]::OutputEncoding` around the `linx` calls.
-- [ ] 3.10 Drive the Windows run of "Install fails" (install-and-packaging seam).
-- [ ] 3.11 Drive the Windows runs of "Doctor reports a failure" and "Requested Skill fails after Doctor" at seam 8 in both PowerShell hosts.
-- [ ] 3.12 Drive the Windows run of "Codex hint on a blocked download" (install-and-packaging seam).
-- [ ] 3.13 Drive "Windows user PATH" (install-and-packaging seam). Extend "No elevation in the scripts" to PowerShell and add PSScriptAnalyzer to CI.
-- [ ] 3.13a Drive "Windows keeps a later candidate", "Upgrade reported" and "Already up to date" at seam 8 in both hosts with real installed tools.
-- [ ] 3.13b Drive "Windows preserves an existing Skill" and the `-Yes -NoSkill` case at seam 8. Check the full destination tree before and after each run.
-- [ ] 3.13c Drive "Bootstrap respects the PATH option" on disposable Windows runners at seam 8. Check persistent user PATH as well as startup files.
-- [ ] 3.13d Drive "Late Skill conflict in PowerShell" at seam 8 in both hosts. Introduce
+- [x] 3.1 Drive "Unknown option in PowerShell" (install-and-packaging seam, under `powershell` 5.1 and `pwsh` 7). Write a script skeleton with plain switches, leftover arguments in `$args`, usage on stderr and exit code 2.
+- [x] 3.2 Drive "Session survives a dry run" (install-and-packaging seam). Call `exit` only when `$PSCommandPath` is set. Otherwise set `$global:LASTEXITCODE` and return.
+- [x] 3.3 Drive "Session survives an invalid option" (install-and-packaging seam).
+- [x] 3.3a Drive "Child status in PowerShell" and "Failed download in PowerShell" at seams 3 and 8 in both hosts. Check the calling session after the failure.
+- [x] 3.4 Drive "PowerShell help" (install-and-packaging seam).
+- [x] 3.5 Drive "uv missing on Windows" (install-and-packaging seam), with TLS 1.2 or higher for downloads.
+- [x] 3.6 Drive "Profile path with a space" (install-and-packaging seam), including agent detection under `USERPROFILE`, and `Read-Host` only in an interactive, non-redirected host.
+- [x] 3.7 Drive "Pinned Windows plan" and "Windows dry run preserves the profile" at seam 8, including both hosts and an absent cache.
+- [x] 3.8 Drive the Windows run of "Package spec" (install-and-packaging seam).
+- [x] 3.9 Drive the Windows run of "Successful install" (install-and-packaging seam). Save and restore `[Console]::OutputEncoding` around the `linx` calls.
+- [x] 3.10 Drive the Windows run of "Install fails" (install-and-packaging seam).
+- [x] 3.11 Drive the Windows runs of "Doctor reports a failure" and "Requested Skill fails after Doctor" at seam 8 in both PowerShell hosts.
+- [x] 3.12 Drive the Windows run of "Codex hint on a blocked download" (install-and-packaging seam).
+- [x] 3.13 Drive "Windows user PATH" (install-and-packaging seam). Extend "No elevation in the scripts" to PowerShell and add PSScriptAnalyzer to CI.
+- [x] 3.13a Drive "Windows keeps a later candidate", "Upgrade reported" and "Already up to date" at seam 8 in both hosts with real installed tools.
+- [x] 3.13b Drive "Windows preserves an existing Skill" and the `-Yes -NoSkill` case at seam 8. Check the full destination tree before and after each run.
+- [x] 3.13c Drive "Bootstrap respects the PATH option" on disposable Windows runners at seam 8. Check persistent user PATH as well as startup files.
+- [x] 3.13d Drive "Late Skill conflict in PowerShell" at seam 8 in both hosts. Introduce
   the edited tree as the real CLI starts. Check one attempt with `--require-missing`,
   status 1 and all original bytes. When the last check already sees the Skill after
   a prompt, verify a successful skip. Retain the initial skip and `-NoSkill` checks.
-- [ ] 3.13e Drive "Older CLI rejects the Skill flag in PowerShell" at seam 8 in both hosts
+- [x] 3.13e Drive "Older CLI rejects the Skill flag in PowerShell" at seam 8 in both hosts
   with a real wheel built from `4f4f0d26`. Check the unknown option, status 1, no retry
   and no Skill write.
-- [ ] 3.13f Drive "Deferred Codex Skill in PowerShell" at seam 8 in both hosts. Recheck
+- [x] 3.13f Drive "Deferred Codex Skill in PowerShell" at seam 8 in both hosts. Recheck
   "Profile path with a space" and "Plan with no agents shows the command for later".
   Match the exact commands with `--require-missing` for both agents and the general hint.
-- [ ] 3.14 Docs: add the Windows section to `docs/installation.md`, with the one-liner and the script-block form for passing options.
-- [ ] 3.15 Review: run the code-review skill on group 3's commits, then refactor with the whole suite green.
+- [x] 3.14 Docs: add the Windows section to `docs/installation.md`, with the one-liner and the script-block form for passing options.
+- [x] 3.15 Review: run the code-review skill on group 3's commits, then refactor with the whole suite green.
 
 ## 4. Python pin, developer install and hosting docs
 
-- [ ] 4.1 Drive "Pins agree" (install-and-packaging seam). Compare `requires-python`, which `000-scaffold-project` already sets, with both scripts' constants, and add the Python 3.12–3.14 classifiers to `pyproject.toml`.
-- [ ] 4.2 Drive "Wheel metadata" (install-and-packaging seam) by parsing `Requires-Python` from `<wheel>`.
-- [ ] 4.3 Drive "Pin explained" (install-and-packaging seam) by writing "Why Python 3.14" in `docs/installation.md`: the supported range and the Python line used for release checks.
+Check 4.1–4.3 together against the scripts, the built wheel and the guide.
+For 4.5 check the guide and the installed Skill with 080.3.2. These tasks
+leave installer behaviour unchanged. Use focused tests for each outcome
+and the full project check after 4.6. If a script needs to change, plan
+its installer matrix before changing it.
+
+- [x] 4.1 Drive "Pins agree" (install-and-packaging seam). Compare `requires-python`, which `000-scaffold-project` already sets, with both scripts' constants, and add the Python 3.12–3.14 classifiers to `pyproject.toml`.
+- [x] 4.2 Drive "Wheel metadata" (install-and-packaging seam) by parsing `Requires-Python` from `<wheel>`.
+- [x] 4.3 Drive "Pin explained" (install-and-packaging seam) by writing "Why Python 3.14" in `docs/installation.md`: the supported range and the Python line used for release checks.
 - [x] 4.4 Drive "Developer install documented" (install-and-packaging seam) by writing the `uv tool install` and `pipx` instructions.
 - [ ] 4.5 Drive "Documented one-liners" (install-and-packaging seam). Compare both tagged URLs with the installed Skill and check the unattended options only in the agent examples.
 - [ ] 4.6 Review: run the code-review skill on group 4's commits, then refactor with the whole suite green.

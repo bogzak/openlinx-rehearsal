@@ -61,6 +61,17 @@ def test_readme_previews_and_installs_the_wheel_built_from_the_checkout(wheel: P
     ]
 
 
+def test_pin_explained() -> None:
+    guide = GUIDE.read_text(encoding="utf-8")
+    explanation = _guide_section(guide, "Why Python 3.14")
+    assert ">=3.12,<3.15" in explanation
+    assert re.search(
+        r"\brelease (?:checks|tests) (?:run the (?:built )?wheel (?:with|on)|use) Python 3\.14\b",
+        " ".join(explanation.split()),
+        re.I,
+    )
+
+
 def test_developer_install_documented() -> None:
     guide = GUIDE.read_text(encoding="utf-8")
     examples = _guide_section(guide, "PyPI after publication")
@@ -99,6 +110,23 @@ def test_posix_install_examples_use_the_candidate_and_document_the_options() -> 
         "--help",
     ):
         assert f"`{option}`" in guide
+
+
+def test_powershell_examples_pass_options_to_the_pinned_script() -> None:
+    guide = GUIDE.read_text(encoding="utf-8")
+    windows = _guide_section(guide, "Windows PowerShell 5.1 and PowerShell 7")
+    download = windows.split("### PowerShell download after publication\n", 1)[1]
+    url = "https://github.com/openlinx/openlinx/releases/download/v0.1.0rc1/install.ps1"
+    prefix = (
+        "& { $global:LASTEXITCODE = 1; $s = Invoke-RestMethod -ErrorAction Stop "
+        f"{url}; if ([string]::IsNullOrWhiteSpace($s)) {{ throw 'Empty installer' }}; "
+        "& ([scriptblock]::Create($s))"
+    )
+    examples = re.findall(r"^```powershell\n(.*?)\n```$", download, re.M | re.S)
+    assert [" ".join(example.split()) for example in examples] == [
+        prefix + " }",
+        prefix + " -DryRun -NoModifyPath }",
+    ]
 
 
 def _guide_section(guide: str, title: str) -> str:

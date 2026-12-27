@@ -157,6 +157,94 @@ Release tests build offline from a temporary checkout using the exact `uv-build`
 `uv sync --locked` and an empty uv cache. Publication tests use a real local Git
 origin and a recording GitHub destination that checks the bytes it receives.
 
+On Windows, run the [PowerShell installer tests](../tests/install/test_powershell.py)
+with both `powershell.exe` 5.1 and `pwsh.exe` 7 on PATH. The tests verify each
+host version, launch with a temporary user profile and exercise the download
+commands against the loopback fixture. They check that the caller can continue
+after a failure. The uv bootstrap probe returns a distinctive status without
+installing uv. Run the preview tests with uv 0.12.24 and 0.13.4. They
+compare the profile tree, cache and user PATH around a dry run, check
+Skill offers under `Test User` and build a local wheel for the package
+override. By default, the following command skips real installs.
+
+```powershell
+uv run --locked pytest tests/install/test_powershell.py --no-cov -v
+```
+
+For the real installation scenarios, use a disposable Windows runner
+with Python 3.14 and access to `https://example.com/` for Doctor. In Git Bash,
+set `RUNNER_TEMP` to an empty temporary directory and run
+`bash scripts/prepare_installer_wheels.sh` from the checkout. In PowerShell,
+use the Windows path to that same directory for `$env:RUNNER_TEMP`.
+Enable `OPENLINX_TEST_WINDOWS_PATH` and `OPENLINX_TEST_WINDOWS_BOOTSTRAP`
+only on a disposable account.
+The user PATH test writes to the actual user registry even with a
+temporary `USERPROFILE`. It checks that existing entries survive and
+the machine PATH stays unchanged in both hosts.
+The bootstrap test downloads uv from Astral in a fresh profile. With
+`-NoModifyPath` it compares the process and user PATH values and the
+startup files of both hosts before and after the install.
+
+```powershell
+$old = Join-Path $env:RUNNER_TEMP 'old'
+uv pip install --target $old --only-binary=:all: --no-deps uv==0.8.0
+$env:OPENLINX_TEST_UV_OLD = (Get-ChildItem $old -Recurse -File -Filter uv.exe).FullName
+$env:OPENLINX_TEST_WHEELHOUSE = Join-Path $env:RUNNER_TEMP 'wheels'
+$env:OPENLINX_TEST_LIVE_DOCTOR = '1'
+$env:OPENLINX_TEST_WINDOWS_PATH = '1'
+$env:OPENLINX_TEST_WINDOWS_BOOTSTRAP = '1'
+uv run --locked --python 3.14 pytest tests/install/test_powershell.py --no-cov -v -rs
+```
+
+The old-uv test copies the PyPI executable into the temporary profile.
+It checks the preview without network access and uses uv's own offline
+diagnostic to verify a real update attempt. The profile tests use a sibling
+directory with a matching name prefix and a junction to that directory.
+Both preview and execution must stop before downloading or installing.
+
+The missing-wheel and dependency-resolution tests cover the Codex network
+hint in both hosts. The latter use a real wheel with an empty dependency
+directory and cache. They check that uv names a required dependency before
+the installer prints its advice. These tests run without live Doctor access.
+
+Check that `test_successful_windows_install` passes four times, once for
+each combination of host and invocation form. The tests install local wheels
+offline, verify the CLI in a separate process and check the Workspace,
+network and TLS rows in Doctor's table. The script block also checks that
+the caller's console encoding and user PATH are unchanged.
+
+For upgrades, use the same wheelhouse and Doctor settings. Both hosts
+exercise the default upgrade from `0.0.1`, a second run at `0.1.0rc1`,
+retention of `0.1.0rc2` and explicit replacements by wheel or exact pin.
+The later candidate includes a Python startup hook that must stay dormant
+during preview. A damaged uv receipt must block a default replacement
+before the installer attempts to install a package.
+
+For Skill preservation, each host starts with a real Codex Skill and a
+local edit. Check the entire destination tree after `-Yes`. With
+`-Yes -NoSkill`, verify that the edited tree also survives and a detected
+Claude Code with no Skill receives none.
+
+The [console helper](../tests/install/powershell_console.py) runs each host
+in a private Windows console. It declines Claude Code and presses Enter for
+Codex. In the conflict case it moves an edited Skill into place while the
+Codex prompt is visible. The installer must skip it without invoking the
+Skill Command. Redirected input containing two positive answers must instead
+produce the two commands for later and leave both Skills absent.
+
+The [shared startup hook](../tests/support/installer.py) records the real
+CLI arguments and can move the same tree into place as the CLI starts.
+Both that conflict and an older CLI rejecting `--require-missing` must
+return 1 after one attempt. For the older CLI, include commit
+`4f4f0d26ebb36408030c790a6035c051b7d483a4` in the local Git history.
+
+Check that `test_windows_doctor_failure` passes six times. In each host,
+an invalid Workspace makes Doctor fail. Skipping the Skill or installing
+a missing Skill must preserve exit code 10. A file blocking the requested
+Skill must remain intact and the installer must return 1. The caller treats
+errors as terminating and checks its error preferences, console encoding,
+process PATH and user PATH after the script block returns.
+
 The default POSIX installer tests build local wheels with the locked backend
 and run offline. To repeat the version checks on Linux or macOS, prepare real uv
 binaries in an empty temporary directory outside the checkout. Without
@@ -237,10 +325,10 @@ including its permissions and empty directories, and that all six Codex
 files match the generated Skill. With `--yes --no-skill` it checks that the
 original tree stays intact and the Codex Skill remains absent.
 
-The older CLI test archives commit `4f4f0d26ebb36408030c790a6035c051b7d483a4` and
-builds its wheel offline. The POSIX CI job checks out the full history to
+The older CLI tests archive commit `4f4f0d26ebb36408030c790a6035c051b7d483a4` and
+build its wheel offline. The POSIX CI job checks out the full history to
 retain access to that commit after merge. A local checkout must contain
-the commit and its source files. The test uses Git's `--no-lazy-fetch`
+the commit and its source files. The fixture uses Git's `--no-lazy-fetch`
 option and fails if the historical source is unavailable.
 
 The no-terminal test starts a new session with no controlling terminal.
