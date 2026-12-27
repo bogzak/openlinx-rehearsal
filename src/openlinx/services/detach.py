@@ -21,6 +21,7 @@ from openlinx.output.codes import CRAWL_BUSY, DETACH_FAILED, DETACH_UNCONFIRMED,
 from openlinx.output.crawl_hints import crawl_control_arguments
 from openlinx.output.diagnostics import Diagnostic, OpenLinxError
 from openlinx.services.detach_process import spawn_detached
+from openlinx.store.claim import writer_claim_held
 from openlinx.store.ids import is_crawl_id
 from openlinx.store.records import CrawlFile
 from openlinx.store.run_launch import read_admitted_run, reserve_crawl_log
@@ -30,6 +31,9 @@ _HANDOVER = "OPENLINX_BACKGROUND_HANDOVER"
 _PRIVATE_FLAG = "--_run-detached"
 _POLL_SECONDS = 0.1
 _START_WINDOW = 10.0
+# Private child status. Public exit 5 also covers SQLite contention. The shared
+# append-only log cannot identify which concurrent Resume emitted a diagnostic.
+RESUME_LOCKED_EXIT = 75
 
 type DetachedLeaf = Literal["crawl", "resume"]
 
@@ -97,6 +101,7 @@ def detach_new_crawl(
     workspace_explicit: bool = False,
     spawn: Spawn = spawn_detached,
 ) -> DetachedResult:
+    deadline = clock.monotonic() + _START_WINDOW
     reserved_at = clock.now()
     with reserve_crawl_log(workspace, reserved_at, secrets.choice) as (selected, log, stream):
         if workspace_explicit:
@@ -110,6 +115,7 @@ def detach_new_crawl(
             cwd,
             clock,
             spawn,
+            deadline=deadline,
             leaf="crawl",
             previous_run=0,
             control_args=control_args,
@@ -126,6 +132,7 @@ def detach_resume(
     *,
     spawn: Spawn = spawn_detached,
 ) -> DetachedResult:
+    deadline = clock.monotonic() + _START_WINDOW
     control_args = crawl_control_arguments(selected)
     log = selected.log_path
     with _resume_log(selected, log) as stream:
@@ -137,6 +144,7 @@ def detach_resume(
             cwd,
             clock,
             spawn,
+            deadline=deadline,
             leaf="resume",
             previous_run=previous_run,
             control_args=control_args,
@@ -195,6 +203,7 @@ def _launch(
     clock: Clock,
     spawn: Spawn,
     *,
+    deadline: float,
     leaf: DetachedLeaf,
     previous_run: int,
     control_args: str,
@@ -212,12 +221,13 @@ def _launch(
     environment = {**os.environ, _HANDOVER: json.dumps(msgspec.to_builtins(handover))}
     try:
         process, job_may_end = spawn(
-            ["-m", PACKAGE_NAME, leaf, _PRIVATE_FLAG, selected.id], environment, cwd, stream
+            ["-P", "-m", PACKAGE_NAME, leaf, _PRIVATE_FLAG, selected.id], environment, cwd, stream
         )
     except OSError as error:
         raise _detach_failed(selected, log) from error
     admitted = asyncio.run(
-        _await_admission(selected, previous_run, process, clock, log), loop_factory=loop_factory
+        _await_admission(selected, previous_run, process, clock, log, deadline),
+        loop_factory=loop_factory,
     )
     warnings = []
     if admitted is None:
@@ -252,13 +262,25 @@ def _launch(
 
 
 async def _await_admission(
-    selected: CrawlFile, previous_run: int, process: Process, clock: Clock, log: Path
+    selected: CrawlFile,
+    previous_run: int,
+    process: Process,
+    clock: Clock,
+    log: Path,
+    deadline: float,
 ) -> tuple[int, int] | None:
-    deadline = clock.monotonic() + _START_WINDOW
+    if clock.monotonic() > deadline:
+        return None
     while True:
         # Observe exit before opening the snapshot. A child that commits and immediately
         # exits must still be confirmed by its persisted run.
-        exited = process.poll() is not None
+        exit_code = process.poll()
+        if previous_run and exit_code == RESUME_LOCKED_EXIT:
+            raise writer_claim_held(selected)
+        # A child may die during the last sleep. Check for a missing run even
+        # if the parent woke late, but never confirm a run past the deadline.
+        if exit_code is None and clock.monotonic() > deadline:
+            return None
         try:
             row = read_admitted_run(selected, pid=process.pid, previous_run=previous_run)
         except OpenLinxError as error:
@@ -267,8 +289,8 @@ async def _await_admission(
                 raise
         else:
             if row is not None:
-                return row
-            if exited:
+                return row if clock.monotonic() <= deadline else None
+            if exit_code is not None:
                 raise _detach_failed(selected, log)
         remaining = deadline - clock.monotonic()
         if remaining <= 0:

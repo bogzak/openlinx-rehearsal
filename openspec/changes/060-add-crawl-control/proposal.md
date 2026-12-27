@@ -27,7 +27,10 @@ The v0.1 writer ownership slice takes the OS claim before creating a crawl file 
 
 - **`linx crawl … --detach`**:
   - It validates like a foreground `crawl`, reserves the crawl id, and starts a separate background process that creates the Crawl.
-  - Within 10 seconds it prints `{crawl_id, state, run, pid, crawl_file, log_file, warnings, hint}`.
+  - It prints `{crawl_id, state, run, pid, crawl_file, log_file, warnings, hint}`.
+    Crawl and Resume allow 10 seconds to confirm the run, including process creation.
+    If the OS returns a child after that deadline, the parent immediately reports
+    `detach_unconfirmed`.
   - The background process survives closing the terminal:
     - Windows: CREATE_NO_WINDOW (approved) in a new process group, so it opens no window (nor do 026's parse workers), breaking away from the caller's job object when the job allows it.
     - macOS and Linux: a new session.
@@ -45,7 +48,10 @@ The v0.1 writer ownership slice takes the OS claim before creating a crawl file 
     - `urls` counts, `status_classes`, `seed_count`
     - rate (from the heartbeat), elapsed time and average rate over all runs (distinct URLs that have recorded a `fetched` or `error` outcome per second, with both fields marked approximate after an interruption), ETA (and whether it is a lower bound), heartbeat age and PID
     - the error of a failed Crawl, the log file, warnings and a next-step hint
-  - It detects a dead crawl process and records `interrupted`.
+  - After read-only selection it detects a dead crawl process and records `interrupted`.
+    If SQLite needs to roll back a hot journal to select the Crawl, Status, Stop and
+    Resume leave the original pair untouched. Only recover a separate copy of a
+    verified database and journal pair.
 - **`linx stop [--crawl] [--wait <s>]`:** it writes a stop request row, and the Crawl stops gracefully and stays resumable.
 - **`linx resume [--crawl] [--detach]`:**
   - It continues a `stopped`, `interrupted` or `failed` Crawl with its recorded config, and refuses a `completed` one.

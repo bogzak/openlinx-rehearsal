@@ -66,13 +66,7 @@ def claim_writer(crawl_file: CrawlFile, *, exclusive: bool = False) -> Iterator[
                 if exclusive:
                     raise
                 raise _unwritable_claim(crawl_file, "acquire") from error
-            raise OpenLinxError(
-                CRAWL_LOCKED,
-                f"Another process holds the writer claim for Crawl {crawl_file.id}.",
-                hint=f"Check the Crawl with: {COMMAND_NAME} status "
-                f"{crawl_control_arguments(crawl_file)}",
-                details={"file": str(crawl_file.path)},
-            ) from error
+            raise writer_claim_held(crawl_file) from error
         with _claim_cleanup(crawl_file, "release", lambda: _unlock_claim(fd)):
             # Taking a lock on an unlinked file does not protect the name a contender will open.
             with _claim_access(crawl_file, exclusive):
@@ -150,6 +144,15 @@ def _claim_cleanup(
             cleanup()
         except OSError as error:
             raise _unwritable_claim(crawl_file, action) from error
+
+
+def writer_claim_held(crawl_file: CrawlFile) -> OpenLinxError:
+    return OpenLinxError(
+        CRAWL_LOCKED,
+        f"Another process holds the writer claim for Crawl {crawl_file.id}.",
+        hint=f"Check the Crawl with: {COMMAND_NAME} status {crawl_control_arguments(crawl_file)}",
+        details={"file": str(crawl_file.path)},
+    )
 
 
 def _unwritable_claim(crawl_file: CrawlFile, action: str = "open") -> OpenLinxError:

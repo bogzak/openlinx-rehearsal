@@ -88,6 +88,9 @@ file and start a new Crawl.
 
 ### Read the result
 
+- `crawl_id` identifies the selected Crawl. `state` gives its current Crawl
+  State and `stop_reason` explains a stop. When present, `hint` suggests a
+  next step for this Crawl, such as a Stop or Resume Command.
 - `started_at` is the start of the first run. `completed_at` records when the
   Crawl completed. For a failed Crawl, `error` gives its recorded diagnostic
   when available.
@@ -248,7 +251,8 @@ returns `detach_failed` before starting a child. Resume in the foreground
 or give the closed database a separate filename.
 
 If the process exits before recording its run, `detach_failed` gives the log
-path. If the start is still unconfirmed after 10 seconds, `detach_unconfirmed`
+path. For both Crawl and Resume, the 10-second wait includes time spent starting
+the child. If the start is still unconfirmed, `detach_unconfirmed`
 accompanies null values for `state` and `pid`. Check Status and the log before
 trying again. The crawl file may still be getting created.
 

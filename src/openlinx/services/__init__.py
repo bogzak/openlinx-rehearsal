@@ -2,7 +2,7 @@
 
 control: StopRequest, request_stop.
 crawling: CrawlOverrides, CrawlRequest, KEEP, continue_crawl, plan_crawl, start_crawl.
-detach: DetachedChild, detach_new_crawl, detach_resume, read_handover.
+detach: RESUME_LOCKED_EXIT, DetachedChild, detach_new_crawl, detach_resume, read_handover.
 doctor: run_doctor.
 hooks: default_hooks, in_process_page_executor.
 query: AFFECTED_URL_FIELDS, DEFAULT_SUMMARY_TOP, ISSUES, ISSUE_FIELDS, MAX_SUMMARY_TOP,

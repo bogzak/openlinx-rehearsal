@@ -117,8 +117,10 @@ Frontier ──► Engine ──► Requester ──► Fetcher ──► Page e
     owner's interruption. `stop` records a control request that the Crawl reads
     from the Store. [Crawl control](crawl-control.md)
   - The [detach launcher](../src/openlinx/services/detach.py) reserves an ID
-    for a new Crawl and waits up to ten seconds for a committed run. A quick
-    child exit still requires a Store check. If admission remains uncertain
+    for a new Crawl and waits up to ten seconds for a committed run. When a
+    Resume child reports that another writer holds the claim, the parent
+    returns `crawl_locked` immediately. Other quick exits still require
+    a Store check. If admission remains uncertain
     at the deadline, the parent reports `detach_unconfirmed` with `state`
     and `pid` set to `null`. Check Status before starting another Crawl.
     [Process creation](../src/openlinx/services/detach_process.py) redirects
@@ -314,6 +316,9 @@ Crawl Store ──► ReportModel ──┬──► HTML renderer ──► rep
 
 - **Skill:** generated from the Command metadata, Rule catalogue and Store
   schema, stamped with the CLI version and installed by `linx skill install`.
+  The adapter supplies the Command metadata. The [installation service](../src/openlinx/services/skill.py)
+  renders once and reports each target separately so a failure at one
+  destination leaves a successful installation at another intact.
   The release commit refreshes `skills/openlinx/`. During development
   the installed CLI can generate a newer Skill than the repository copy.
   [Skill installation](skill.md#install-in-a-new-project)

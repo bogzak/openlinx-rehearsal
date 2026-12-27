@@ -18,6 +18,7 @@ from openlinx.cli.options import FORMAT_PARAMETER, OptionMeta, options_with_meta
 from openlinx.clock import Clock, SystemClock
 from openlinx.naming import COMMAND_NAME, PRODUCT_NAME, invoked_command
 from openlinx.output.codes import (
+    CRAWL_LOCKED,
     INTERNAL_ERROR,
     INTERRUPTED,
     INVALID_VALUE,
@@ -199,6 +200,14 @@ class OpenLinxGroup(TyperGroup):
             if command is not None and command in _PAGE_QUERY_COMMANDS and diagnostic.hint is None:
                 diagnostic = replace(diagnostic, hint=_command_help_hint(command))
             output.diagnostic(diagnostic)
+            if (
+                background is not None
+                and background.leaf == "resume"
+                and error.code == CRAWL_LOCKED.code
+            ):
+                from openlinx.services.detach import RESUME_LOCKED_EXIT
+
+                sys.exit(RESUME_LOCKED_EXIT)
             sys.exit(error.exit_code)
         except (KeyboardInterrupt, typer.Abort):
             # Rows stream after invoke, so Ctrl+C can land here; Click's prompts raise Abort.

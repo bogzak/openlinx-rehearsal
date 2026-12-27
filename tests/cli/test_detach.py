@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
 
+import psutil
 import pytest
 
 from openlinx.clock import SystemClock
@@ -19,11 +20,18 @@ from openlinx.services.detach_process import spawn_detached
 from openlinx.store.records import CrawlFile
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Site
-from tests.support.cli import CRAWL_PROCESS_TIMEOUT, PROCESS_TIMEOUT, CliResult, run_cli_process
+from tests.support.cli import (
+    CRAWL_PROCESS_TIMEOUT,
+    PROCESS_TIMEOUT,
+    CliResult,
+    run_cli_process,
+)
 from tests.support.crawl_barriers import await_end, await_pages, pass_barrier
 from tests.support.crawls import create_crawl_at, current_workspace, query
 from tests.support.isolation import PROXY_VARIABLES
 from tests.support.workspace import TempWorkspace
+
+pytestmark = pytest.mark.slow
 
 
 def _wait_for(path: Path, fragment: str) -> None:
@@ -136,6 +144,8 @@ class _Completed:
     admission: dict[str, Any]
     status: dict[str, Any]
     requests: Counter[str]
+    authenticated: bool
+    secret_on_command_line: bool
     events: list[str]
     run: tuple[Any, ...]
 
@@ -143,19 +153,42 @@ class _Completed:
 @pytest.fixture(scope="module")
 def completed_background(detached_workspace: Path, module_fixture_site: StartSite) -> _Completed:
     site = module_fixture_site(
-        Site({"/": Page(body='<a href="/a">Next</a>'), "/a": Page(body="<title>Last</title>")})
+        Site(
+            {
+                "/": Page(body='<a href="/a">Next</a>', after="/release"),
+                "/a": Page(body="<title>Last</title>"),
+                "/release": Page(body="ready"),
+            }
+        )
     )
     with pytest.MonkeyPatch.context() as monkeypatch:
         _isolated(monkeypatch, detached_workspace / "completed")
-        admission = _result(run_cli_process("crawl", site.url("/"), "--detach"))
+        admission = _result(
+            run_cli_process("crawl", site.url("/"), "--auth", "alice:s3cret", "--detach")
+        )
         file, log = Path(admission["crawl_file"]), Path(admission["log_file"])
+        try:
+            pid = admission["pid"]
+            assert isinstance(pid, int)
+            assert pid > 0
+            argv = psutil.Process(pid).cmdline()
+            assert argv
+            # Keep the command line out of pytest's failure report even on a leak.
+            secret_on_command_line = any("s3cret" in arg for arg in argv)
+        finally:
+            pass_barrier(site, "/release")
         await_end(file, "completed")
         status = _result(run_cli_process("status", "--crawl", admission["crawl_id"]))
         [run] = query(file, "SELECT id, pid, detached FROM crawl_runs")
         return _Completed(
             admission=admission,
             status=status,
-            requests=Counter(request.path for request in site.requests),
+            requests=Counter(r.path for r in site.requests if r.path != "/release"),
+            authenticated=any(
+                r.path == "/" and r.headers.get("Authorization") == "Basic YWxpY2U6czNjcmV0"
+                for r in site.requests
+            ),
+            secret_on_command_line=secret_on_command_line,
             events=_events(log),
             run=run,
         )
@@ -179,11 +212,17 @@ def test_a_detached_run_is_marked(completed_background: _Completed) -> None:
     assert completed_background.run == (1, completed_background.admission["pid"], 1)
 
 
+def test_a_secret_is_not_on_the_background_command_line(completed_background: _Completed) -> None:
+    assert completed_background.authenticated
+    assert not completed_background.secret_on_command_line
+
+
 @dataclass(frozen=True, kw_only=True)
 class _HandOff:
     admission: dict[str, Any]
     first_status: dict[str, Any]
     admission_seconds: float
+    resume_seconds: float
     sql: dict[str, Any]
     issues: dict[str, Any]
     stop: dict[str, Any]
@@ -234,7 +273,9 @@ def background_handover(detached_workspace: Path, module_fixture_site: StartSite
             pass_barrier(site, "/release-first")
         await_end(file, "stopped")
 
+        resumed_at = time.monotonic()
         second = _result(run_cli_process("resume", "--crawl", crawl_id, "--detach"))
+        resume_seconds = time.monotonic() - resumed_at
         try:
             pass_barrier(site, "/ready-second")
             resumed_status = _result(run_cli_process("status", "--crawl", crawl_id))
@@ -247,6 +288,7 @@ def background_handover(detached_workspace: Path, module_fixture_site: StartSite
             admission=initial,
             first_status=first_status,
             admission_seconds=admission_seconds,
+            resume_seconds=resume_seconds,
             sql=sql,
             issues=issues,
             stop=stop,
@@ -286,6 +328,7 @@ def test_a_running_crawl_hints_how_to_stop_it(background_handover: _HandOff) -> 
 
 
 def test_resume_can_run_in_the_background(background_handover: _HandOff) -> None:
+    assert background_handover.resume_seconds < 10
     initial, resumed = background_handover.admission, background_handover.resumed
     assert (resumed["state"], resumed["run"], resumed["log_file"]) == (
         "running",
@@ -333,6 +376,35 @@ def test_detach_stop_and_resume_across_processes(background_handover: _HandOff) 
     assert background_handover.final_status["state"] == "completed"
     assert background_handover.pages == background_handover.expected_pages
     assert background_handover.events.count("crawl_started") == 2
+
+
+def test_detached_children_use_the_installed_package_in_a_workspace_with_openlinx_py(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    site = fixture_site(
+        Site({"/": Page(body='<a href="/more">More</a>'), "/more": Page(body="<p>More</p>")})
+    )
+    (temp_workspace.root / "openlinx.py").touch()
+    # Start the parent via its installed entry point so only the child's import is at risk.
+    linx = Path(sys.executable).with_name("linx.exe" if sys.platform == "win32" else "linx")
+
+    def detach(*args: str) -> dict[str, Any]:
+        reply = subprocess.run(
+            [linx, *args, "--detach"], capture_output=True, timeout=CRAWL_PROCESS_TIMEOUT
+        )
+        return _result(CliResult(reply.returncode, reply.stdout, reply.stderr))
+
+    initial = detach("crawl", site.url("/"), "--max-urls", "1")
+    file = Path(initial["crawl_file"])
+    await_end(file, "stopped")
+    resumed = detach("resume", "--crawl", str(file), "--max-urls", "3")
+    await_end(file, "completed")
+
+    assert query(file, "SELECT pid, detached, end_state FROM crawl_runs ORDER BY id") == [
+        (initial["pid"], 1, "stopped"),
+        (resumed["pid"], 1, "completed"),
+    ]
+    assert query(file, "SELECT url_path FROM pages ORDER BY url_path") == [("/",), ("/more",)]
 
 
 @pytest.mark.parametrize("selection", ["id", "path", "symlink"])
