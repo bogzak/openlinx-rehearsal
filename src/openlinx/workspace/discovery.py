@@ -27,7 +27,11 @@ class Workspace:
 
     @property
     def is_managed(self) -> bool:
-        return self.is_global or self.global_data_dir is not None
+        return self.managed_root is not None
+
+    @property
+    def managed_root(self) -> Path | None:
+        return self.data_dir if self.is_global else self.global_data_dir
 
 
 def crawl_folders(workspace: Workspace, *, shared: bool = False) -> Iterator[Path]:
@@ -47,7 +51,11 @@ def crawl_folders(workspace: Workspace, *, shared: bool = False) -> Iterator[Pat
             if not storage_label(entry.name) or not entry.is_dir(follow_symlinks=False):
                 continue
             root = Path(entry.path)
-            if S_ISDIR(managed_mode(root)) and S_ISDIR(managed_mode(root / "crawls")):
+            # A linked sibling is outside the search. An explicit selection
+            # still diagnoses the same link instead of following it.
+            if S_ISDIR(managed_mode(root, skip_link=True)) and S_ISDIR(
+                managed_mode(root / "crawls", skip_link=True)
+            ):
                 yield root / "crawls"
 
 
@@ -101,12 +109,14 @@ def _check_data_dir(folder: Path) -> None:
     managed_mode(folder / SETTINGS_FILE_NAME)
 
 
-def managed_mode(path: Path) -> int:
+def managed_mode(path: Path, *, skip_link: bool = False) -> int:
     """Return zero for a missing component and refuse redirects, even dangling ones."""
     try:
         info = path.lstat()
         attributes = getattr(info, "st_file_attributes", 0)
         if S_ISLNK(info.st_mode) or attributes & FILE_ATTRIBUTE_REPARSE_POINT:
+            if skip_link:
+                return 0
             raise OSError(errno.ELOOP, "Unexpected link or reparse point", path)
     except FileNotFoundError:
         return 0
@@ -163,19 +173,51 @@ def _marker_mode(path: Path) -> int:
 
 
 def _resolve_paths(path: Path, home: Path) -> tuple[Path, Path]:
-    # Resolving first would erase a link that redirects a managed path outside the tree.
-    absolute = Path(os.path.normpath(path.absolute()))
-    resolved_home = home.resolve()
-    data = home.absolute() / DATA_DIR_NAME
-    if not absolute.is_relative_to(data):
-        data = resolved_home / DATA_DIR_NAME
-    if absolute.is_relative_to(data):
-        managed_mode(data)
-        for component in absolute.relative_to(data).parts:
-            data /= component
-            managed_mode(data)
-        path = absolute
-    return path.resolve(), resolved_home
+    # Resolve external aliases before inspecting their children. Resolving
+    # the whole path first could hide a second link inside a managed folder.
+    home = home.resolve()
+    data = home / DATA_DIR_NAME
+    absolute = path.absolute()
+    current = Path(absolute.anchor)
+    for name in absolute.parts[1:]:
+        if name == "..":
+            current = current.parent
+            continue
+        current /= name
+        if current.is_relative_to(data):
+            managed_mode(current)
+        elif current.is_symlink() or current.is_junction():
+            current = current.resolve()
+    return current.resolve(), home
+
+
+def recovery_workspace(
+    workspace: Workspace, file: Path, *, home: Path, explicit: bool = False
+) -> Workspace | None:
+    """Recommend credentials only in settings specific to the selected site."""
+    if workspace.is_global:
+        root = file.parent.parent
+        if (
+            root.parent != workspace.data_dir / "workspaces"
+            or file.parent.name != "crawls"
+            or not storage_label(root.name)
+        ):
+            return None
+        workspace = named_workspace(workspace.root, root.name)
+    elif not explicit and file.parent != workspace.crawls_dir:
+        return None
+
+    # Selecting the global data directory as a local Workspace would put
+    # secrets in the file inherited by every site without its own settings.
+    if workspace.settings_file == _global(home.resolve()).settings_file:
+        return None
+    try:
+        info = workspace.settings_file.lstat()
+    except FileNotFoundError:
+        return workspace
+    except OSError:
+        return None
+    return workspace if S_ISREG(info.st_mode) and info.st_nlink == 1 else None
 
 
 def target_workspace(*, cwd: Path, flag: Path | None, home: Path) -> Workspace:

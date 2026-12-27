@@ -530,10 +530,12 @@ def _claim_new_file(
         with ExitStack() as ownership:
             # Reserve the claim file atomically: an existence check would race its creator.
             try:
-                ownership.enter_context(claim_writer(crawl_file, exclusive=True))
+                ownership.enter_context(
+                    claim_writer(crawl_file, exclusive=True, managed_root=workspace.managed_root)
+                )
                 if log.exists():
                     continue
-                created = _reserve_file(crawl_file)
+                created = _reserve_file(crawl_file, workspace.managed_root)
             except FileExistsError:
                 continue
             yield created
@@ -553,20 +555,23 @@ def _claim_chosen_file(workspace: Workspace, label: str, crawl_id: str) -> Itera
             raise taken
     elif not reserve_id(workspace, crawl_id):
         raise taken
-    with claim_writer(file):
+    with claim_writer(file, managed_root=workspace.managed_root):
         if has_crawl(workspace, crawl_id):
             raise taken
         try:
-            created = _reserve_file(file)
+            created = _reserve_file(file, workspace.managed_root)
         except FileExistsError as error:
             raise taken from error
         yield created
 
 
-def _reserve_file(crawl_file: CrawlFile) -> CrawlFile:
-    # Resolve the directory before creation and identify the descriptor that won O_EXCL.
-    path = crawl_file.path.parent.resolve(strict=True) / crawl_file.path.name
-    with create_file_no_follow(path) as file:
+def _reserve_file(crawl_file: CrawlFile, root: Path | None) -> CrawlFile:
+    # A managed parent must stay visible to the no-follow walk. Only an explicit
+    # local Workspace can resolve an alias before we record the file identity.
+    path = crawl_file.path
+    if root is None:
+        path = path.parent.resolve(strict=True) / path.name
+    with create_file_no_follow(path, managed_root=root) as file:
         status = os.fstat(file.fileno())
     return replace(crawl_file, identity=CrawlFileIdentity(path, status.st_dev, status.st_ino))
 

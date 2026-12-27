@@ -2,6 +2,7 @@
 
 import errno
 import os
+import re
 import shutil
 import sqlite3
 from contextlib import closing
@@ -21,6 +22,7 @@ from openlinx.store.writer import CrawlWriter
 from openlinx.workspace.discovery import resolve_workspace
 from tests.support.clock import FakeClock
 from tests.support.crawls import STARTED_AT, create_crawl_at, current_workspace
+from tests.support.filesystem import file_symlink
 from tests.support.workspace import TempWorkspace
 from tests.support.writer import executing
 
@@ -78,7 +80,11 @@ def test_two_copies_require_a_path(temp_workspace: TempWorkspace, reference: str
     with pytest.raises(OpenLinxError) as raised:
         resolve_crawl(reference, workspace=workspace, cwd=temp_workspace.root)
     assert raised.value.code == "crawl_file_invalid"
-    assert "path" in (raised.value.diagnostic.hint or "")
+    diagnostic = raised.value.diagnostic
+    assert re.search(
+        r"\b(?:more than one|multiple|two|several|duplicate|ambiguous)\b", diagnostic.message, re.I
+    )
+    assert "path" in (diagnostic.hint or "").casefold()
     selected = resolve_crawl(str(other), workspace=workspace, cwd=temp_workspace.root)
     assert (selected.id, selected.path) == ("20260927-100000-aaaa", other)
 
@@ -87,6 +93,25 @@ def test_a_directory_with_a_crawl_filename_is_not_latest(temp_workspace: TempWor
     first = create_crawl_at(temp_workspace, "2026-09-27T10:00:00.000Z", "aaaa")
     (first.path.parent / "20260927-110000-bbbb.sqlite").mkdir()
     assert resolve_latest(temp_workspace) == "20260927-100000-aaaa"
+
+
+@pytest.mark.parametrize("reference", ["20260927-100000-aaaa", "latest"])
+def test_a_managed_file_symlink_requires_an_explicit_path(
+    temp_workspace: TempWorkspace, reference: str
+) -> None:
+    crawl = create_crawl_at(temp_workspace, "2026-09-27T10:00:00.000Z", "aaaa")
+    workspace = current_workspace(temp_workspace)
+    target = crawl.path.rename(temp_workspace.root / "outside.sqlite")
+    file_symlink(crawl.path, str(target))
+
+    with pytest.raises(OpenLinxError) as raised:
+        resolve_crawl(reference, workspace=workspace, cwd=temp_workspace.root)
+    assert (raised.value.code, raised.value.diagnostic.details["file"]) == (
+        "crawl_file_invalid",
+        str(crawl.path),
+    )
+    selected = resolve_crawl(str(crawl.path), workspace=workspace, cwd=temp_workspace.root)
+    assert selected.id == "20260927-100000-aaaa"
 
 
 def resolve_latest(temp_workspace: TempWorkspace) -> str:
@@ -331,16 +356,23 @@ def test_a_renamed_file_opens_by_its_path_with_the_id_it_holds(
     assert selected == CrawlFile(id="20260927-100000-aaaa", path=copy)
 
 
-def test_a_broken_newest_file_is_reported_not_skipped(temp_workspace: TempWorkspace) -> None:
+@pytest.mark.parametrize("kind", ["empty", "dangling-symlink"])
+def test_a_broken_newest_file_is_reported_not_skipped(
+    temp_workspace: TempWorkspace, kind: str
+) -> None:
     crawl = create_crawl_at(temp_workspace, "2026-09-27T10:00:00.000Z", "aaaa")
-    (crawl.path.parent / "20260927-110000-bbbb.sqlite").write_bytes(b"")
+    newest = crawl.path.parent / "20260927-110000-bbbb.sqlite"
+    if kind == "empty":
+        newest.touch()
+    else:
+        file_symlink(newest, "missing.sqlite")
 
     with pytest.raises(OpenLinxError) as raised:
         resolve_latest(temp_workspace)
 
-    assert (raised.value.code, Path(raised.value.diagnostic.details["file"]).name) == (
+    assert (raised.value.code, raised.value.diagnostic.details["file"]) == (
         "crawl_file_invalid",
-        "20260927-110000-bbbb.sqlite",
+        str(newest),
     )
 
 

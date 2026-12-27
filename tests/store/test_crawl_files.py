@@ -9,6 +9,7 @@ from contextlib import closing
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -332,6 +333,37 @@ def test_a_reserved_id_is_drawn_again(temp_workspace: TempWorkspace) -> None:
     assert not (workspace.crawls_dir / "20260927-140312-k3f9.sqlite").exists()
 
 
+@pytest.mark.parametrize("suffix", [".log", ".lock"])
+def test_reservation_reports_an_inaccessible_entry_in_another_site(
+    temp_workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch, suffix: str
+) -> None:
+    workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
+    other = workspace.data_dir / "workspaces" / "other" / "crawls"
+    other.mkdir(parents=True)
+    entry = other / f"20260927-140312-k3f9{suffix}"
+    entry.touch()
+    lstat = os.lstat
+
+    def denied(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        if path == entry or path == str(entry):
+            raise PermissionError(errno.EACCES, "Permission denied", path)
+        return lstat(path, *args, **kwargs)
+
+    with monkeypatch.context() as system:
+        system.setattr(os, "lstat", denied)
+        with (
+            pytest.raises(OpenLinxError) as raised,
+            reserve_crawl_log(new_crawl(workspace), STARTED_AT, scripted_choice("k3f9")),
+        ):
+            pytest.fail("reserved an id without checking the other site")
+
+    assert (raised.value.code, raised.value.diagnostic.details) == (
+        "workspace_not_writable",
+        {"path": str(entry), "error": "EACCES"},
+    )
+    assert not (workspace.crawls_dir / "20260927-140312-k3f9.lock").exists()
+
+
 def test_two_sites_draw_the_same_id(temp_workspace: TempWorkspace) -> None:
     workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
     first = replace(new_crawl(workspace), seeds=["https://one.example/"])
@@ -358,6 +390,24 @@ def test_a_site_reservation_precedes_the_file(temp_workspace: TempWorkspace) -> 
         assert reserved.id == "20260927-140312-k3f9"
         assert not reserved.path.exists()
         assert second.id == "20260927-140312-m2p7"
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["spring-20260927-140312-k3f9.sqlite", "20260927-140312-k3f9.log", "20260927-140312-k3f9.lock"],
+)
+def test_a_dangling_link_keeps_the_id_taken(temp_workspace: TempWorkspace, name: str) -> None:
+    workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
+    other = workspace.data_dir / "workspaces" / "other" / "crawls"
+    other.mkdir(parents=True)
+    file_symlink(other / name, "missing")
+
+    with create_crawl(
+        new_crawl(workspace), FakeClock(start=STARTED_AT), Collected(), scripted_choice("k3f9m2p7")
+    ) as crawl:
+        assert crawl.id == "20260927-140312-m2p7"
+    assert (other / name).is_symlink()
+    assert not (other / "missing").exists()
 
 
 def test_a_label_cannot_reuse_an_id(temp_workspace: TempWorkspace) -> None:
@@ -498,3 +548,37 @@ def test_unwritable_crawls_folder(temp_workspace: TempWorkspace) -> None:
         "workspace_not_writable",
         True,
     )
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "crawls/20260927-140312-k3f9.lock",
+        "workspaces/example.com/crawls/20260927-140312-k3f9.lock",
+        "workspaces/example.com/crawls/20260927-140312-k3f9.log",
+        "workspaces/example.com/crawls/example.com-20260927-140312-k3f9.sqlite",
+    ],
+)
+def test_replacing_the_crawls_folder_cannot_redirect_a_new_crawl(
+    temp_workspace: TempWorkspace, relative: str
+) -> None:
+    workspace = resolve_workspace(cwd=temp_workspace.root, flag=None, home=temp_workspace.home)
+    destination = workspace.data_dir / relative
+    folder = destination.parent
+
+    def redirect() -> None:
+        folder.rename(folder.with_name("old"))
+        file_symlink(folder, str(temp_workspace.root), directory=True)
+
+    request = new_crawl(workspace)
+    choice = scripted_choice("k3f9")
+    reservation = (
+        reserve_crawl_log(request, STARTED_AT, choice)
+        if destination.suffix == ".log"
+        else create_crawl(request, FakeClock(start=STARTED_AT), Collected(), choice)
+    )
+    with before_open(destination, redirect), pytest.raises(OpenLinxError) as raised, reservation:
+        pytest.fail("A managed Crawl followed a replaced directory.")
+
+    assert raised.value.code == "workspace_not_writable"
+    assert list(temp_workspace.root.iterdir()) == []

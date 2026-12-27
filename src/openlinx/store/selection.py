@@ -27,7 +27,7 @@ from openlinx.store.ids import CRAWL_FILE_SUFFIX, is_crawl_id, start_second
 from openlinx.store.locations import crawl_files
 from openlinx.store.reading import invalid_crawl_file, read_metadata, reading
 from openlinx.store.records import LATEST, CrawlFile
-from openlinx.workspace.discovery import Workspace
+from openlinx.workspace.discovery import Workspace, managed_mode
 
 
 def resolve_crawl(
@@ -70,7 +70,7 @@ def _resolve(reference: str, workspace: Workspace, cwd: Path) -> CrawlFile:
             f"No Crawl in the Workspace {workspace.root} has the id {crawl_id}.",
             hint=f"Leave out --crawl to read the {LATEST} Crawl, or give the path of a crawl file.",
         )
-    return _selected(_unique(matches).path, crawl_id)[0]
+    return _selected(_candidate(workspace, matches).path, crawl_id)[0]
 
 
 def _is_path(reference: str) -> bool:
@@ -127,7 +127,7 @@ def _matches(workspace: Workspace, crawl_id: str | None = None) -> list[CrawlFil
         raise invalid_crawl_file(Path(error.filename or workspace.crawls_dir)) from error
 
 
-def _unique(matches: Iterable[CrawlFile]) -> CrawlFile:
+def _candidate(workspace: Workspace, matches: Iterable[CrawlFile]) -> CrawlFile:
     files = iter(matches)
     first = next(files)
     if next(files, None) is not None:
@@ -137,6 +137,14 @@ def _unique(matches: Iterable[CrawlFile]) -> CrawlFile:
             hint="Give the path of the intended file with --crawl.",
             details={"file": str(first.path)},
         )
+    # Reject redirects before either metadata or the unpublished-file probe opens SQLite.
+    if workspace.is_managed:
+        try:
+            mode = managed_mode(first.path)
+        except OpenLinxError as error:
+            raise invalid_crawl_file(first.path) from error
+        if not S_ISREG(mode):
+            raise invalid_crawl_file(first.path)
     return first
 
 
@@ -146,7 +154,7 @@ def _latest(workspace: Workspace) -> CrawlFile:
     for _, same_second in groupby(files, key=lambda file: start_second(file.id)):
         candidates = []
         for _, matches in groupby(same_second, key=lambda file: file.id):
-            selected = _latest_candidate(_unique(matches))
+            selected = _latest_candidate(_candidate(workspace, matches))
             if selected is not None:
                 candidates.append(selected)
         if candidates:
