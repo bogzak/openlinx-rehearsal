@@ -121,12 +121,16 @@ def managed_mode(path: Path, *, skip_link: bool = False) -> int:
     except FileNotFoundError:
         return 0
     except OSError as error:
-        raise OpenLinxError(
-            WORKSPACE_NOT_WRITABLE,
-            f"Cannot safely access the Workspace path {path}.",
-            details={"path": str(path), "error": errno.errorcode.get(error.errno or 0)},
-        ) from error
+        raise _unsafe_path(path, error) from error
     return info.st_mode
+
+
+def _unsafe_path(path: Path, error: OSError) -> OpenLinxError:
+    return OpenLinxError(
+        WORKSPACE_NOT_WRITABLE,
+        f"Cannot safely access the Workspace path {path}.",
+        details={"path": str(path), "error": errno.errorcode.get(error.errno or 0)},
+    )
 
 
 def effective_settings_file(workspace: Workspace) -> Path:
@@ -184,6 +188,29 @@ def _path_root(path: Path) -> Path:
     return Path(path.anchor)
 
 
+def _managed_spelling(path: Path, home: Path, data: Path) -> Path:
+    # POSIX path comparisons are case sensitive even when the volume is not.
+    # Compare the entries themselves before deciding whether a link is external.
+    if path.parent == home:
+        expected = data
+    elif path.parent == data:
+        expected = data / "workspaces"
+    elif path.parent == data / "workspaces":
+        expected = path.with_name(path.name.lower())
+    else:
+        expected = home
+    if path == expected:
+        return expected
+    if path.name.casefold() != expected.name.casefold():
+        return path
+    try:
+        return expected if os.path.samestat(path.lstat(), expected.lstat()) else path
+    except FileNotFoundError:
+        return path
+    except OSError as error:
+        raise _unsafe_path(path, error) from error
+
+
 def _resolve_paths(path: Path, home: Path) -> tuple[Path, Path]:
     home = home.resolve()
     data = home / DATA_DIR_NAME
@@ -197,13 +224,16 @@ def _resolve_paths(path: Path, home: Path) -> tuple[Path, Path]:
         if name == "..":
             current = current.parent
             continue
-        current /= name
+        current = _managed_spelling(current / name, home, data)
         if current.is_relative_to(data) or not links_left:
             managed_mode(current)
         elif current.is_symlink() or current.is_junction():
             # Check every component of the target. resolve() here would also
             # follow a second link inside a managed Workspace.
-            target = current.parent / current.readlink()
+            try:
+                target = current.parent / current.readlink()
+            except OSError as error:
+                raise _unsafe_path(current, error) from error
             current = _path_root(target)
             pending.extend(reversed(target.parts[1:]))
             links_left -= 1

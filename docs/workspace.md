@@ -56,6 +56,12 @@ Use `--workspace-name shop` from any folder to work in
 selects the same Workspace. Running a Command such as `linx status` in its
 `crawls/` folder also finds it.
 
+Different capitalisations of an existing path select the same Workspace only
+when they refer to the same directory. OpenLinx refuses symbolic links and
+Windows reparse points in the managed path, even when selected through an
+alias. If it cannot safely read a link during setup, `linx init` reports
+`workspace_not_writable` before writing to the target.
+
 ```sh
 linx crawl https://shop.example.com/ --workspace-name shop
 linx status --workspace-name shop

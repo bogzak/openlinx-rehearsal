@@ -1,6 +1,7 @@
 """Verify named Workspace discovery, creation and settings through the Workspace API."""
 
 import os
+from pathlib import Path
 
 import pytest
 
@@ -170,6 +171,67 @@ def test_init_refuses_an_external_alias_to_a_linked_site(
 
     assert raised.value.code == "workspace_not_writable"
     assert list(outside.iterdir()) == []
+
+
+def test_init_rejects_another_spelling_of_the_same_managed_link(
+    temp_workspace: TempWorkspace,
+) -> None:
+    home = temp_workspace.home
+    data = home / ".openlinx"
+    alias = home / ".OPENLINX"
+    file_symlink(data, str(temp_workspace.root), directory=True)
+    if not alias.is_symlink():
+        # Give both names the same link identity even on a case-sensitive filesystem.
+        os.link(data, alias, follow_symlinks=False)
+    request = InitRequest(cwd=home, home=home, workspace=alias / "workspaces" / "shop")
+
+    with pytest.raises(OpenLinxError) as raised:
+        init_workspace(request, Collected())
+
+    assert raised.value.code == "workspace_not_writable"
+    assert list(temp_workspace.root.iterdir()) == []
+
+
+def test_only_the_same_directory_inherits_managed_workspace_rules(
+    temp_workspace: TempWorkspace,
+) -> None:
+    home = temp_workspace.home
+    data = home / ".openlinx"
+    shop = data / "workspaces" / "shop"
+    shop.mkdir(parents=True)
+    other = home / ".OPENLINX" / "WORKSPACES" / "SHOP"
+    if other.exists():
+        # The same site must still use its own settings on case-insensitive volumes.
+        expected = shop
+    else:
+        other.mkdir(parents=True)
+        expected = other / ".openlinx"
+
+    workspace = resolve_workspace(cwd=home, flag=other, home=home)
+
+    assert workspace.data_dir == expected
+
+
+def test_init_reports_an_unreadable_external_alias(
+    temp_workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alias = temp_workspace.home / "site"
+    file_symlink(alias, str(temp_workspace.root), directory=True)
+    readlink = Path.readlink
+
+    def inaccessible(path: Path) -> Path:
+        if path == alias:
+            raise PermissionError("The link target is no longer readable.")
+        return readlink(path)
+
+    monkeypatch.setattr(Path, "readlink", inaccessible)
+    request = InitRequest(cwd=temp_workspace.root, home=temp_workspace.home, workspace=alias)
+    with pytest.raises(OpenLinxError) as raised:
+        init_workspace(request, Collected())
+
+    assert raised.value.code == "workspace_not_writable"
+    assert raised.value.diagnostic.details["path"] == str(alias)
+    assert list(temp_workspace.root.iterdir()) == []
 
 
 def test_external_aliases_can_select_a_real_named_workspace(temp_workspace: TempWorkspace) -> None:
