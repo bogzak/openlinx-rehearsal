@@ -226,7 +226,7 @@ Task 13.4 ships in v0.1. The remaining tasks follow in v0.2.
 
 ## 15. (v0.2) HTTP version and raw HTML storage
 
-- [ ] 15.1 (v0.2) Drive "HTTP version is copied from the origin" at seam 3+6, after `022-add-fetch-policy`'s v0.2 tasks fill `origins.http_version`, and fill `http_version`.
+- [ ] 15.1 (v0.2) Drive "HTTP version is copied from the origin" at seam 3+6. Copy the capability already recorded in `origins.http_version` into `pages.http_version`. Keep NULL when the capability is unknown.
 - [ ] 15.2 (v0.2) Drive "The storage decision follows the flags" at seam 4, with the decision function (flags and setting → on or off).
 - [ ] 15.3 (v0.2) Drive "The flag stores every Page's HTML" at seam 3+6. Add `--store-html`, store zstd frames with `zstandard`, and record the decision as `store_html`. Extend the test of "Cookie values are not stored in Page data" to decompress `page_sources.html`, since it scans only text values.
 - [ ] 15.4 (v0.2) Drive "Stored HTML is byte-identical" at seam 3+6.

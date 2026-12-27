@@ -15,7 +15,7 @@ The motivation is in proposal.md. The exact column definitions are in `specs/pag
   - the injectable clock
 - **`022-add-fetch-policy`:**
   - redirects hop by hop (`redirect_url_id`) and sizes (`size_bytes`, `transferred_bytes`, `content_encoding`)
-  - `origins.http_version` (`http_1_1` / `http_2`), filled from v0.2
+  - `origins.http_version` records the origin's offered capability (`http_1_1` or `http_2`) when measured in v0.1. Crawl requests use HTTP/1.1. The copy in `pages.http_version` is planned for v0.2.
   - `response_headers`, where cookie values are stored as `***`
   - the gzip fixture support
 - **`026-add-parse-pool`:** page preparation runs in its process pool in v0.1, so this change's extractor must stay a pure, module-level function of its input, with a msgspec result that crosses the process boundary.
