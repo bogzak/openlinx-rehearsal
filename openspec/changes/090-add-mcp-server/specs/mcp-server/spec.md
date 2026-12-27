@@ -2,6 +2,11 @@
 
 Offers OpenLinx's crawl-control, query and report Commands as tools of a local MCP server. Claude Desktop, which has no local shell, and MCP-first clients such as Codex, Cursor, VS Code and Gemini CLI get the same data, in the same JSON, as the CLI.
 
+The full tool catalogue and scenarios below describe the v0.2 target. For
+v0.1.1 use the subset in [the proposal](../../proposal.md#what-changes),
+including `crawl_resume`. v0.1.1 client configuration examples belong in
+`docs/mcp.md`. The plugin and its root config follow in v0.2.
+
 ## ADDED Requirements
 
 ### Requirement: stdio MCP server

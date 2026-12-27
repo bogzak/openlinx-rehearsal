@@ -11,7 +11,7 @@ See proposal.md for the motivation. The facts that shape this design:
   - Cursor: `.cursor/mcp.json` `mcpServers`
   - VS Code: `.vscode/mcp.json` `servers`
   - Gemini CLI: `~/.gemini/settings.json` `mcpServers`
-- **v0.1 is already released:** this change is v0.1.1. The CLI, the Query, Crawl and Report services, the Skill and plugin of `080-add-agent-skill`, and the release pipeline of `100-add-installers` all exist. The MCP server must stay as thin as the CLI (docs/architecture.md).
+- **v0.1.1 will build on v0.1.** The server reuses the CLI services for Crawls and queries, the Skill from 080 and the release workflow from 085. Reports and the plugin follow in v0.2. Keep the server as thin as the CLI (docs/architecture.md).
 - **No environment variables are settings** (`010-add-workspace-and-cli-contract`). The server's only way to choose a Workspace is its `--workspace` argument.
 
 ## Goals / Non-Goals
@@ -96,12 +96,14 @@ icon.png
   2. runs `uv lock`
   3. zips the files into `dist/openlinx-<version>.mcpb`
 - CI validates the result with `npx @anthropic-ai/mcpb validate`.
-- This change adds the bundle to the release pipeline of `100-add-installers`: the `build` job runs `scripts/build_mcpb.py` before it writes `SHA256SUMS`, and the `release` job attaches `openlinx-<version>.mcpb`. The first release that carries it is v0.1.1.
+- This change adds the bundle to the release pipeline of `085-add-release`: the `build` job runs `scripts/build_mcpb.py` before it writes `SHA256SUMS`, and the `github-release` job attaches `openlinx-<version>.mcpb`. The first release that carries it is v0.1.1.
 - The bundle's `.python-version` joins the pin test of `100-add-installers`, so the bundle, both install scripts and `requires-python` move together.
 - The exact `mcp_config` for the `uv` type follows the uv example in the MCPB repository. Implementation checks it with the validator and a manual install.
 - *Alternative:* server type `python` with vendored dependencies. It means a large archive and platform-specific wheels (aiohttp, selectolax, msgspec, zstandard) per OS, and it gets no uv-managed Python.
 
 ### D10. The plugin `.mcp.json` runs `linx mcp` from PATH
+The v0.1.1 client example lives in `docs/mcp.md`. This plugin design applies to v0.2.
+
 The plugin's Skill drives the installed CLI, so the MCP server should be the same version. Without `--workspace`, the server finds the project's Workspace from the working folder, as the CLI does.
 - *Alternative:* `uvx --python 3.14 linx mcp`. It works without an installed CLI, but it can run a different version than the CLI and starts more slowly.
 - Side effect: a contributor who opens this repository in Claude Code sees the same file as a project MCP config. CONTRIBUTING says so.
@@ -124,7 +126,7 @@ The plugin's Skill drives the installed CLI, so the MCP server should be the sam
 - **Install and packaging (8):** covers the `.mcpb` bundle, `.mcp.json` and the fenced snippets of `docs/mcp.md`.
   - Tests run `scripts/build_mcpb.py` and inspect the archive's `manifest.json`, `pyproject.toml` and `.python-version`.
   - The official validator runs as a CI step.
-  - The parsed `release.yml` and the pin test of `100-add-installers` cover the bundle's place in the release.
+  - The parsed `release.yml` from `085-add-release` and the pin test of `100-add-installers` cover the bundle's place in the release.
 - **No test doubles.** `open: true` is tested through 070's own headless behaviour on Linux, with no display. The result is `open_failed`, and no browser is started.
 
 ## Risks / Trade-offs

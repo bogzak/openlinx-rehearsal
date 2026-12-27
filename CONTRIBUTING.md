@@ -69,10 +69,12 @@ While 050 is active, report unexpected filter results in an issue.
 
 ### Hand off a change
 
-Give the next person or agent the branch, base commit, uncommitted paths,
-contract, failing example, completed checks and remaining decision. Distinguish
-local results from CI for the same revision. A fresh checkout should suffice.
-Agents should confirm the current assignment before publishing an issue or PR.
+Leave one short handoff with the branch, exact base and `HEAD` SHAs, check
+results and remaining risk or decision. Identify uncommitted paths and link
+the contract, reproduction and existing evidence as needed. A fresh checkout
+should suffice to reproduce the result. Record local and CI results separately
+for the same revision. Follow the required reviews and approvals,
+including confirmation of the current assignment before publishing an issue or PR.
 
 The development workflows in [`.agents/skills/`](.agents/skills/) help
 contributors change the repository. The [OpenLinx Skill](docs/skill.md)
@@ -118,6 +120,14 @@ under `.git/` to resume development.
 - **A small fix** needs no OpenSpec change: the code contradicts behaviour that is already specified (a scenario in `openspec/specs/` or in an open change's `specs/`) or documented in `docs/`, or a doc is wrong. The pull request holds a regression test at an agreed seam ([docs/testing.md](docs/testing.md)) that fails before the fix, the fix of the root cause rather than the symptom, and the docs that described the bug. Branch from `main` as `fix-<short-name>`. Node and OpenSpec are not needed.
 - **Everything that adds or changes behaviour** is an OpenSpec change, as below: a new Command, option, setting, diagnostic code, column or Rule.
 - **An area under construction:** while a change is in progress (see [ROADMAP.md](ROADMAP.md)), its capability belongs to that change's branch. Open an issue instead of a competing pull request.
+
+### Start with the user path
+
+Build the main user path end to end with its required safeguards. Rank optional
+edge cases by likelihood and impact. Defer only low-risk cases outside the
+contract. Address risks of data loss, unauthorized writes and specification
+violations in the current work. For an installer, a write outside the allowed
+user profile is one example of an unauthorized write.
 
 ### OpenSpec
 
@@ -321,13 +331,15 @@ and macOS or 90 minutes on Windows. The steps use Bash unless noted.
 1. Check out the code, and install uv with the cell's Python.
 2. `uv sync --locked`, which fails if `uv.lock` is out of date.
 3. Check that the cell really runs its matrix Python, since `.python-version` pins 3.14.
-4. `ruff check .`, then `ruff format --check .`.
+4. `ruff check .`, then `ruff format --check .`. On Windows with Python 3.14,
+   PowerShell also runs PSScriptAnalyzer on `scripts/install.ps1`.
 5. `mypy` (strict).
 6. `pytest` with the 90% coverage gate and the Hypothesis `ci` profile. On Windows,
    [the native check](scripts/check_windows_owner_death.py) reads the JUnit report
    even after a pytest failure and requires all six repeat-interrupt cases to pass.
 7. Build the wheel with `uv build`. Run `linx --version` and `openlinx --version`
-   from the wheel in isolation. Both must print the same `OpenLinx <version>` line.
+   from the wheel in isolation. Both must print `OpenLinx <version>` with
+   the package version from `uv version --short`.
 8. Install Node (current LTS) and OpenSpec 1.13.0.
 9. `openspec validate --all --strict`, with telemetry off.
 10. `node --test "tests/js/**/*.test.mjs"`.

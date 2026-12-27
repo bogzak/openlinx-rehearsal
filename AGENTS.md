@@ -9,6 +9,8 @@ OpenLinx is an open-source, agent-first SEO crawler, run as the `linx` command: 
 - **Choose the lane** ([CONTRIBUTING.md](CONTRIBUTING.md#two-lanes)). A small fix to specified or documented behaviour is a test plus the fix. Anything new is an OpenSpec change. If a change in progress owns the area, open an issue instead.
 - **Use the terms of [CONTEXT.md](CONTEXT.md) exactly**, capitalised as defined (Workspace, Crawl, Page, Seed, Scope…), in code, tests, docs and commits.
 - **Don't reopen a decision** that has an ADR in [docs/adr/](docs/adr/). Propose a new ADR instead.
+- **Start with the main user path.** Include required safeguards and use the
+  [risk rules in CONTRIBUTING.md](CONTRIBUTING.md#start-with-the-user-path) to order optional cases.
 
 ## The loop
 
@@ -34,12 +36,19 @@ does not trigger a full run, a matrix or a push.
 
 ## Rules a check enforces (its message says the fix)
 
-- **ruff:** no `print`, `sys.stdout`, `sys.stderr` or echo outside `openlinx.output`. No event-loop policies. `typer._click` only in `openlinx.cli.click_compat`. A `# noqa` names its rule. Lines of at most 100 characters.
+- **ruff:** route CLI output through `openlinx.output`. Only `openlinx.cli.runner` passes
+  the `sys.stdout` and `sys.stderr` buffers to `Output`. Do not use `print` or the
+  Click and Typer echo helpers in `src/`. No event-loop policies. `typer._click` only in
+  `openlinx.cli.click_compat`. A `# noqa` names its rule. Lines of at most 100 characters.
 - **mypy:** strict mypy for 3.12. A `# type: ignore` must name its code.
-- **`tests/test_code_style.py`:** frozen records only, no class hierarchy of our own, a bound on every memo, sqlalchemy only in `openlinx.store` (and the schema service), no typer or `openlinx.cli` outside `openlinx.cli`, no relative import (ruff's `TID252`), and the crawl core never imports its plugins.
+- **`tests/test_code_style.py`:** frozen records only, no class hierarchy of our own,
+  a bound on every memo, SQLAlchemy only in `openlinx.store` and the schema service.
+  Only the CLI and its `openlinx.__main__` entry point import Typer or `openlinx.cli`.
+  No relative imports (ruff's `TID252`). The crawl core never imports its plugins.
 - **`tests/cli/test_commands.py`:** an option that mirrors a setting has the setting's name, default and bounds, and every `[crawl]` field has an option.
 - **`tests/cli/test_startup.py`:** `--help` loads only its allowlist, so heavy imports go inside the function body.
-- **`tests/test_naming.py`:** the three names, the settings file and the data folder come from `openlinx.naming`, never typed as literals in `src/`.
+- **`tests/test_naming.py`:** the command, package and product names, settings filename
+  and data folder name come from `openlinx.naming`, never typed as literals elsewhere in `src/`.
 - **`tests/test_dependencies.py`:** a new runtime dependency goes into `tests/dependency_allowlist.txt`. Telemetry and LLM SDKs are refused.
 - **Schema contract tests:** a table or column goes into `openlinx.store.schema` and `docs/schema.md` in the same commit.
 - **`tests/workspace/test_tables.py`:** settings tables follow the table rules, and every option's setting exists.
@@ -68,22 +77,16 @@ does not trigger a full run, a matrix or a push.
 | URLs, Scope, Links, `linx crawl` | [docs/crawling.md](docs/crawling.md) |
 | output, paging, diagnostics, exit codes | [docs/cli.md](docs/cli.md), or run `linx commands` |
 | settings, `linx init`, Workspaces | [docs/workspace.md](docs/workspace.md), [architecture "Settings"](docs/architecture.md#settings) |
-| the crawl file: tables, writing, reading | [docs/schema.md](docs/schema.md), [docs/crawl-store.md](docs/crawl-store.md) |
+| Crawl filenames, selection and storage | [docs/crawl-store.md](docs/crawl-store.md), [docs/schema.md](docs/schema.md) |
 | tests: seams, helpers, the fixture site | [docs/testing.md](docs/testing.md), [tests/fixture_site/README.md](tests/fixture_site/README.md) |
 
 For a first task, follow the [module and test map](CONTRIBUTING.md#find-the-code-and-its-tests)
 and the [worked example](CONTRIBUTING.md#check-the-checkout). When another
 person or agent will continue, leave a [reproducible handoff](CONTRIBUTING.md#hand-off-a-change).
 
-Packages under `src/openlinx/`:
-- `cli/`: the Command adapters.
-- `services/`: the logic behind them.
-- `crawl/`: the engine, Fetcher, Scope, Links and robots.txt.
-- `store/`: the crawl file.
-- `output/`: formats, the code registry and the Reporter.
-- `workspace/`: Workspaces and settings.
-
-An empty package stays a placeholder until the planned change named in its docstring.
+See [Package layout](docs/architecture.md#package-layout) for the packages
+under [src/openlinx/](src/openlinx/). An empty package stays a placeholder until
+the planned change named in its docstring.
 
 **Reading a design citation.** When a citation supports the constraint or tradeoff explained beside it, `020-add-crawl-core D5` (or `020 D5`) points to `### D5.` in that change’s `design.md`. Archived designs live under `openspec/changes/archive/<date>-<id>/design.md`; active ones under `openspec/changes/<id>/design.md`. The citation supplements the explanation; it does not replace it.
 
