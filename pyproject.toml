@@ -2,7 +2,7 @@
 name = "openlinx"
 version = "0.1.0rc1"
 description = "Agent-first SEO crawler CLI."
-readme = "README.md"
+readme = "docs/package.md"
 license = "Apache-2.0 AND OFL-1.1-RFN AND Unicode-3.0"
 license-files = ["LICENSE", "licenses/*.txt"]
 requires-python = ">=3.12,<3.15"

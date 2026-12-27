@@ -2,7 +2,15 @@
 
 ## Release checkpoint
 
-**14 December 2026 · v0.1.0rc1 is unpublished.** The verified source is
+**v0.1.0rc1 is unpublished.** [Install the CLI](../README.md#install)
+from the [GitHub archive at `4e319a93`](https://github.com/openlinx/openlinx/commit/4e319a93ecf6a53b10bc1899c9293a25faddfb01)
+or [build from this checkout](../README.md#build-and-install-a-local-wheel)
+on Linux and macOS. The archive stays fixed while development continues.
+For the current check schedule, see the [installer rule](../CONTRIBUTING.md#checks).
+
+### Checks on 14 December 2026
+
+The verified source was
 `bd084559` (tree `2cc47c08934e3e130f7b71ba7aa43dbb901679a2`). The CI-only
 commit `e21526d` supplied the workflow that checked out and tested that
 source. [Source commit](https://github.com/openlinx/openlinx/commit/bd084559a5f3ce02dd54fcdd5a71dbfa5794d6e6) ·

@@ -12,14 +12,24 @@ OpenLinx is an open-source, agent-first SEO crawler, run as the `linx` command: 
 
 ## The loop
 
+**During development of `100-add-installers`**, use the
+[focused installer rule](CONTRIBUTING.md#checks) in place of the check
+schedule in steps 3–5. Keep group reviews. A new commit, session or agent
+does not trigger a full run, a matrix or a push.
+
 1. Run `uv sync --locked` once. It installs Python 3.14 and the locked dependencies.
-2. **Test first, at an agreed seam** ([docs/testing.md](docs/testing.md#seams)). Red, then green, then commit: one green slice per commit.
-3. While you work, run `uv run pytest <test file> --no-cov`.
-4. Before each commit, run the [quick checks](CONTRIBUTING.md#checks) and the affected tests.
-   Verify that the required scenarios ran and passed. Keep each green slice in its own commit.
-5. Review each task group for Standards and Spec. Run `uv run scripts/check.py` on the clean
-   commit after review and fixes, and before a pull request. Reuse a successful full check
-   only for the same clean commit. Run one full check at a time on a shared machine.
+2. **Test first, at an agreed seam** ([docs/testing.md](docs/testing.md#seams)). Work from red
+   to green one scenario at a time. Related scenarios or tasks may share a small
+   [commit](CONTRIBUTING.md#commits-and-pull-requests) for one outcome.
+3. While you work, run `uv run pytest <test file>::<test name> --no-cov` for the affected cases.
+4. Follow the [pre-commit checks](CONTRIBUTING.md#checks), including tests
+   for consumers of changed shared components. Verify that required scenarios ran and
+   passed. Before running an installer matrix or triggering CI, check the planned block
+   in `tasks.md` and existing results against the
+   [matrix and rerun rules](CONTRIBUTING.md#after-an-installer-feature-block).
+5. Review each task group for Standards and Spec. Use the [review criteria](CONTRIBUTING.md#test-driven-development)
+   to check that each safeguard earns its complexity. Follow the
+   [check schedule](CONTRIBUTING.md#checks) for when to run or reuse a full check.
 6. When a check fails, fix the cause it points at. Never weaken a test, a guard or a lint rule to get green.
 
 ## Rules a check enforces (its message says the fix)

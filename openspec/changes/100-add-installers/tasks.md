@@ -6,16 +6,21 @@ Use the [installation scenarios](specs/installation/spec.md) at seam 8
 unless a task names a different seam. Review each group on the Standards
 and Spec axes in CONTRIBUTING.md.
 
-Every task is one red → green slice and one commit whose message names its scenario:
-1. Write the failing test at the named seam (docs/testing.md) and watch it fail for the right reason.
-2. Write only enough code to make it pass.
-3. Run the [quick checks](../../../CONTRIBUTING.md#checks) and the affected tests before committing.
+Work [red → green](../../../docs/testing.md#the-loop) one scenario at a time.
+Related tasks may share a [commit](../../../CONTRIBUTING.md#commits-and-pull-requests).
+Follow the [focused installer rule](../../../CONTRIBUTING.md#checks) during development.
+Group reviews stay in place. Defer full checks and cross-platform runs to the PR
+or release candidate, including where earlier sections specify group checks.
+Use the [installer matrix rules](../../../CONTRIBUTING.md#after-an-installer-feature-block)
+at that point.
 
-Installer tests live in `tests/install/` and run in the CI install job on Windows, macOS and Linux. Each run uses:
-- the real scripts
-- real uv, either absent from PATH or installed
-- a wheel built from the checkout (`<wheel>`), passed with `--package`
-- a new temporary home folder, with uv's folders inside it
+Installer tests live in `tests/install/`. The regular CI jobs include the applicable
+tests on each OS. The separate `install-posix` job runs on Linux and macOS.
+See group 6 for the planned release checks in four fresh profiles.
+
+The tests use real scripts and a temporary home. Installation cases use real uv
+and a wheel built from the checkout (`<wheel>`) with `--package`. Bootstrap
+cases start without uv on PATH. Preview and argument tests need no installation.
 
 Our CLI is never replaced, and no fake `claude` or `codex` program is used: agents are detected by their folders.
 
@@ -80,6 +85,26 @@ Our CLI is never replaced, and no fake `claude` or `codex` program is used: agen
 
 ## 3. `install.ps1`
 
+### Windows check boundaries
+
+Use the [focused installer rule](../../../CONTRIBUTING.md#checks) during
+development. When matrix checks are due, run each matrix once for the
+completed block. Use disposable runners for persistent user PATH changes.
+
+| Tasks | Scope | At completion |
+|---|---|---|
+| 3.13, 3.13a | User PATH, permissions, PSScriptAnalyzer and CLI upgrades | Installer matrix |
+| 3.13b, 3.13c | Preserve an existing Skill and respect PATH choices when installing uv | Installer matrix |
+| 3.13d, 3.13e, 3.13f | Protect user edits, handle older CLIs and offer a deferred Skill install | Installer matrix |
+| 3.14, 3.15 | Windows guide and final review of group 3 | Group review |
+
+Before pushing a test branch, inspect the workflow at the proposed revision.
+For an intermediate run, select the affected tests and check their results
+in both hosts. Reuse the GitHub archive check while its inputs are unchanged.
+Guide and review work alone requires no additional installer matrix.
+
+### Windows tasks
+
 - [ ] 3.1 Drive "Unknown option in PowerShell" (install-and-packaging seam, under `powershell` 5.1 and `pwsh` 7). Write a script skeleton with plain switches, leftover arguments in `$args`, usage on stderr and exit code 2.
 - [ ] 3.2 Drive "Session survives a dry run" (install-and-packaging seam). Call `exit` only when `$PSCommandPath` is set. Otherwise set `$global:LASTEXITCODE` and return.
 - [ ] 3.3 Drive "Session survives an invalid option" (install-and-packaging seam).
@@ -115,7 +140,7 @@ Our CLI is never replaced, and no fake `claude` or `codex` program is used: agen
 - [ ] 4.1 Drive "Pins agree" (install-and-packaging seam). Compare `requires-python`, which `000-scaffold-project` already sets, with both scripts' constants, and add the Python 3.12–3.14 classifiers to `pyproject.toml`.
 - [ ] 4.2 Drive "Wheel metadata" (install-and-packaging seam) by parsing `Requires-Python` from `<wheel>`.
 - [ ] 4.3 Drive "Pin explained" (install-and-packaging seam) by writing "Why Python 3.14" in `docs/installation.md`: the supported range and the Python line used for release checks.
-- [ ] 4.4 Drive "Developer install documented" (install-and-packaging seam) by writing the `uv tool install` and `pipx` instructions.
+- [x] 4.4 Drive "Developer install documented" (install-and-packaging seam) by writing the `uv tool install` and `pipx` instructions.
 - [ ] 4.5 Drive "Documented one-liners" (install-and-packaging seam). Compare both tagged URLs with the installed Skill and check the unattended options only in the agent examples.
 - [ ] 4.6 Review: run the code-review skill on group 4's commits, then refactor with the whole suite green.
 
