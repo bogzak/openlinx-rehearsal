@@ -107,7 +107,10 @@ def test_posix_ci_enables_root_warning_only_on_linux(install_step: dict[str, Any
 
 
 _REQUIRED_INSTALLS = {
+    "test_direct_smoke_runs_doctor_from_the_installed_wheel": "test_direct_smoke",
+    "test_direct_smoke_rejects_a_version_mismatch": "test_direct_smoke",
     "test_successful_install": "test_sh_install",
+    "test_broken_wheel_in_installer_ci": "test_sh_install",
     "test_step_lines": "test_sh_install",
     "test_uv_installed_into_the_home_folder": "test_sh_bootstrap",
     "test_bootstrap_respects_the_path_option": "test_sh_bootstrap",

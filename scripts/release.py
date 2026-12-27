@@ -134,10 +134,22 @@ def _verify_record(
     return record
 
 
-def _artifact_names(version: str) -> tuple[str, str]:
+def _distribution_names(version: str) -> tuple[str, str]:
     if re.fullmatch(r"[0-9][0-9a-z.!+]*", version) is None:
         raise ValueError(f"invalid release version {version!r}")
     return f"openlinx-{version}-py3-none-any.whl", f"openlinx-{version}.tar.gz"
+
+
+def _release_files(version: str) -> dict[str, str]:
+    """Map the stable job output prefixes to the files for this version."""
+    wheel, sdist = _distribution_names(version)
+    return {
+        "wheel": wheel,
+        "sdist": sdist,
+        "install_sh": "install.sh",
+        "install_ps1": "install.ps1",
+        "checksums": "SHA256SUMS",
+    }
 
 
 def _check_metadata(path: Path, metadata: bytes, version: str) -> None:
@@ -151,8 +163,13 @@ def _sha256(path: Path) -> str:
         return file_digest(file, "sha256").hexdigest()
 
 
+def _checksums(payloads: dict[str, str]) -> bytes:
+    lines = (f"{digest}  {name}\n" for name, digest in sorted(payloads.items()))
+    return "".join(lines).encode("utf-8")
+
+
 def _artifact_digests(bundle: Path, version: str) -> dict[str, str]:
-    wheel_name, sdist_name = _artifact_names(version)
+    wheel_name, sdist_name = _distribution_names(version)
     if {path.name for path in bundle.iterdir()} != {wheel_name, sdist_name}:
         raise ValueError(f"build must produce exactly {wheel_name} and {sdist_name}")
     wheel, sdist = bundle / wheel_name, bundle / sdist_name
@@ -278,6 +295,34 @@ def _build_archive(git: str, source: str, scratch: Path) -> Path:
     return checkout
 
 
+def _verify_installer_versions(checkout: Path, version: str) -> None:
+    scripts = checkout / "scripts"
+    # Check the literal defaults in the archive without executing either installer.
+    for name, assignment, expected in (
+        ("install.sh", r"^[ \t]*OPENLINX_VERSION=(.*)$", version),
+        ("install.ps1", r"(?i)^[ \t]*\$OpenLinxVersion[ \t]*=[ \t]*(.*)$", f"'{version}'"),
+    ):
+        path = scripts / name
+        if scripts.is_symlink() or path.is_symlink() or not path.is_file():
+            raise ValueError(f"{name}: expected a regular installer file")
+        source = path.read_text(encoding="utf-8")
+        pins = re.findall(assignment, source, re.MULTILINE)
+        if pins != [expected]:
+            raise ValueError(f"{name}: expected one version pin for {version}, found {pins!r}")
+        # A requirement can override the default directly or through an interpolated variable.
+        code = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#"))
+        requirement = r"(?i)\bopenlinx[ \t]*==[ \t]*"
+        literal = r"([vV]?[0-9][a-zA-Z0-9.!+_-]*)"
+        selected = re.findall(requirement + literal, code)
+        for variable in re.findall(requirement + r"\$\{?(\w+)", code):
+            target = rf"(?i:\${variable})" if name == "install.ps1" else variable
+            binding = rf"""^[ \t]*{target}[ \t]*=[ \t]*['"]?"""
+            selected.extend(re.findall(binding + literal, code, re.MULTILINE))
+        for pin in selected:
+            if pin != version:
+                raise ValueError(f"{name}: expected openlinx=={version}, found openlinx=={pin}")
+
+
 def _verify_build_backend(checkout: Path, requested_version: str) -> str:
     requirement = f"uv_build=={requested_version}"
     with (checkout / "pyproject.toml").open("rb") as metadata:
@@ -319,6 +364,8 @@ def _build_release(tag: str, event_sha: str, backend_version: str, output: Path)
     with tempfile.TemporaryDirectory(prefix=".release-", dir=output.parent) as temp:
         scratch = Path(temp)
         checkout = _build_archive(git, source, scratch)
+        version = tag[1:]
+        _verify_installer_versions(checkout, version)
         backend = _verify_build_backend(checkout, backend_version)
         bundle = scratch / "bundle"
         # Use the backend from the locked environment, including when uv embeds the same version.
@@ -355,8 +402,13 @@ def _build_release(tag: str, event_sha: str, backend_version: str, output: Path)
             ),
             "uv build",
         )
-        version = tag[1:]
         digests = _artifact_digests(bundle, version)
+        for name in ("install.sh", "install.ps1"):
+            script = shutil.copyfile(checkout / "scripts" / name, bundle / name)
+            digests[name] = _sha256(script)
+        checksums = bundle / "SHA256SUMS"
+        checksums.write_bytes(_checksums(digests))
+        digests[checksums.name] = _sha256(checksums)
         if _verify_source(tag, event_sha) != source:
             raise ValueError(f"tag {tag!r}: source changed during build")
         record = json.dumps(
@@ -395,6 +447,10 @@ def _verify_bundle(
 ) -> None:
     if build_source_sha != source_sha or not source_sha.strip("0"):
         raise ValueError(f"build output expected source SHA {source_sha}, found {build_source_sha}")
+    if record_path.name != "build.json":
+        raise ValueError("the release record must be named build.json")
+    if record_path.parent.is_symlink():
+        raise ValueError("release bundle must be a regular directory")
     paths = {path.name: path for path in record_path.parent.iterdir()}
     unexpected = paths.keys() - {record_path.name, *digests}
     if unexpected:
@@ -417,6 +473,9 @@ def _verify_bundle(
             raise ValueError(
                 f"{name}: expected build output SHA-256 {expected}, found file {actual}"
             )
+    payloads = {name: digest for name, digest in digests.items() if name != "SHA256SUMS"}
+    if (record_path.parent / "SHA256SUMS").read_bytes() != _checksums(payloads):
+        raise ValueError("SHA256SUMS must list the four payloads in filename order with LF endings")
 
 
 def _verify_handoff(
@@ -424,16 +483,14 @@ def _verify_handoff(
 ) -> None:
     """Write Actions outputs only for the verified checkout and the first build's bytes."""
     source = _verify_source(tag, event_sha)
-    wheel, sdist = _artifact_names(tag[1:])
-    if record_path.parent.is_symlink():
-        raise ValueError("release bundle must be a regular directory")
+    files = _release_files(tag[1:])
 
     manifest = json.loads(original_record.decode("utf-8"))
     recorded = manifest.get("sha256") if isinstance(manifest, dict) else None
-    if not isinstance(recorded, dict) or recorded.keys() != {wheel, sdist}:
-        raise ValueError(f"build record must name exactly {wheel}, {sdist}")
+    if not isinstance(recorded, dict) or recorded.keys() != set(files.values()):
+        raise ValueError(f"build record must name exactly {', '.join(files.values())}")
     digests = {}
-    for name in (wheel, sdist):
+    for name in files.values():
         digest = recorded[name]
         if not isinstance(digest, str) or _SHA256.fullmatch(digest) is None:
             raise ValueError(f"{name}: build record must have a SHA-256 digest")
@@ -447,9 +504,9 @@ def _verify_handoff(
         original_record=original_record,
     )
     with outputs.open("a", encoding="utf-8", newline="\n") as file:
-        file.write(
-            f"source_sha={source}\nwheel_sha256={digests[wheel]}\nsdist_sha256={digests[sdist]}\n"
-        )
+        file.write(f"source_sha={source}\n")
+        for key, name in files.items():
+            file.write(f"{key}_sha256={digests[name]}\n")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -674,7 +731,8 @@ def _stage_pypi(
     with tempfile.TemporaryDirectory(prefix=".release-pypi-", dir=output.parent) as temp:
         staged = Path(temp) / "dist"
         staged.mkdir()
-        for name, expected in digests.items():
+        for name in _distribution_names(tag[1:]):
+            expected = digests[name]
             copy = staged / name
             shutil.copyfile(record.parent / name, copy)
             if _sha256(copy) != expected:
@@ -690,12 +748,10 @@ def _bundle_arguments(command: argparse.ArgumentParser) -> None:
         "--build-source-sha", required=True, type=_object_sha, help="build output SHA"
     )
     command.add_argument("--record", required=True, type=Path, help="downloaded build record")
-    command.add_argument(
-        "--wheel-sha256", required=True, type=_digest_argument, help="build output"
-    )
-    command.add_argument(
-        "--sdist-sha256", required=True, type=_digest_argument, help="build output"
-    )
+    for asset in ("wheel", "sdist", "install-sh", "install-ps1", "checksums"):
+        command.add_argument(
+            f"--{asset}-sha256", required=True, type=_digest_argument, help="build output"
+        )
 
 
 def main() -> None:
@@ -714,7 +770,8 @@ def main() -> None:
     record.add_argument("--record", required=True, type=Path, help="path to the build record")
     record.add_argument("--source-sha", required=True, type=_object_sha, help="verified source SHA")
     build = commands.add_parser(
-        "build", help="build a verified wheel, sdist and build record after uv sync --locked"
+        "build",
+        help="build distributions, installers, checksums and a record after uv sync --locked",
     )
     build.add_argument("--tag", required=True, help="release tag, including its v prefix")
     build.add_argument("--event-sha", required=True, type=_object_sha, help="push event object SHA")
@@ -768,8 +825,10 @@ def main() -> None:
         elif args.command in {"verify-bundle", "verify-publication", "publish-github"}:
             if not args.tag.startswith("v"):
                 raise ValueError("release tag must have a v prefix")
-            wheel, sdist = _artifact_names(args.tag[1:])
-            digests = {wheel: args.wheel_sha256, sdist: args.sdist_sha256}
+            digests = {
+                name: vars(args)[f"{key}_sha256"]
+                for key, name in _release_files(args.tag[1:]).items()
+            }
             if args.command == "verify-bundle":
                 _verify_bundle(
                     args.record,

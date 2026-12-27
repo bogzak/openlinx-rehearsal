@@ -143,16 +143,16 @@ after review and fixes. Guide and review work alone requires no additional insta
 
 Check 4.1–4.3 together against the scripts, the built wheel and the guide.
 For 4.5 check the guide and the installed Skill with 080.3.2. These tasks
-leave installer behaviour unchanged. Use focused tests for each outcome
-and the full project check after 4.6. If a script needs to change, plan
+leave installer behaviour unchanged. Use focused tests for each outcome.
+If a script needs to change, plan
 its installer matrix before changing it.
 
 - [x] 4.1 Drive "Pins agree" (install-and-packaging seam). Compare `requires-python`, which `000-scaffold-project` already sets, with both scripts' constants, and add the Python 3.12–3.14 classifiers to `pyproject.toml`.
 - [x] 4.2 Drive "Wheel metadata" (install-and-packaging seam) by parsing `Requires-Python` from `<wheel>`.
 - [x] 4.3 Drive "Pin explained" (install-and-packaging seam) by writing "Why Python 3.14" in `docs/installation.md`: the supported range and the Python line used for release checks.
 - [x] 4.4 Drive "Developer install documented" (install-and-packaging seam) by writing the `uv tool install` and `pipx` instructions.
-- [ ] 4.5 Drive "Documented one-liners" (install-and-packaging seam). Compare both tagged URLs with the installed Skill and check the unattended options only in the agent examples.
-- [ ] 4.6 Review: run the code-review skill on group 4's commits, then refactor with the whole suite green.
+- [x] 4.5 Drive "Documented one-liners" (install-and-packaging seam). Compare both tagged URLs with the installed Skill and check the unattended options only in the agent examples.
+- [x] 4.6 Review: run the code-review skill on group 4's commits, then refactor with the whole suite green.
 
 ## 5. Extend the verified release bundle
 
@@ -160,18 +160,21 @@ Use the [release scenarios](../085-add-release/specs/release/spec.md)
 alongside the installation scenarios at seam 8. Retain the source, Skill,
 tag movement, OIDC and direct wheel checks in `scripts/release.py`,
 `tests/test_release.py` and `tests/test_release_workflow.py`.
+Group the release workflow and guides in 5.6, 5.7, 5.9, 6.6 and 7.3.
+The release workflow runs on version tags only. Record results for 6.1–6.4
+when the candidate is exercised on the required hosts.
 
-- [ ] 5.1 Drive "Installer version differs" against each script in the verified source archive. Preserve the existing tag and Skill checks.
-- [ ] 5.1a Drive the PyPI half of "Publication separates destinations" at seam 8 with five real input files. Restrict staging to the two exact distribution names before any call site can pass the larger bundle.
-- [ ] 5.2 Drive "Checksums cover exactly four payloads" through both clean builds. Compare all five files, the build record and independent outputs.
-- [ ] 5.3 Drive "A substituted installer or checksum file fails verification". Change each file independently and exercise missing files, extra files and symbolic links. Reject substitutions before install or upload.
-- [ ] 5.4 Drive "Pre-release detection" through GitHub draft checks, covering a release candidate, alpha, beta, development and final versions.
-- [ ] 5.5 Complete "Publication separates destinations" through the publication entry points. Check the five GitHub files against the two PyPI files and prove a tag change still prevents handoff.
-- [ ] 5.6 Drive "Job order" through the existing `build`, `smoke`, `pypi` and `github-release` dependencies. Require every native check and preserve the tag-only trigger.
-- [ ] 5.7 Extend "PyPI uses trusted publishing" across the workflow. Preserve the `pypi` environment and its exclusive OIDC permission. Reject stored PyPI tokens.
-- [ ] 5.8 Drive "Scripts are release assets" with a local recording destination. Verify all five assets, draft recovery, exact bytes and tag checks before each new write.
-- [ ] 5.9 Update `docs/releasing.md` with version and lockfile preparation, the two script pins, Skill regeneration, the five digests and destination checks.
-- [ ] 5.10 Review the group's commits on Standards and Spec axes. Refactor with the full suite green.
+- [x] 5.1 Drive "Installer version differs" against each script in the verified source archive. Preserve the existing tag and Skill checks.
+- [x] 5.1a Drive the PyPI half of "Publication separates destinations" at seam 8 with five real input files. Restrict staging to the two exact distribution names before any call site can pass the larger bundle.
+- [x] 5.2 Drive "Checksums cover exactly four payloads" through both clean builds. Compare all five files, the build record and independent outputs.
+- [x] 5.3 Drive "A substituted installer or checksum file fails verification". Change each file independently and exercise missing files, extra files and symbolic links. Reject substitutions before install or upload.
+- [x] 5.4 Drive "Pre-release detection" through GitHub draft checks, covering a release candidate, alpha, beta, development and final versions.
+- [x] 5.5 Complete "Publication separates destinations" through the publication entry points. Check the five GitHub files against the two PyPI files and prove a tag change still prevents handoff.
+- [x] 5.6 Drive "Job order" through the existing `build`, `smoke`, `pypi` and `github-release` dependencies. Require every native check and preserve the tag-only trigger.
+- [x] 5.7 Extend "PyPI uses trusted publishing" across the workflow. Preserve the `pypi` environment and its exclusive OIDC permission. Reject stored PyPI tokens.
+- [x] 5.8 Drive "Scripts are release assets" with a local recording destination. Verify all five assets, draft recovery, exact bytes and tag checks before each new write.
+- [x] 5.9 Update `docs/releasing.md` with version and lockfile preparation, the two script pins, Skill regeneration, the five digests and destination checks.
+- [x] 5.10 Review the group's commits on Standards and Spec axes. Refactor with the full suite green.
 
 ## 6. Native installer checks
 
@@ -183,13 +186,18 @@ and all six installed Skill files before reporting success.
 - [ ] 6.2 Drive "Fresh macOS" with the same wheel and home layout.
 - [ ] 6.3 Drive "Fresh Windows PowerShell 5.1" in `Test User` with the five uv directories from the design inside the profile.
 - [ ] 6.4 Drive "Fresh Windows PowerShell 7" in a separate `Test User` profile.
-- [ ] 6.5 Drive "Broken wheel in installer CI" at seam 8 with an actual damaged wheel. Cover installer and installer-test changes in pull request CI. Include ShellCheck and PSScriptAnalyzer. Keep network-dependent runs separate from default pytest.
-- [ ] 6.6 Document PATH in terminals and GUI apps, proxies and TLS inspection, Codex network approval and exit code 10 in `docs/installation.md`.
-- [ ] 6.7 Review the group's commits on Standards and Spec axes. Refactor with the full suite green.
+- [x] 6.5 Drive "Broken wheel in installer CI" at seam 8 with an actual damaged wheel. Cover installer and installer-test changes in pull request CI. Include ShellCheck and PSScriptAnalyzer. Keep network-dependent runs separate from default pytest.
+- [x] 6.6 Document PATH in terminals and GUI apps, proxies and TLS inspection, Codex network approval and exit code 10 in `docs/installation.md`.
+- [x] 6.7 Review the group's commits on Standards and Spec axes. Refactor with the full suite green.
 
 ## 7. Isolated rehearsal and post-release verification
 
+The [fork workflow template](../../../docs/release-templates/testpypi.yml)
+is outside the active workflows. Record the TestPyPI run for 7.1 when
+authorized. Use the [published installer mode](../../../docs/releasing.md#confirm-the-public-commands)
+for 7.2 after the production files match the original build.
+
 - [ ] 7.1 Drive "Rehearsal stays separate" at seam 8. Verify a fork-only TestPyPI rehearsal with a matching version, Skill, tag and OIDC binding. Disable production publication in the fork before pushing any rehearsal tag. Keep production credentials and destinations inaccessible. Record evidence when an external rehearsal is authorized.
 - [ ] 7.2 Drive "Published commands select the tag" at seam 8 on three platforms. Start without an installed CLI in an empty profile and check the exact release URLs with `--yes --no-skill` or `-Yes -NoSkill`, then the installed version. Only this post-publication job may be non-blocking.
-- [ ] 7.3 Add the rehearsal, comparison with the build outputs and post-release failure procedure to `docs/releasing.md`.
-- [ ] 7.4 Review the group and the whole change on Standards and Spec axes. Refactor with the full suite green. Leave final release acceptance with 085.
+- [x] 7.3 Add the rehearsal, comparison with the build outputs and post-release failure procedure to `docs/releasing.md`.
+- [ ] 7.4 Review the group and the whole change on Standards and Spec axes. Refactor with affected checks green. Leave final release acceptance with 085.

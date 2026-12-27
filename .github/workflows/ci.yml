@@ -89,13 +89,15 @@ jobs:
         run: uv build
 
       - name: Wheel smoke test
-        # Both console scripts of the built wheel run, and print the same OpenLinx version line.
         run: |
-          wheel="$(ls dist/*.whl)"
+          version="$(uv version --short)"
+          wheel="dist/openlinx-$version-py3-none-any.whl"
+          test -f "$wheel"
           linx="$(uv run --isolated --no-project --with "$wheel" linx --version)"
           openlinx="$(uv run --isolated --no-project --with "$wheel" openlinx --version)"
-          echo "$linx"
-          test "${linx#OpenLinx }" != "$linx" && test "$linx" = "$openlinx"
+          printf '%s\n' "$linx" "$openlinx"
+          test "$linx" = "OpenLinx $version"
+          test "$openlinx" = "OpenLinx $version"
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -157,7 +159,10 @@ jobs:
 
           report = ElementTree.parse(argv[1])
           required = {
+              "test_direct_smoke_runs_doctor_from_the_installed_wheel": "test_direct_smoke",
+              "test_direct_smoke_rejects_a_version_mismatch": "test_direct_smoke",
               "test_successful_install": "test_sh_install",
+              "test_broken_wheel_in_installer_ci": "test_sh_install",
               "test_step_lines": "test_sh_install",
               "test_uv_installed_into_the_home_folder": "test_sh_bootstrap",
               "test_bootstrap_respects_the_path_option": "test_sh_bootstrap",

@@ -24,6 +24,9 @@ jobs:
       source_sha: ${{ steps.bundle.outputs.source_sha }}
       wheel_sha256: ${{ steps.bundle.outputs.wheel_sha256 }}
       sdist_sha256: ${{ steps.bundle.outputs.sdist_sha256 }}
+      install_sh_sha256: ${{ steps.bundle.outputs.install_sh_sha256 }}
+      install_ps1_sha256: ${{ steps.bundle.outputs.install_ps1_sha256 }}
+      checksums_sha256: ${{ steps.bundle.outputs.checksums_sha256 }}
     steps:
       - name: Require a tag push that did not delete the ref
         env:
@@ -79,17 +82,29 @@ jobs:
           if-no-files-found: error
 
   smoke:
+    name: Release / ${{ matrix.os }} / ${{ matrix.installer }}
     needs: [build]
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - {os: ubuntu-latest, installer: direct}
+          - {os: macos-latest, installer: direct}
+          - {os: windows-latest, installer: direct}
+          - {os: ubuntu-latest, installer: sh}
+          - {os: macos-latest, installer: sh}
+          - {os: windows-latest, installer: powershell}
+          - {os: windows-latest, installer: pwsh}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
+      INSTALLER: ${{ matrix.installer }}
       BUILD_SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
       BUILD_WHEEL_SHA256: ${{ needs.build.outputs.wheel_sha256 }}
       BUILD_SDIST_SHA256: ${{ needs.build.outputs.sdist_sha256 }}
+      BUILD_INSTALL_SH_SHA256: ${{ needs.build.outputs.install_sh_sha256 }}
+      BUILD_INSTALL_PS1_SHA256: ${{ needs.build.outputs.install_ps1_sha256 }}
+      BUILD_CHECKSUMS_SHA256: ${{ needs.build.outputs.checksums_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,17 +120,20 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
           path: release-bundle
 
-      - name: Verify and smoke the installed wheel
+      - name: Verify the bundle and check the installed CLI
         run: |
           python_line="$(cat .python-version)"
           uv run --no-project --python "$python_line" python scripts/release.py verify-publication \
             --tag "$GITHUB_REF_NAME" --event-sha "$GITHUB_SHA" --build-source-sha "$BUILD_SOURCE_SHA" \
             --record release-bundle/build.json --wheel-sha256 "$BUILD_WHEEL_SHA256" \
-            --sdist-sha256 "$BUILD_SDIST_SHA256"
+            --sdist-sha256 "$BUILD_SDIST_SHA256" \
+            --install-sh-sha256 "$BUILD_INSTALL_SH_SHA256" \
+            --install-ps1-sha256 "$BUILD_INSTALL_PS1_SHA256" \
+            --checksums-sha256 "$BUILD_CHECKSUMS_SHA256"
           wheel="release-bundle/openlinx-${GITHUB_REF_NAME#v}-py3-none-any.whl"
           uv run --no-project --python "$python_line" python scripts/smoke_release.py \
             --tag "$GITHUB_REF_NAME" --python "$python_line" --wheel "$wheel" \
-            --wheel-sha256 "$BUILD_WHEEL_SHA256"
+            --wheel-sha256 "$BUILD_WHEEL_SHA256" --installer "$INSTALLER"
 
   pypi:
     needs: [build, smoke]
@@ -131,6 +149,9 @@ jobs:
       BUILD_SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
       BUILD_WHEEL_SHA256: ${{ needs.build.outputs.wheel_sha256 }}
       BUILD_SDIST_SHA256: ${{ needs.build.outputs.sdist_sha256 }}
+      BUILD_INSTALL_SH_SHA256: ${{ needs.build.outputs.install_sh_sha256 }}
+      BUILD_INSTALL_PS1_SHA256: ${{ needs.build.outputs.install_ps1_sha256 }}
+      BUILD_CHECKSUMS_SHA256: ${{ needs.build.outputs.checksums_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -153,7 +174,10 @@ jobs:
           python3 scripts/release.py verify-publication --tag "$GITHUB_REF_NAME" \
             --event-sha "$GITHUB_SHA" --build-source-sha "$BUILD_SOURCE_SHA" \
             --record release-bundle/build.json --wheel-sha256 "$BUILD_WHEEL_SHA256" \
-            --sdist-sha256 "$BUILD_SDIST_SHA256" --out-dir pypi-dists \
+            --sdist-sha256 "$BUILD_SDIST_SHA256" \
+            --install-sh-sha256 "$BUILD_INSTALL_SH_SHA256" \
+            --install-ps1-sha256 "$BUILD_INSTALL_PS1_SHA256" \
+            --checksums-sha256 "$BUILD_CHECKSUMS_SHA256" --out-dir pypi-dists \
             --repository "$GITHUB_REPOSITORY"
 
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
@@ -170,6 +194,9 @@ jobs:
       BUILD_SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
       BUILD_WHEEL_SHA256: ${{ needs.build.outputs.wheel_sha256 }}
       BUILD_SDIST_SHA256: ${{ needs.build.outputs.sdist_sha256 }}
+      BUILD_INSTALL_SH_SHA256: ${{ needs.build.outputs.install_sh_sha256 }}
+      BUILD_INSTALL_PS1_SHA256: ${{ needs.build.outputs.install_ps1_sha256 }}
+      BUILD_CHECKSUMS_SHA256: ${{ needs.build.outputs.checksums_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -181,7 +208,7 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
           path: release-bundle
 
-      - name: Publish the checked distributions as GitHub release assets
+      - name: Publish all five checked GitHub release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -192,4 +219,7 @@ jobs:
           python3 scripts/release.py publish-github --tag "$GITHUB_REF_NAME" \
             --event-sha "$GITHUB_SHA" --build-source-sha "$BUILD_SOURCE_SHA" \
             --record release-bundle/build.json --wheel-sha256 "$BUILD_WHEEL_SHA256" \
-            --sdist-sha256 "$BUILD_SDIST_SHA256" --repository "$GITHUB_REPOSITORY"
+            --sdist-sha256 "$BUILD_SDIST_SHA256" \
+            --install-sh-sha256 "$BUILD_INSTALL_SH_SHA256" \
+            --install-ps1-sha256 "$BUILD_INSTALL_PS1_SHA256" \
+            --checksums-sha256 "$BUILD_CHECKSUMS_SHA256" --repository "$GITHUB_REPOSITORY"
