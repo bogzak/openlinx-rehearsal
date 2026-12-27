@@ -74,6 +74,7 @@ def test_sql_result_keeps_column_positions_and_reports_blob_lengths(sql_crawl: P
     }
 
 
+@pytest.mark.slow
 def test_infinite_real_values_preserve_sign_and_type(sql_crawl: Path) -> None:
     result = run_cli_process(
         "sql",
@@ -420,6 +421,7 @@ def test_sql_reports_query_file_errors(tmp_path: Path, kind: str) -> None:
     assert re.search(pattern, error["hint"] or "", re.I), error
 
 
+@pytest.mark.slow
 def test_query_file_with_a_byte_order_mark_on_windows(sql_crawl: Path, tmp_path: Path) -> None:
     file = tmp_path / "отчёт q.sql"
     file.write_bytes(BOM_UTF8 + "SELECT 'Привет' AS t\r\n".encode())
