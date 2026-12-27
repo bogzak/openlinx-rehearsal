@@ -51,23 +51,47 @@ archive prints full help. This checkout groups the Commands on one screen
 with examples for a first Crawl.
 Use `linx crawl --help` for all options of that Command.
 
-The [Quick start](docs/quickstart.md) includes a tiny local site and the
-expected output. With that site running and `linx` on PATH, use a separate
-empty directory outside the served site and the checkout for your Workspace.
+[Start the two-Page site](docs/quickstart.md#start-a-local-site) and leave it running.
+In a terminal with `linx` on PATH, use a separate empty directory outside
+the served site and the checkout for your Workspace.
 
 ```sh
 linx init
 linx crawl http://127.0.0.1:8000/ --max-urls 10
 linx summary --top 3
 linx issues --fields rule_id,priority,affected_count --limit 10
+linx rules show title-missing
 linx issues title-missing --fields address --limit 10
+linx page http://127.0.0.1:8000/sale.html
 ```
 
-The last Command identifies `sale.html`. After you fix the title, run a new
-Crawl to verify the change. Use `--crawl` with the earlier Crawl ID to read
+Save the `crawl_id` and `crawl_file` from the result. In the Summary, expect `crawl.state`
+to be `completed` and `totals.pages` to be 2. `linx rules show title-missing`
+explains the Rule and how to fix a missing title. `linx issues` lists the Issues
+found in this Crawl, one per Rule that fired. `linx issues title-missing`
+identifies one Affected URL, `/sale.html`.
+
+Inspect the Page, then [fix the title](docs/quickstart.md#trace-one-issue-to-its-page)
+and run a new Crawl to verify the change. Use `--crawl` with the saved ID to read
 the original results. Only crawl sites you own or have permission to crawl.
 Review [how requests are counted](docs/crawling.md#the-url-limit) and
 [how to limit the crawler](docs/crawler.md).
+
+### Where the Crawl is saved
+
+Each Crawl has its own SQLite file. The result gives you the exact path in
+`crawl_file`. In the local Workspace above, this checkout saves the file as
+`.openlinx/crawls/127.0.0.1-<id>.sqlite`.
+
+Without a local Workspace, this checkout groups new Crawls by the Seed host.
+For example, a Crawl of `https://shop.example.org/` goes to
+`~/.openlinx/workspaces/shop.example.org/crawls/shop.example.org-<id>.sqlite`.
+Use `--workspace-name` to group related sites and `--crawl-name` to choose
+the filename prefix. Each new Crawl still gets its own ID.
+
+The pinned GitHub archive above uses `<id>.sqlite` and keeps global Crawls in
+`~/.openlinx/crawls/`. This checkout reads both layouts in place.
+[Workspaces and settings](docs/workspace.md) · [Selecting a Crawl](docs/cli.md#selecting-a-crawl)
 
 ## Work with an agent
 
@@ -75,6 +99,13 @@ Review [how requests are counted](docs/crawling.md#the-url-limit) and
 The [Skill guide](docs/skill.md) includes project-local installation steps and
 example prompts for Codex and Claude Code. The local MCP server is planned for
 v0.1.1.
+
+With the local site running, try this request from the Workspace.
+
+> Use the OpenLinx Skill to run a Quick check of `http://127.0.0.1:8000/`
+> with a budget of 10 URL requests. Summarise the Crawl, including its final
+> Crawl State and Page count. List the Issues you found with each Rule ID,
+> Priority and Affected URL count.
 
 ## Status
 
@@ -87,7 +118,7 @@ This checkout is an **unpublished v0.1.0rc1 candidate**. See the
 
 The v0.1 qualification plan uses a 10,000-Page HTTP fixture and a separate 20,000-Page Writer check. A Crawl has no default URL limit. The full 500,000-URL measurements follow publication. [Release roadmap](ROADMAP.md)
 
-OpenLinx uses `openlinx.toml` for settings and `.openlinx/` for Workspace data. Merged changes and their checks are recorded in the [development history](docs/development-state.md).
+The `openlinx` project on PyPI and GitHub uses `openlinx.toml` for settings and `.openlinx/` for Workspace data. Merged changes and their checks are recorded in the [development history](docs/development-state.md).
 
 ## Development quick start
 

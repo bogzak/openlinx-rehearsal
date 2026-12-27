@@ -45,7 +45,8 @@ For exact update steps, see [Common changes](#common-changes).
 | Where you see the problem | Start here | Contract and tests |
 |---|---|---|
 | A flag, JSON field or exit code | `cli/` → `services/` → `output/` | [CLI](docs/cli.md) · [CLI tests](tests/cli/) · [output tests](tests/output/) |
-| Wrong Workspace or setting | `workspace/`, `services/settings.py` | [Workspace](docs/workspace.md) · [tests](tests/workspace/) |
+| Workspace discovery, `--workspace-name` or settings | `workspace/discovery.py`, `workspace/settings.py`, `services/settings.py` | [Workspace](docs/workspace.md) · [Workspace tests](tests/workspace/) · [named Workspaces](tests/workspace/test_named.py) |
+| `--crawl-name`, the reported `crawl_file` or selection by `--crawl` | `workspace/names.py`, `store/ids.py`, `store/locations.py`, `store/selection.py` | [Crawl files](docs/crawl-store.md#crawl-files) · [CLI flags](tests/cli/test_crawl_names.py) · [filenames](tests/store/test_crawl_names.py) · [paths and ids](tests/store/test_crawl_files.py) · [selection](tests/store/test_selection.py) |
 | A request, redirect, robots.txt or URL in Scope | `crawl/engine/`, `crawl/fetch/`, `crawl/robots/`, `crawl/scope.py` | [Crawling](docs/crawling.md) · [tests](tests/crawl/) |
 | Missing Page data or Link | `crawl/pages/` → `extract/` → `store/` | [Page data](docs/page-data.md) · [tests](tests/extract/) |
 | A Rule or its Affected URLs | `rules/`, `store/rule_queries.py`, `store/issues.py` | [Rules](docs/rules.md) · [tests](tests/rules/) |
@@ -648,7 +649,15 @@ Register hooks at the composition root; the crawl core takes them as inputs.
 
 - **Terms:** use the terms of [CONTEXT.md](CONTEXT.md) exactly, capitalised as defined there, such as Workspace, Crawl, Page, Issue and Command. This applies in code, tests, docs and commit messages. Test names use them too.
 - **Decisions:** a settled architectural decision is an ADR in [docs/adr/](docs/adr/). Don't reopen a decision that has one. Write a new ADR instead of quietly working around it.
-- **Names:** the module `openlinx.naming` holds every name users see: `COMMAND_NAME` (`linx`), `PACKAGE_NAME` (`openlinx`), `PRODUCT_NAME` (`OpenLinx`), the settings file name, the data folder and the global Workspace folder. Use those constants rather than typing a name in `src/`, and say "the settings file" or "the data folder" in comments. `tests/test_naming.py` fails on the literals `openlinx.toml`, `.openlinx`, `"linx"`, `"openlinx"` and `"OpenLinx"` anywhere else in `src/`; tests keep the literals.
+- **Names.** [openlinx.naming](src/openlinx/naming.py) defines the product names
+  and paths derived from them, including `COMMAND_NAME` (`linx`), `PACKAGE_NAME`
+  (`openlinx`), `PRODUCT_NAME` (`OpenLinx`), the settings file name, the data
+  folder name and the global Workspace's data path. Use those constants in
+  `src/` and say "the settings file" or "the data folder" in comments.
+  [test_naming.py](tests/test_naming.py) rejects the literals `openlinx.toml`,
+  `.openlinx`, `"linx"`, `"openlinx"` and `"OpenLinx"` elsewhere in `src/`.
+  Tests keep the literals. [workspace.names](src/openlinx/workspace/names.py)
+  validates supplied names and derives Crawl labels from the Seed.
 
 ## Code style
 
@@ -673,29 +682,29 @@ Register hooks at the composition root; the crawl core takes them as inputs.
 
   | Module | Non-blank lines | Class (methods) | Next split, or why it stays together |
   |---|---:|---|---|
-  | `cli/crawl.py` | 321 | — | Keep Crawl options and their conversion to a service request with the Command that exposes them. |
-  | `cli/runner.py` | 310 | — | Review invocation, help and failure handling together. They share the Command context and Output. |
-  | `crawl/engine/dispatch.py` | 423 | — | Review depth traversal and URL task admission together, including Stop and redispatch after a network pause. |
+  | `cli/crawl.py` | 339 | — | Keep Crawl options and their conversion to a service request with the Command that exposes them. |
+  | `cli/runner.py` | 320 | — | Review invocation, help and failure handling together. They share the Command context and Output. |
+  | `crawl/engine/dispatch.py` | 433 | — | Review depth traversal and URL task admission together, including Stop and redispatch after a network pause. |
   | `crawl/engine/pause.py` | 353 | `NetworkPause` (17) | Failure counting, probe scheduling and redispatch share the outage state. Review them as one transition sequence. |
   | `crawl/engine/stop.py` | 124 | `StopSignal` (12) | Keep reason precedence and the first-stop notification with the signal whose state they govern. |
-  | `crawl/engine/units.py` | 388 | — | Review each URL outcome with the handler rows and counters recorded by its Writer unit. |
+  | `crawl/engine/units.py` | 393 | — | Review each URL outcome with the handler rows and counters recorded by its Writer unit. |
   | `crawl/fetch/body.py` | 304 | — | Review decoding and truncation together. Every supported content coding goes through the same decoded-size limit. |
-  | `crawl/fetch/politeness.py` | 141 | `RequestLimits` (15) | Review URL admission and host reservations together, including release and reacquisition during retry backoff. |
-  | `crawl/fetch/requester.py` | 358 | `Requester` (14) | Review retry and watchdog paths against slot acquisition, cancellation and release. |
+  | `crawl/fetch/politeness.py` | 171 | `RequestLimits` (17) | Review URL admission and host reservations together, including release and reacquisition during retry backoff. |
+  | `crawl/fetch/requester.py` | 373 | `Requester` (15) | Review retry and watchdog paths against slot acquisition, cancellation and release. |
   | `crawl/pages/links.py` | 310 | — | Keep HTML Link discovery and DOM locations on the same traversal so Link ordinals agree. |
   | `crawl/pages/parse_pool.py` | 584 | `PoolExecutor` (27) | The pool owns workers and their assigned Pages. If the result protocol grows, separate frame reads and decoding from worker retirement. Check that a slow result cannot delay another worker’s deadline or block shutdown. |
   | `extract/serp_advances.py` | 972 | — | Generated glyph advances for one pinned font. Review the generator and font inputs when the table changes. |
   | `extract/serp_fallbacks.py` | 983 | — | Generated fallback advances for code points outside the font data. Review the Unicode inputs and fallback rules. |
   | `extract/unicode_scripts.py` | 1359 | — | Generated Unicode script and character-category ranges. Review the pinned Unicode inputs and generator. |
   | `output/codes.py` | 450 | — | Keep diagnostic codes, levels and exit codes in one registry. Review new entries against the existing code families. |
-  | `services/crawl_planning.py` | 386 | — | Keep Seed, Scope and request policy resolution together for new and continued Crawls. |
-  | `services/crawling.py` | 500 | — | Review Writer admission, Engine shutdown and the final commit together to preserve the Crawl's lifecycle ordering. |
-  | `store/crawls.py` | 584 | — | Review file creation, run admission and status writes against the same Crawl identity and transaction boundaries. |
-  | `store/records.py` | 465 | — | Shared Store records and enumerations are usable without importing SQLAlchemy. Review their shape at the callers. |
+  | `services/crawl_planning.py` | 408 | — | Keep Seed, Scope and request policy resolution together for new and continued Crawls. |
+  | `services/crawling.py` | 507 | — | Review Writer admission, Engine shutdown and the final commit together to preserve the Crawl's lifecycle ordering. |
+  | `store/crawls.py` | 599 | — | Review file creation, run admission and status writes against the same Crawl identity and transaction boundaries. |
+  | `store/records.py` | 475 | — | Shared Store records and enumerations are usable without importing SQLAlchemy. Review their shape at the callers. |
   | `store/schema.py` | 1644 | — | Keep tables, views and constraints together. Separate metadata keeps Seed Redirect Chain snapshots out of the public schema. |
   | `store/urls.py` | 550 | — | Review the frontier, URL outcomes, Scope reclassification and counts together for replay safety. |
   | `store/writer.py` | 637 | `CrawlWriter` (42) | Review the submission window and batch replay as separate responsibilities within the Writer's thread and transaction lifecycle. |
-  | `workspace/settings.py` | 420 | — | Review TOML decoding, validation and precedence together so diagnostics can identify the source of a value. |
+  | `workspace/settings.py` | 432 | — | Review TOML decoding, validation and precedence together so diagnostics can identify the source of a value. |
 
   Run this snippet with the project's Python from the root to refresh the first three
   columns. Review the responsibility in the last column against the source.

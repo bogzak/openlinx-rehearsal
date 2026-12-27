@@ -1,29 +1,39 @@
 # The crawl store
 
-How OpenLinx stores each Crawl. The spec is [openspec/specs/crawl-store/spec.md](../openspec/specs/crawl-store/spec.md), and the tables are documented in [schema.md](schema.md). Terms follow [CONTEXT.md](../CONTEXT.md).
+For the file format, see the [Store specification](../openspec/specs/crawl-store/spec.md)
+and [schema](schema.md). The [Crawl naming change](../openspec/changes/106-name-crawl-files/specs/crawl-store/spec.md)
+updates the location and selection rules below. Terms follow [CONTEXT.md](../CONTEXT.md).
 
 ## Crawl files
 
-Each Crawl is one SQLite file in the `crawls/` folder of its [Workspace](workspace.md).
-For example, crawling `https://shop.example.com:8443/catalog?q=1` from the local
-Workspace `~/work/shop` can produce this file.
+Each new Crawl gets one SQLite file, `<label>-<id>.sqlite`. Save `crawl_file`
+and `crawl_id` from the result. Scripts should use the reported absolute path
+even when they know the id.
 
-```
-~/work/shop/.openlinx/crawls/shop.example.com-20260927-140312-k3f9.sqlite
-```
+For example, the same Seed `https://shop.example.com:8443/catalog?q=1`
+can give these paths depending on the [Workspace](workspace.md#finding-the-workspace).
 
-Files have the form `<label>-<id>.sqlite`. The label comes from the first Seed's
-normalised host, including subdomains. The port, path, query and redirect target
-do not affect it. International hosts use ASCII (for example, `xn--bcher-kva.example`).
-IPv6 uses `ipv6~` and hyphens in place of colons. A long host or a reserved device
-name gets a short prefix and a digest. Use [`--crawl-name`](crawling.md#options-and-crawl-settings)
-to supply a different label. This changes neither the Seed recorded in SQLite nor the id.
+| Starting point or flags | Example path |
+|---|---|
+| Global Workspace | `~/.openlinx/workspaces/shop.example.com/crawls/shop.example.com-20260927-140312-k3f9.sqlite` |
+| Local Workspace at `~/work/shop` | `~/work/shop/.openlinx/crawls/shop.example.com-20260927-140312-k3f9.sqlite` |
+| `--workspace-name shop --crawl-name spring` | `~/.openlinx/workspaces/shop/crawls/spring-20260927-140312-k3f9.sqlite` |
 
-- Use the returned `crawl_file` for the path and `crawl_id` for the id.
-- Existing `<id>.sqlite` files stay in place. No migration is required. To select a
-  renamed copy, pass its path, for example `linx status --crawl ./backup.sqlite`.
-- The Crawl uses the public schema of [schema.md](schema.md). Copy the `.sqlite` file on its own once the Crawl is closed and SQLite has checkpointed any WAL changes. Use SQLite's backup API for a consistent copy of a live Crawl.
-- Every new file is built from the schema the tool declares, and a test checks that its tables and columns are exactly the documented ones.
+The default label is the first Seed's normalised host in lowercase ASCII.
+It keeps subdomains and drops a final DNS dot. The port, path, query, fragment
+and redirects do not affect it. For example, `bücher.example` becomes
+`xn--bcher-kva.example`. IPv6 uses `ipv6~` and the compressed address with
+hyphens for colons. Other hosts outside the [name rules](workspace.md#named-workspaces)
+get `host~`, a short prefix and a stable digest.
+
+Use [`--crawl-name`](crawling.md#options-and-crawl-settings) to change just
+the filename label. To keep the host out of both the folder name and the
+filename, supply both names as in the last example. The file still records the Seed.
+
+Older `<id>.sqlite` files stay in place. The new naming scheme needs no
+migration. To copy a Crawl, close it and let SQLite checkpoint any WAL changes
+before copying the `.sqlite` file alone. Use SQLite's backup API for a live
+Crawl. Open a compatible copy by path, even after renaming it.
 
 ## Crawl ids
 
@@ -36,23 +46,50 @@ YYYYMMDD-HHMMSS-xxxx
 
 - **Order.** Ids sort by start time to the second. Sorting filenames groups them by label first.
 - **The random characters** come from `0123456789abcdefghjkmnpqrstvwxyz`. It leaves out `i`, `l`, `o` and `u`, so an id read aloud or copied by hand is not mistaken for another.
-- **Never a taken id:** an id is taken when its crawl file, writer claim file or log exists. The parent of a background Crawl reserves its id by creating `<id>.log` exclusively.
-- **Two processes cannot get the same id.** The crawl file is created exclusively, so when two processes draw the same id in the same second, only one of them creates the file and the other draws again.
+- **Reservations.** Each local Workspace has its own set of ids. The global
+  Workspace and all named Workspaces share one set. A database in either
+  filename format, an `<id>.lock` file or an `<id>.log` file reserves that id.
+  Concurrent starts reserve ids exclusively and draw again on a collision.
 
 ## Selecting a Crawl
 
-Every Command that reads a Crawl takes the global flag `--crawl`, next to `--workspace`:
+Commands that read or control a Crawl accept `--crawl` after the Command name.
 
 | Value | Selects |
 |---|---|
-| `latest` (the default) | the Crawl of the Workspace that started last, whatever its state |
-| a crawl id, such as `20260927-140312-k3f9` | the Crawl with that id in the Workspace |
-| a path: a value that contains `/` (or `\` on Windows) or ends in `.sqlite` | that crawl file, from any folder; a relative path is taken from the current folder. The Crawl is the one its `crawl` row names, whatever the file is called, so a copied or renamed file works |
+| `latest` (the default) | The Crawl that started last, in any Crawl State, including `running`. |
+| An id such as `20260927-140312-k3f9` | The Crawl with that id. A filename label alone cannot select a Crawl. |
+| A path such as `./backup.sqlite` | That specific file, even outside the Workspace. |
 
-- **Latest** is read from the ids, which start with the start time. Among ids of the same second, the later `crawl.started_at` wins, and then the greater id, so the choice is always the same. A `running` Crawl can be the latest.
-- **Only crawl files are Crawls.** Selection by id or `latest` recognises both `<label>-<id>.sqlite` and `<id>.sqlite` in `crawls/`. If the selected id has two files, give a path to disambiguate them.
-- **A broken file is reported, never skipped.** The selected file is read before the Command uses it. When the newest file is not a readable crawl file, `latest` fails with `crawl_file_invalid` naming it, instead of quietly reading an older Crawl.
-- **Selecting creates no folder and no crawl file:** no data folder, no `crawls/` folder and no `.sqlite` file, even in a global Workspace that has none yet. Reading an existing crawl file may leave SQLite's own `-wal` and `-shm` companions next to it, because a reader in WAL mode needs the shared-memory file. They are part of that crawl file, never Crawls of their own.
+**By id or `latest`.** The [Workspace](workspace.md#finding-the-workspace)
+determines where OpenLinx looks for `<label>-<id>.sqlite` and `<id>.sqlite`.
+
+- A local or named Workspace searches only its own `crawls/` folder. Choose
+  one with `--workspace PATH` or `--workspace-name NAME`.
+- The global Workspace searches both `~/.openlinx/crawls/` and
+  `~/.openlinx/workspaces/<name>/crawls/` across all named Workspaces.
+  To search globally from a local Workspace, pass your home folder with
+  `--workspace`. For example, use `linx status --workspace "$HOME"` in a POSIX shell.
+
+In global and named folders, selecting a database through a symbolic link
+or Windows reparse point by id or `latest` fails with `crawl_file_invalid`.
+The id in the `crawl` row must match the id in the filename. If OpenLinx finds two files
+for an id it needs to check, it reports `crawl_file_invalid`. Give the
+intended file's path with `--crawl`.
+
+`latest` compares the start times in the ids. Within the same second, the
+later `crawl.started_at` wins, then the greater id. OpenLinx skips a file
+while its writer holds the claim and has yet to publish the schema. If the
+newest file is broken, OpenLinx reports the error and stops.
+
+**By path.** A value containing `/` (or `\` on Windows) or ending in `.sqlite`
+selects a file directly. A relative path starts at the current folder.
+OpenLinx uses the id in the `crawl` row regardless of the filename. For
+example, `linx status --crawl ./backup.sqlite` reads a renamed copy. An
+explicit path through a symlink uses the [resolved file](#writer-ownership).
+
+Selection creates no folder or database. SQLite may leave `-wal` and `-shm`
+files beside an existing database. These never count as separate Crawls.
 
 | Code | Exit code | When |
 |---|---|---|
@@ -65,17 +102,14 @@ Every Command that reads a Crawl takes the global flag `--crawl`, next to `--wor
 
 ## The data folder
 
-Storing a Crawl needs no `linx init` first. Creating a Crawl creates whatever is missing of the data folder, as `linx init` would:
+`linx crawl` creates missing [data folders](workspace.md#layout), including
+their `.gitignore` and `crawls/` entries. Named Workspaces also use the global
+`crawls/` folder for id reservations. Only [`linx init`](workspace.md#creating-a-workspace-linx-init)
+creates `openlinx.toml`.
 
-| Created | When |
-|---|---|
-| `.openlinx/` | the data folder is missing |
-| `.openlinx/.gitignore` | it is missing; it makes git ignore the crawl data |
-| `.openlinx/crawls/` | it is missing |
-
-- **No settings file.** Creating a Crawl never writes `openlinx.toml`. Only `linx init` does.
-- **The global Workspace.** When no local Workspace is found, the Crawl goes to `~/.openlinx/crawls/`, and `~/.openlinx/` is created when it is missing.
-- **An unwritable data folder** fails with `workspace_not_writable` (exit code 7) before anything is crawled. `details.path` names the path that failed, for example `~/.openlinx` when it is a file instead of a folder, or the new crawl file when `crawls/` does not allow creating files. A permissions problem never shows up as a traceback.
+If a data folder is unwritable or a managed folder redirects through a
+symlink or Windows reparse point, creation fails with `workspace_not_writable`
+(exit 7) before crawling. `details.path` names the path that failed.
 
 ## What a Crawl records about itself
 
@@ -125,7 +159,8 @@ Upgrading the CLI leaves existing Crawl files unchanged.
   - a setting marked secret on its settings table, such as a token, and every option that maps to it
   - an option that maps to no setting and is marked secret itself
 
-  `linx commands` shows `"secret": true` on such options. A secret option has only long names, such as `--token`, so the attached short form `-tVALUE` never carries a secret.
+  `linx commands` shows `"secret": true` on such options. Secret options such as
+  `--auth` have only long names.
 - **Where:** the value after a secret flag, in both the `--flag value` and the `--flag=value` forms, and a secret setting's value in `config`, wherever it came from: the flag, `openlinx.toml` (secrets are allowed there) or a default. An unset secret stays `null`.
 - **Recorded shapes follow the declaration:**
 
@@ -199,8 +234,8 @@ matches the path. An unsafe lock file is refused as `crawl_not_writable`.
 filesystem identity. The claim context owns the lock descriptor. `start_crawl`
 manages the creation context for its caller, around the entire run.
 `continue_crawl` takes the same claim before reading recorded settings or
-checking the Crawl State and holds it until every writer closes. A file symlink
-uses the resolved SQLite path for both the lock and the connection.
+checking the Crawl State and holds it until every writer closes. When an explicit
+file path is a symlink, the lock and the connection use the resolved SQLite path.
 Continuation verifies the stored Crawl id under the claim, both when reading
 recorded state and when opening each writer before its first write.
 
@@ -287,7 +322,9 @@ Commands that only read a Crawl open its file read-only, for one operation at a 
 - **Nothing changes.** Reading leaves the crawl file's bytes as they were, and a write through a reader fails with SQLite's read-only error.
 - **User-supplied SQL.** The Store requires `SELECT` or `WITH` after any leading whitespace and comments. Other statement starts fail with `sql_not_allowed` (exit code 2).
   The query's execution and result fetching have a 30-second default time budget. An expired budget fails with `sql_timeout` (exit code 1).
-- **Files are released.** Each read closes its connection when it ends, so even a process that keeps running, such as the MCP server, holds no handle to the file: on Windows another process can delete it right after a read. SQLite's `-wal` and `-shm` companions may stay next to it.
+- **Files are released.** Each read closes its connection and releases the file
+  handle, even if the process keeps running. SQLite's `-wal` and `-shm`
+  companions may stay next to the file.
 - **Reading while a Crawl is written.** In WAL mode, the default on local disks ([the journal mode](#the-journal-mode)), a reader sees every committed row while another process writes, and is not held up by the write (only by SQLite's brief recovery after a killed writer). In rollback-journal mode a write shuts readers out: a reader waits up to 5 seconds, then fails with `crawl_busy` (exit code 5) and `details.file`. `--crawl` resolution reads the same way.
 - **Multiple reads in one operation.** In WAL mode, all statements on one read-only connection opened by `reading()` see the same committed snapshot. In rollback-journal mode each statement normally releases its read lock. The Query Service's Issue list requests one snapshot, so the choice of Issue source, the results and recorded Rule descriptions agree in both modes. A Writer commit can wait for this read to finish in rollback-journal mode. The Service releases the lock before formatting the response.
 - **Right after a killed writer, on Windows.** While the process of a killed writer is still exiting, it can still hold the crawl file's `-shm` companion; since SQLite 3.50 that shows up as a disk I/O error. Opening the file waits for it like for a lock, 5 seconds for a reader and 30 for the writer, then fails with `crawl_busy`. The file itself is sound.
@@ -315,7 +352,6 @@ A new crawl file gets its SQLite journal mode once, when it is created, and `cra
   journal_mode = "delete"
   ```
 
-  v0.2 plans to detect them from the system's mount table.
 - **`"wal"` on a UNC path** turns the fallback off, for a share known to support WAL safely.
 - **Durability:** WAL files commit with `synchronous=NORMAL`: a commit survives a killed process, and a power cut may lose the last commits but leaves the file sound. Rollback-journal files commit with `synchronous=FULL`.
 - **The writer's connection settings.** The writer uses a page cache of up to 64 MiB (`cache_size = -65536`), a ceiling rather than an allocation. In WAL mode it also maps up to 256 MiB of the crawl file into memory (`mmap_size = 268435456`). The store benchmark's writer keeps temporary tables and indexes in memory (`temp_store = MEMORY`). A Crawl run uses `temp_store = FILE` so its origin claims and staged inlinks can spill to disk as the Crawl grows. Creating a file and reading it keep SQLite's defaults.
@@ -333,8 +369,12 @@ A new crawl file gets its SQLite journal mode once, when it is created, and `cra
 ## Schema versions
 
 Every crawl file records its schema version twice: in `crawl.schema_version` and in SQLite's `user_version`, which a tool reads before any table.
-- **A file from a newer tool is refused** with `crawl_schema_too_new` (exit code 6), with `details.file_schema_version` and `details.tool_schema_version`, and the file is left unchanged. The hint says to upgrade.
-- **No upgrades before v0.1.** Until the first release the schema is not yet public and stays at version `1`: changes edit the tables directly, and a crawl file made by an earlier development build may fail as `crawl_file_invalid`; crawl again. From v0.1 on, every schema change adds 1 to the version and brings an in-place upgrade of older files.
+- **A newer schema** gives `crawl_schema_too_new` (exit 6). The diagnostic
+  includes `details.file_schema_version` and `details.tool_schema_version`.
+  The file stays unchanged.
+- **Development builds** share schema version `1`. A file from an earlier
+  build may still give `crawl_file_invalid` because its tables differ. Keep
+  the old file and start a new Crawl. Renaming a file cannot change its schema.
 - **Original Rules preview.** A file with the original 18-Rule schema and both recorded Rule snapshots, including the three exact placeholder queries, supports Issue reads and foreground `linx resume` without a migration. `linx resume --detach` returns `crawl_file_invalid` for this preview. The schema lacks all four Health fields, so there is no stored Health to read. A current file missing those fields is still invalid.
 
 ## Not measured is NULL
@@ -343,4 +383,5 @@ A value that was not measured, or that does not apply, is stored as NULL, never 
 
 Two kinds of column are NULL for a while, and their descriptions say so:
 - **A derived column,** whose description starts with `Derived: `, is written only by a pass that runs after the Crawl, and is NULL until that pass has run.
-- **A column that a later release fills,** whose description starts with `Filled from v<major>.<minor>. `, is in the file from v0.1 and is NULL in every row until that release.
+- **A reserved column** whose description starts with `Filled from v<major>.<minor>. `
+  is present in the schema and stays NULL in this version.

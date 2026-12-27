@@ -397,13 +397,13 @@ show stored rows. A resumed Crawl can still have rows from its previous pass.
 ## Reproducing queries
 
 Both Rules Commands include `reproduce_sql`, a read-only SELECT that returns `url_id`
-and `detail` from a crawl file. Run this example from the Crawl's Workspace and replace
-`<crawl-id>` with its id. `jq` decodes the SQL from the Command's JSON output for the
-SQLite CLI.
+and `detail` from a crawl file. If you saved the JSON result of `linx crawl`
+as `crawl.json`, use its `crawl_file` directly. Run this example from the
+Crawl's Workspace. It uses `jq` and the SQLite CLI.
 
 ```sh
-crawl_file='.openlinx/crawls/<crawl-id>.sqlite'
-query=$(linx rules show title-missing | jq -er '.reproduce_sql') &&
+crawl_file=$(jq -er '.crawl_file' crawl.json) &&
+  query=$(linx rules show title-missing | jq -er '.reproduce_sql') &&
   sqlite3 -readonly -header -column "$crawl_file" "$query"
 ```
 

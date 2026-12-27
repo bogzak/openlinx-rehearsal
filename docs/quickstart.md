@@ -64,7 +64,9 @@ linx crawl http://127.0.0.1:8000/ --max-urls 10
 
 `init` creates `openlinx.toml` and `.openlinx/` in this Workspace. Save
 the `crawl_id` from the Crawl result and use it in place of `CRAWL_ID`
-throughout this example.
+throughout this example. The `crawl_file` field gives the full path to
+the SQLite file. The pinned archive uses `<id>.sqlite`. In this checkout,
+the same example creates `127.0.0.1-<id>.sqlite` under `.openlinx/crawls/`.
 
 ```sh
 linx summary --crawl CRAWL_ID --top 3
@@ -73,17 +75,34 @@ linx summary --crawl CRAWL_ID --top 3
 In the Summary, check that `crawl.state` is `completed` and `totals.pages`
 is `2`. A request for `/robots.txt` returning 404 is expected on this site.
 
+If you use an [agent with the Skill](skill.md), you can ask it to read the
+same result from this Workspace.
+
+> Show me the Summary and the Issues found in Crawl `CRAWL_ID`.
+
 ## Trace one Issue to its Page
 
 ```sh
 linx issues --crawl CRAWL_ID --fields rule_id,priority,affected_count --limit 10
-linx issues title-missing --crawl CRAWL_ID --fields address --limit 10
-linx pages --crawl CRAWL_ID --fields address,title_1 --limit 10
 ```
 
 Several Rules can fire on these short Pages. Find `title-missing` in the
-first result. Its `affected_count` is 1. The second Command identifies
-`/sale.html`. The third lets you compare the two titles.
+list. Its `affected_count` is 1. Read the Rule, find the Affected URL and
+inspect that Page.
+
+```sh
+linx rules show title-missing
+linx issues title-missing --crawl CRAWL_ID --fields address --limit 10
+linx page http://127.0.0.1:8000/sale.html --crawl CRAWL_ID
+```
+
+The Rule catches both missing and empty titles. For `/sale.html`,
+`columns.status_code` is `200` and `columns.h1_1` is `"Sale"`, but
+`columns.title_1` is `null`. Compare the two Pages.
+
+```sh
+linx pages --crawl CRAWL_ID --fields address,title_1 --limit 10
+```
 
 ```json
 {
@@ -96,9 +115,7 @@ first result. Its `affected_count` is 1. The second Command identifies
 }
 ```
 
-Run `linx page http://127.0.0.1:8000/sale.html --crawl CRAWL_ID`. The Page returned HTTP
-200 and has an H1. Its HTML still needs a descriptive `<title>`. Add
-`<title>Seasonal sale</title>` before the H1 in `sale.html`, then run a
+Add `<title>Seasonal sale</title>` before the H1 in `sale.html`, then run a
 new Crawl in the same Workspace.
 
 ```sh
@@ -109,19 +126,19 @@ Use the `crawl_id` of the new Crawl in place of `NEW_CRAWL_ID`.
 
 ```sh
 linx pages --crawl NEW_CRAWL_ID --fields address,title_1 --limit 10
-linx issues --crawl NEW_CRAWL_ID --fields rule_id,affected_count --limit 10
+linx issues title-missing --crawl NEW_CRAWL_ID --fields address --limit 10
 ```
 
-Check the new title and confirm `title-missing` has disappeared. Use the
-first Crawl's ID to inspect the original result. Stop the local web server
+Check the new title and confirm that `total` for `title-missing` is now `0`.
+Use the first Crawl's ID to inspect the original result. Stop the local web server
 with Ctrl+C in its terminal.
 
 ## Try a site you control
 
 Choose a Seed you have permission to crawl. Review the [Scope and External URL
 settings](crawling.md) first. Keep an explicit [URL request budget](crawling.md#the-url-limit).
-The default Crawl is uncapped. Retries and robots.txt requests can add HTTP
-traffic beyond that budget. If the result is `stopped` with reason `max_urls`,
+The default Crawl is uncapped. Retries, robots.txt requests and network probes can
+add HTTP traffic beyond that budget. If the result is `stopped` with reason `max_urls`,
 report partial coverage. Agree on a larger budget before using [Resume](crawl-control.md#resume-a-crawl).
 
 See the [Command reference](cli.md#audit-command-reference) for JSON examples,
