@@ -768,6 +768,11 @@ def test_an_overlong_seed_reports_the_url_limit_before_patterns(
     assert error["code"] == "seed_out_of_scope"
     reason = f"{error['message']} {error['hint']}"
     assert re.search(r"\b2,?000[ -]characters?\b", reason, re.I)
+    assert re.search(
+        r"\b(?:exceeds?|too long|longer than|more than|at most|up to|maximum|or fewer)\b",
+        reason,
+        re.I,
+    ), reason
     assert "--include" not in reason
     assert not list(temp_workspace.home.rglob("*.sqlite"))
 

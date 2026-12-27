@@ -54,7 +54,7 @@ def reserve_crawl_log(
                     opened.close()
                     log.unlink()
                     continue
-            yield CrawlFile(crawl_id, file), log, stream
+            yield CrawlFile(id=crawl_id, path=file), log, stream
         return
 
 

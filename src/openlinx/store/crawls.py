@@ -521,7 +521,7 @@ def _claim_new_file(crawls_dir: Path, started_at: datetime, choice: Choice) -> I
         log = crawl_log_path(path, crawl_id)
         if path.exists() or log.exists():
             continue
-        crawl_file = CrawlFile(crawl_id, path)
+        crawl_file = CrawlFile(id=crawl_id, path=path)
         with ExitStack() as ownership:
             # Reserve the claim file atomically: an existence check would race its creator.
             try:
@@ -537,7 +537,7 @@ def _claim_new_file(crawls_dir: Path, started_at: datetime, choice: Choice) -> I
 
 @contextmanager
 def _claim_chosen_file(crawls_dir: Path, crawl_id: str) -> Iterator[CrawlFile]:
-    file = CrawlFile(crawl_id, crawl_path(crawls_dir, crawl_id))
+    file = CrawlFile(id=crawl_id, path=crawl_path(crawls_dir, crawl_id))
     taken = OpenLinxError(
         CRAWL_ID_TAKEN,
         f"The reserved Crawl id {crawl_id} already has a crawl file.",

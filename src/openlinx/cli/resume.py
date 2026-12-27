@@ -1,5 +1,6 @@
 """Adapt the resume Command to the Crawl lifecycle Service."""
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Any, cast
 
@@ -65,9 +66,13 @@ def resume(
     reference = background.selected_path if background is not None else crawl
     if reference is None:
         raise RuntimeError("The background resume requires its selected crawl file.")
-    selected = resolve_crawl(reference, workspace=workspace, cwd=cwd)
+    selected = resolve_crawl(
+        reference, workspace=workspace, cwd=cwd, workspace_explicit=workspace_dir is not None
+    )
     if background is not None:
         check_crawl_id(selected.path, background.crawl_id, selected.id)
+        # Detach pins a path even for an id or latest. Preserve the caller's selection in hints.
+        selected = replace(selected, by_path=crawl not in (LATEST, selected.id))
         if background.selected_identity is None:
             raise RuntimeError("The background resume requires its selected file identity.")
         device, inode = background.selected_identity
@@ -91,8 +96,6 @@ def resume(
                 (invocation.command, *invocation.argv),
                 cwd,
                 clock,
-                reference=crawl,
-                workspace_root=workspace.root if workspace_dir is not None else None,
             )
             return cast(dict[str, Any], to_builtins(started))
         launch = RunLaunch((COMMAND_NAME, *invocation.argv), detached=background is not None)

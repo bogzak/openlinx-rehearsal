@@ -4,7 +4,9 @@ import asyncio
 import json
 import os
 import secrets
+import stat
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, BinaryIO, Literal, Protocol
@@ -13,10 +15,11 @@ import msgspec
 
 from openlinx.aio import loop_factory
 from openlinx.clock import Clock
+from openlinx.file_open import open_file_no_follow
 from openlinx.naming import COMMAND_NAME, PACKAGE_NAME
 from openlinx.output.codes import CRAWL_BUSY, DETACH_FAILED, DETACH_UNCONFIRMED, JOB_MAY_END_CRAWL
+from openlinx.output.crawl_hints import crawl_control_arguments
 from openlinx.output.diagnostics import Diagnostic, OpenLinxError
-from openlinx.services.control import crawl_control_arguments
 from openlinx.services.detach_process import spawn_detached
 from openlinx.store.ids import is_crawl_id
 from openlinx.store.records import CrawlFile
@@ -96,9 +99,9 @@ def detach_new_crawl(
 ) -> DetachedResult:
     reserved_at = clock.now()
     with reserve_crawl_log(workspace, reserved_at, secrets.choice) as (selected, log, stream):
-        control_args = crawl_control_arguments(
-            selected, selected.id, workspace_root=workspace.root if workspace_explicit else None
-        )
+        if workspace_explicit:
+            selected = replace(selected, workspace_root=workspace.root)
+        control_args = crawl_control_arguments(selected)
         return _launch(
             selected,
             log,
@@ -121,17 +124,11 @@ def detach_resume(
     cwd: Path,
     clock: Clock,
     *,
-    reference: str,
-    workspace_root: Path | None,
     spawn: Spawn = spawn_detached,
 ) -> DetachedResult:
-    control_args = crawl_control_arguments(selected, reference, workspace_root=workspace_root)
+    control_args = crawl_control_arguments(selected)
     log = selected.log_path
-    try:
-        stream = log.open("ab")
-    except OSError as error:
-        raise _detach_failed(selected, log) from error
-    with stream:
+    with _resume_log(selected, log) as stream:
         return _launch(
             selected,
             log,
@@ -144,6 +141,49 @@ def detach_resume(
             previous_run=previous_run,
             control_args=control_args,
         )
+
+
+def _resume_log(selected: CrawlFile, log: Path) -> BinaryIO:
+    # A path selection may itself be named <id>.log. Never give the child a
+    # descriptor for that database, a redirected log or a different hard link.
+    try:
+        database = selected.path.stat()
+        flags = os.O_WRONLY | os.O_APPEND
+        try:
+            previous = log.lstat()
+        except FileNotFoundError:
+            previous = None
+            flags |= os.O_CREAT | os.O_EXCL
+        if previous is not None and (
+            not stat.S_ISREG(previous.st_mode) or os.path.samestat(database, previous)
+        ):
+            raise _unsafe_log(selected, log)
+
+        fd = open_file_no_follow(log, flags)
+        try:
+            opened = os.fstat(fd)
+            if (
+                not stat.S_ISREG(opened.st_mode)
+                or opened.st_nlink != 1
+                or os.path.samestat(opened, database)
+                or not os.path.samestat(opened, log.lstat())
+                or (previous is not None and not os.path.samestat(opened, previous))
+            ):
+                raise _unsafe_log(selected, log)
+            return os.fdopen(fd, "ab")
+        except BaseException:
+            os.close(fd)
+            raise
+    except OSError as error:
+        raise _unsafe_log(selected, log) from error
+
+
+def _unsafe_log(selected: CrawlFile, log: Path) -> OpenLinxError:
+    return OpenLinxError(
+        DETACH_FAILED,
+        f"Cannot safely append to the log {log} for Crawl {selected.id}.",
+        hint="Use a separate, writable log file without links or resume in the foreground.",
+    )
 
 
 def _launch(

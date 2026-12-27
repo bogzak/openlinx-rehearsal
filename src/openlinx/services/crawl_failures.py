@@ -13,6 +13,7 @@ from openlinx.output.codes import (
     SEED_UNREACHABLE,
     SITE_UNREACHABLE,
 )
+from openlinx.output.crawl_hints import crawl_control_arguments
 from openlinx.output.diagnostics import OpenLinxError
 from openlinx.store.failures import write_failure_cause
 from openlinx.store.records import CrawlFile, StopReason
@@ -104,4 +105,4 @@ def interrupted(crawl_file: CrawlFile) -> OpenLinxError:
 
 
 def _resume(crawl_file: CrawlFile) -> str:
-    return f"{COMMAND_NAME} resume --crawl {crawl_file.id}"
+    return f"{COMMAND_NAME} resume {crawl_control_arguments(crawl_file)}"
