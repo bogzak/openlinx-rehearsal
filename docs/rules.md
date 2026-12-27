@@ -7,6 +7,10 @@ the URLs it affects. Each of those URLs is an Affected URL. [Glossary](../CONTEX
 `linx rules list` and `linx rules show` describe the built-in catalogue with the thresholds
 and enabled state configured in the current Workspace. They work without a Crawl. Reading the
 catalogue does not run the Rules or tell you which URLs are affected.
+For example, `linx rules show title-missing` explains the Rule.
+After the [first Quick start Crawl](quickstart.md#run-the-crawl),
+`linx issues title-missing` returns the Rule recorded in that Crawl and
+one Affected URL, `http://127.0.0.1:8000/sale.html`.
 
 See the [planned v0.1 Rules](../ROADMAP.md#the-v01-rules) for release scope.
 
@@ -46,9 +50,9 @@ values until its next Issues Pass recalculates them.
 Stored Health is unavailable in files from the original 18-Rule preview. Continuing one of
 those files leaves its schema unchanged and updates its Issues using the recorded thresholds.
 
-For Segment Health, the planned query Commands (`050`) and HTML Report (`070`) share the Store
-function `openlinx.store.health.health_for_pages`. They pass a query selecting the Segment's URL ids
-as `page_ids`. The function restricts both counts to the Internal Pages in that selection.
+Segments and the HTML Report are [planned for v0.2](../ROADMAP.md#what-each-change-owns).
+The Store function `openlinx.store.health.health_for_pages` already accepts a query
+selecting URL ids as `page_ids`. It restricts both counts to the Internal Pages in that selection.
 In the same read snapshot as the Issues reader, the default source is the materialised
 `affected_urls`. When the reader evaluates Issues live, the caller passes its live SQL
 source as `affected`, with columns `url_id` and `rule_id`. An empty Segment has zero counts
@@ -239,7 +243,7 @@ This example replaces the returned cursor with a placeholder.
 }
 ```
 
-`total` counts all 42 Rules evaluated in v0.1. `items` contains the current page in
+`total` counts all 42 built-in Rules, including disabled ones. `items` contains the current page in
 catalogue order, grouped by category. To see the next page in the same Workspace,
 pass the returned `next_cursor` to `--cursor` and continue until it is `null`.
 Treat the cursor as an opaque value.
@@ -286,7 +290,9 @@ image Resources.
 `enabled` is `true` by default. Set `enabled = false` in the Rule's table in the Workspace
 settings to turn it off. Both Commands still show the Rule, with `"enabled": false`.
 
-For example, to disable `title-missing`, add this table to the Workspace's `openlinx.toml`.
+For example, to disable `title-missing` for new Crawls, set `enabled = false` under
+`[rules.title-missing]` in the Workspace's `openlinx.toml`. `linx init` already writes
+the Rule table headers. Edit the setting under the existing header to avoid a duplicate table.
 
 ```toml
 [rules.title-missing]
@@ -304,7 +310,7 @@ code 4 with `rule_not_found` on stderr and a hint to run `linx rules list`.
 
 ## Override a threshold
 
-In the Workspace's `openlinx.toml`, name the Rule by its id and set its threshold to a
+In the Workspace's `openlinx.toml`, find the Rule's table by id and set its threshold to a
 non-negative integer of at most 4300 decimal digits. The limit applies to the numeric value,
 regardless of TOML notation or digit separators. A larger value raises `settings_invalid`
 (exit code 3) when a Command reads the Workspace, with the settings file and full threshold key.

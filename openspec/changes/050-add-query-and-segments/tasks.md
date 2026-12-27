@@ -51,7 +51,12 @@ Release qualification also requires the integrated 10,000-Page HTTP comparison, 
 - [ ] 1.13 Drive `Issue list › Issues of a fixture Crawl on every OS` (CLI and 3, real subprocesses on the Windows, macOS and Linux CI jobs, through `run_cli_process`), after `040`'s group 4 (`internal-4xx` and `title-missing` with their queries) and `030`'s group 2 (the title columns): add the `/e2e/` fixture pages, with `/e2e/gone` a `Status(404)` route; `linx crawl` then `linx issues`. This is the thin slice's end-to-end test. Verify: red → green on all three OSes.
 - [x] 1.14 Docs: in `docs/querying.md`, document `linx issues` and `linx issues <rule-id>`: the order, the filters, `affected_count`, `detail`, `reproduce_sql`, and that a `running`, `failed` or `interrupted` Crawl's Issues are computed live on every call. Until group 6, Affected URLs come in `url` order. Verify: every flag is documented.
 - [x] 1.15 Review: run the code-review skill on group 1's commits, then refactor with the whole suite green. Verify: suite green; one commit.
-- [ ] 1.16 Check continuation of a running Crawl's Issue list with a real Writer and CLI. Reject a changed order or membership, retain a cursor when only counts change, and document how to restart the list. Verify the failing case and the fix, then run the [checks due for this change](../../../CONTRIBUTING.md#checks) before committing.
+- [x] 1.16 Check continuation of a running Crawl's Issue list with a real Writer and CLI. Reject a changed order or membership, retain a cursor when only counts change, and document how to restart the list. Verify the failing case and the fix, then run the [checks due for this change](../../../CONTRIBUTING.md#checks) before committing.
+
+  On Linux at `71833303`, all four cases in `tests/cli/test_issue_list_cursor.py`
+  passed with a running Crawl. Replacing the order digest with the unchanged
+  filter fingerprint made both the reordered and new-member cases fail.
+  [Restarting the Issue list](../../../docs/querying.md#list-issues) covers recovery.
 
 ## 2. The basic `--where` language (seam 4: Pure-logic)
 
@@ -166,6 +171,7 @@ Release qualification also requires the integrated 10,000-Page HTTP comparison, 
 - [x] 7.10 Drive the pair `SQL results › Default row limit` and `› Custom row limit` (CLI): `fetchmany(limit + 1)` and `truncated`. Verify: red → green; one commit.
 - [x] 7.11 Drive `SQL errors, timeout and query files › Unknown column` (CLI): `details.suggestions` from schema metadata. Verify: red → green; one commit.
 - [x] 7.12 Drive `SQL errors, timeout and query files › Timeout` (CLI): the progress-handler timeout. Verify: red → green; one commit.
+- [x] 7.12a Drive `SQL errors, timeout and query files › Zero timeout preserves earlier query errors` (CLI). Verify: an immediate timeout before SQLite evaluates the query fails the unknown-column case.
 - [x] 7.13 Drive `SQL errors, timeout and query files › Query given twice` (CLI). Verify: red → green; distinguish both sources from a missing source, accepting equivalent diagnostic wording; one commit.
 - [ ] 7.14 Drive `SQL errors, timeout and query files › Query file with a byte-order mark on Windows` (CLI, real subprocess, Windows-only). Verify: red → green on the Windows CI job.
 - [x] 7.15 Docs: in `docs/querying.md`, document `linx sql`: what is refused and why, the result shape including BLOB and infinite REAL values, `--limit`, `--timeout`, `--file`, and a pointer to `linx schema`. Verify: every refused statement class is listed.
