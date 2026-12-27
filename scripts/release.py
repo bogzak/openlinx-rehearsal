@@ -295,6 +295,27 @@ def _build_archive(git: str, source: str, scratch: Path) -> Path:
     return checkout
 
 
+def _verify_default_install(name: str, version: str, lines: list[str]) -> None:
+    # The smoke runs supply a wheel, so they never execute the default PyPI command.
+    # Check that command and the PowerShell assignment together in the archived scripts.
+    if name == "install.sh":
+        prefix = '"$uv" tool install '
+        expected = [prefix + '--python "$PYTHON_VERSION" "openlinx==$OPENLINX_VERSION" ||']
+    else:
+        prefix = "& $uv tool install "
+        expected = [
+            "$expected = $OpenLinxVersion",
+            prefix + '--python $PythonVersion "openlinx==$expected"',
+        ]
+    defaults = [
+        lines[end - len(expected) : end]
+        for end, line in enumerate(lines, start=1)
+        if line.startswith(prefix) and " --reinstall " not in line
+    ]
+    if defaults != [expected]:
+        raise ValueError(f"{name}: expected default openlinx=={version}, found {defaults!r}")
+
+
 def _verify_installer_versions(checkout: Path, version: str) -> None:
     scripts = checkout / "scripts"
     # Check the literal defaults in the archive without executing either installer.
@@ -309,8 +330,11 @@ def _verify_installer_versions(checkout: Path, version: str) -> None:
         pins = re.findall(assignment, source, re.MULTILINE)
         if pins != [expected]:
             raise ValueError(f"{name}: expected one version pin for {version}, found {pins!r}")
-        # A requirement can override the default directly or through an interpolated variable.
-        code = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#"))
+        lines = [line.strip() for line in source.splitlines() if line.strip()]
+        lines = [line for line in lines if not line.startswith("#")]
+        _verify_default_install(name, version, lines)
+        # Also reject conflicting literals in other paths such as the dry run.
+        code = "\n".join(lines)
         requirement = r"(?i)\bopenlinx[ \t]*==[ \t]*"
         literal = r"([vV]?[0-9][a-zA-Z0-9.!+_-]*)"
         selected = re.findall(requirement + literal, code)

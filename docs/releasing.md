@@ -30,7 +30,12 @@ uv lock --check
 
 Set `OPENLINX_VERSION` in [install.sh](../scripts/install.sh) and
 `$OpenLinxVersion` in [install.ps1](../scripts/install.ps1) to the same package
-version. Use these variables in the install commands. The build rejects
+version. The build checks the default `uv tool install` command in each
+archived script, including the assignment to `$expected` immediately before
+the PowerShell command. The smoke tests supply a local wheel and take a
+different path. If the default command changes, review its check in
+[`scripts/release.py`](../scripts/release.py) and the
+[release tests](../tests/test_release.py) together. The build also rejects
 conflicting literal requirements such as `openlinx==0.1.0rc2` in a
 `0.1.0rc1` installer. Check that the installer URLs in the guide use the corresponding tag.
 Regenerate the repository Skill from this checkout and verify it.

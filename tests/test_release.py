@@ -437,6 +437,12 @@ def test_release_artifacts_agree_with_the_tag(tmp_path: Path) -> None:
             b"$expected = '0.1.0rc2'",
             id="selection-install.ps1",
         ),
+        pytest.param(
+            "install.ps1",
+            b"$expected = $OpenLinxVersion",
+            b"$expected = [string]'0.1.0rc2'",
+            id="typed-selection-install.ps1",
+        ),
     ],
 )
 def test_installer_version_differs(tmp_path: Path, name: str, before: bytes, after: bytes) -> None:
@@ -452,6 +458,31 @@ def test_installer_version_differs(tmp_path: Path, name: str, before: bytes, aft
     assert name in refused.stderr
     assert "0.1.0rc2" in refused.stderr
     assert "0.1.0rc1" in refused.stderr
+    assert not output.exists()
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("name", "requirement"),
+    [
+        ("install.sh", b"openlinx==$OPENLINX_VERSION"),
+        ("install.ps1", b"openlinx==$expected"),
+    ],
+)
+def test_default_install_must_request_the_release(
+    tmp_path: Path, name: str, requirement: bytes
+) -> None:
+    # Keep the version declaration and dry run intact. Only the real command loses its pin.
+    repo, source = _build_checkout(
+        tmp_path / "project", different_pin=(name, requirement, b"openlinx")
+    )
+    output = tmp_path / "bundle"
+
+    refused = _build(repo, source, output)
+
+    assert (refused.returncode, refused.stdout) == (1, "")
+    assert name in refused.stderr
+    assert "openlinx==0.1.0rc1" in refused.stderr
     assert not output.exists()
 
 
