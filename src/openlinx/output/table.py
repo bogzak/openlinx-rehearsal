@@ -32,6 +32,11 @@ def _render_items(
     items: Sequence[Mapping[str, Any]], width: int, *, title: str | None = None
 ) -> str:
     columns = list(items[0]) if items else []
+    # Rich needs a left border, then two spaces, one character and a border per column.
+    if 1 + 4 * len(columns) > width:
+        return "\n".join(
+            _render(["key", "value"], list(item.items()), width, title=title) for item in items
+        )
     rows = [[item[column] for column in columns] for item in items]
     return _render(columns, rows, width, title=title)
 

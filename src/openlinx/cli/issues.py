@@ -60,6 +60,7 @@ CategoryOpt = Annotated[
     formats=[Format.JSON, Format.JSONL, Format.TABLE],
     fields=ISSUE_FIELDS,
     fields_by_argument={"rule_id": AFFECTED_URL_FIELDS},
+    table_header="rule",
     examples=[
         Example(
             f"{COMMAND_NAME} {ISSUES} --type issue,warning --priority high",
