@@ -24,6 +24,19 @@ def colour_terminal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)
 
 
+def test_terminal_captures_output_larger_than_the_pty_buffer() -> None:
+    code = """
+import sys
+assert sys.stdout.isatty()
+sys.stdout.buffer.write(b'x' * 131072)
+sys.stderr.buffer.write(b'y' * 131072)
+"""
+    result = run_on_terminal(sys.executable, "-c", code)
+    assert result.exit_code == 0
+    assert result.stdout == b"x" * 131072
+    assert result.stderr == b"y" * 131072
+
+
 def _guide(name: str, columns: int, seed: str) -> list[str]:
     script = str(Path(sys.executable).with_name(name))
     result = run_on_terminal(script, "--help", columns=columns)
