@@ -17,6 +17,14 @@ Rows and units follow `020` D9 and D14: one handler per table (`pages`, `links` 
 
 A seam-4 slice of the Page extractor runs `020`'s `prepare_page` over the HTML as bytes, with the Page extractor in its `PageSettings`, then the Page handler over the resulting `UrlResult`, and asserts the Page row: one pure test covers the decoding, the extractor and the handler's mapping to the column.
 
+**v0.1 qualification**
+
+[CI run 52042882507](https://github.com/openlinx/openlinx/actions/runs/52042882507)
+used workflow `81328396` to test source `ea85c11e`. All nine full
+suites passed on Windows, macOS and Linux with Python 3.12–3.14. The results
+and the Standards and Spec reviews for 4.15 and 11.8 cover only that source.
+Later candidates need their own checks.
+
 ## 1. Page rows end to end (slice)
 
 - [x] 1.1 Drive "HTML response becomes a Page" at seam 3+6. Declare `pages` in `openlinx.store.schema` with `url_id` (references `urls.id`) and `address`. Add the Page row to `openlinx.store.page_records` and its writer to `openlinx.store.pages`, and list the Page handler (`openlinx.extract.page_handler`, a pure function from `020-add-crawl-core`'s `UrlResult` to a Page row) and the writer in `openlinx.services.hooks.default_hooks()`.
@@ -169,8 +177,9 @@ Group 7 needs nothing from `022` or group 4b: step 2 reads only the status code,
 - [x] 11.7 Add `links.followed` at seam 4, after `rel_sponsored`, `NOT NULL`: `020`'s `DiscoveredLink.requests_target`, whose description says it is 1 when the Crawl requests the target through the Link, a Resource included (design D18). Its test, named after the column's row of the spec's Link table and listed in design Risks, has a nofollow hyperlink not followed and an image followed, red first. It changes the Link row, the `links` table, the `links` handler and `docs/schema.md` for this column only.
 - [x] 11.5 Docs: add the link count definitions, the self-link rule, `linking_pages_pct`, that Crawl Depth is the crawl engine's, that a URL skipped at `--max-depth` is the target of `links` rows but has no `pages` row, and that the post-crawl passes run after the last URL is recorded, before `completed` or `stopped` is written, and again after a continue, to `docs/page-data.md`.
 - [x] 11.6 Review: run the code-review skill on group 11's commits, then refactor with the whole suite green.
-- [ ] 11.8 Drive "Readers see one complete inlink result after resume" at seam 2 (D6). On a Store with two real ranges, verify old and new reader snapshots, Writer replay, process exit before commit, a concurrent Stop in WAL, and a failed publication followed by a successful repeat. Verify that Issues runs only after a successful publication and run the full gate on the integrated tree.
-  - The two-range rollback and repeat, fresh Crawl and Resume cases in `048667d8` passed on Linux. Removing staging cleanup breaks retry. Dropping the Issues Pass leaves the old Affected URL count. The integrated gate is still pending.
+- [x] 11.8 Drive "Readers see one complete inlink result after resume" at seam 2 (D6). On a Store with two real ranges, verify old and new reader snapshots, Writer replay, process exit before commit, a concurrent Stop in WAL, and a failed publication followed by a successful repeat. Verify that Issues runs only after a successful publication and run the full gate on the integrated tree.
+  - The two-range rollback and repeat, fresh Crawl and Resume cases in `048667d8` passed on Linux. Removing staging cleanup breaks retry. Dropping the Issues Pass leaves the old Affected URL count.
+  - On `ea85c11e`, all 72 checks passed across the nine jobs. The review confirmed that the Issues Pass starts only after the Writer commits all Inlink counts.
 
 ## 12. Later columns, the empty HTML table and cross-platform
 
@@ -189,12 +198,12 @@ Task 12.4 moved to group 4 as task 4.0.
 - [x] 4.7 Drive "Uncompressed Page sizes" at seam 3+6.
 - [x] 4.10 Drive "HTTP redirect with an HTML body" at seam 3+6: `redirect_type` `http_redirect`, and `redirect_url` from `022`'s `urls.redirect_url_id`.
 - [x] 4.14 Docs: add the size and HTTP redirect concepts to `docs/page-data.md`.
-- [ ] 4.15 Review group 4b and the whole v0.1 change against the spec and coding standards, and run the full gate on the final integrated tree.
+- [x] 4.15 Review group 4b and the whole v0.1 change against the spec and coding standards, and run the full gate on the final integrated tree.
   - Spec review on `4ab2a06b` passed 23 targeted checks for response sizes, redirects and the Page schema. It verified that gzip stores 10,000 decoded bytes and 46 transferred bytes, plain stores 1,234 for both and NULL for `content_encoding`, and a 3xx Page uses the Crawl's recorded target.
   - The width guards `test_unlisted_combining_marks_add_no_width` and `test_meta_description_pixel_width_rounds_halves_up` pin 14 px for `か` followed by U+3099 and 25 px for `iW+` at the Page extraction seam.
-  - Finish the Standards review, verify 11.8 on the final integrated tree and record the full gate receipt here.
+  - All 117 Page field and encoding checks passed on `ea85c11e` across the nine jobs.
 - [x] 4.17 Before archiving, check the full guard list under Risks against the final tests. Give each guard its test name and the failure class it covers.
-  - All 87 entries in [Risks](design.md#guard-tests-without-scenarios) identify one test each and name the failure it catches. All 107 parametrized cases passed on Linux with Python 3.14 on 27 December 2026. Reconcile any additions before archiving.
+  - All 87 entries in [Risks](design.md#guard-tests-without-scenarios) identify one test each and name the failure it catches. All 107 parametrized cases passed in each of the nine jobs on `ea85c11e`. Reconcile any additions before archiving.
 
 ## 13. SERP pixel widths
 
