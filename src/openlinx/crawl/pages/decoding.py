@@ -107,12 +107,32 @@ _CONTENT_TYPE_PARAMETER = re.compile(
 )
 _QUOTED_PAIR = re.compile(r"\\(.)", re.DOTALL)
 _META_PRESCAN_BYTES = 1024
-_COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.DOTALL)
-_META = re.compile(r"<meta[\t\n\x0c\r /]([^>]*)", re.IGNORECASE)
 _SPACES = r"[\t\n\x0c\r ]*"
 _ATTRIBUTE = re.compile(
-    rf"""([^\t\n\x0c\r />=]+){_SPACES}(?:={_SPACES}(?:"([^"]*)"|'([^']*)'|([^\t\n\x0c\r >]*)))?"""
+    rf"([^\t\n\x0c\r />=]+){_SPACES}(?:={_SPACES}"
+    r"""(?:"([^"]*)(?:"|\Z)|'([^']*)(?:'|\Z)|([^\t\n\x0c\r >]*)))?"""
 )
+# A quote opens a value only after '='. Consume that value through the byte
+# limit if needed, so the search cannot restart at a '<meta' inside it.
+_PRESCAN = re.compile(
+    r"<!--.*?(?:-->|\Z)|<(?P<name>[A-Za-z][^\t\n\x0c\r />]*)"
+    rf"(?P<attrs>(?:[\t\n\x0c\r /=]|{_ATTRIBUTE.pattern})*+)(?P<end>>|\Z)",
+    re.DOTALL,
+)
+_TEXT_END = {
+    name: re.compile(rf"</{name}(?=[\t\n\x0c\r />])[^>]*>", re.ASCII | re.IGNORECASE)
+    for name in (
+        "script",
+        "noscript",
+        "style",
+        "title",
+        "textarea",
+        "iframe",
+        "xmp",
+        "noembed",
+        "noframes",
+    )
+}
 _CONTENT_CHARSET = re.compile(
     rf"""charset{_SPACES}={_SPACES}["']?([^"';\t\n\x0c\r ]+)""", re.IGNORECASE
 )
@@ -162,9 +182,24 @@ def _content_type_encoding(content_type: str) -> str | None:
 
 
 def _meta_encoding(head: bytes) -> str | None:
-    for meta in _META.finditer(_COMMENT.sub("", head.decode("latin-1"))):
+    text = head.decode("latin-1")
+    offset = 0
+    while tag := _PRESCAN.search(text, offset):
+        offset = tag.end()
+        if tag["end"] != ">":
+            continue
+        element = tag["name"].lower()
+        # Match Page preparation with scripting enabled. Tags in noscript are text too.
+        if element in _TEXT_END:
+            closing = _TEXT_END[element].search(text, offset)
+            if closing is None:
+                return None
+            offset = closing.end()
+            continue
+        if element != "meta":
+            continue
         attributes: dict[str, str] = {}
-        for attribute in _ATTRIBUTE.finditer(meta[1]):
+        for attribute in _ATTRIBUTE.finditer(tag["attrs"]):
             value = attribute[2] or attribute[3] or attribute[4] or ""
             attributes.setdefault(attribute[1].lower(), value)
         label = attributes.get("charset")

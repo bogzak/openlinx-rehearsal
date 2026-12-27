@@ -246,6 +246,10 @@ The seams come from [docs/testing.md](../../../docs/testing.md). No new seam is 
 
 ### Guard tests without scenarios
 
+- `test_quoted_greater_than_in_meta_keeps_duplicate_pages_together` — A quoted greater-than sign cuts off the charset and splits duplicate Pages between different decoded values.
+- `test_non_breaking_spaces_do_not_turn_meta_text_into_robots_directives` — Treating a non-breaking space as HTML whitespace invents robots directives and changes Indexability.
+- `test_empty_hyperlink_and_canonical_resolve_against_the_page_base` — An empty reference is dropped or resolved against the Page URL instead of its base URL.
+
 - `test_the_units_of_pages_run_again_the_same` — Page or cookie rows change when a URL's write unit is replayed.
 - `test_an_address_keeps_what_does_not_decode` — Display decoding alters an invalid Punycode label, port, invalid UTF-8 or escaped ASCII.
 - `test_an_internal_url_outside_the_scope_is_not_a_page` — An Internal URL outside the Scope is stored as a Page.
@@ -326,7 +330,8 @@ The seams come from [docs/testing.md](../../../docs/testing.md). No new seam is 
 - `test_followed_is_the_crawls_follow_rule` — `links.followed` ignores the Crawl's follow rule, including Page and Link nofollow.
 - `test_the_units_of_the_inlink_pass_run_again_the_same` — Replayed inlink batches change counts, skip Pages at a range boundary or round a 0.075 share down.
 - `test_exit_before_inlinks_commit_keeps_the_result_until_the_same_store_is_rerun` — A killed Pass changes counts, loses a committed Stop request or prevents a clean recalculation on the same Store.
-- `test_a_rejected_inlink_publication_fails_the_crawl_and_can_be_retried` — A rejected publication runs the next Pass, reports success or leaves the Crawl unrecoverable.
+- `test_a_failed_inlink_publication_keeps_both_ranges_until_retry` — A failure in the second range exposes a partial update or leaves stale staging rows that block a retry.
+- `test_a_rejected_inlink_publication_fails_the_crawl_and_can_be_retried` — A rejected publication reports success, overwrites recorded Issues or Health, or fails to refresh them on retry.
 - `test_linking_pages_pct_is_null_without_a_page_with_status_200` — The linking-Page share is stored as zero with no status-200 Pages.
 - `test_later_enumerations_list_their_values` — The published `readability`, `http_version` or `links.html_source` enum drifts from the spec.
 

@@ -9,12 +9,14 @@ from dataclasses import replace
 from pathlib import Path, PureWindowsPath
 
 import pytest
+from sqlalchemy import Connection
 
 from openlinx.clock import SystemClock
+from openlinx.crawl.engine.hooks import Pass, PassContext
 from openlinx.output.diagnostics import OpenLinxError
 from openlinx.output.reporter import Collected
 from openlinx.services.crawling import CrawlRequest, plan_crawl, start_crawl
-from openlinx.services.hooks import default_hooks
+from openlinx.services.hooks import default_hooks, in_process_page_executor
 from openlinx.workspace.tables import SecretPolicy
 from tests.fixture_site.hosts import StartHosts
 from tests.fixture_site.plugin import StartSite
@@ -49,6 +51,33 @@ def test_the_journal_mode_setting_reaches_the_crawl_file(
     result = start_crawl(plan_crawl(request), SystemClock(), Collected(), default_hooks())
 
     assert crawl_row(result.crawl_file)["journal_mode"] == "delete"
+
+
+@pytest.mark.parametrize(("journal", "mmap"), [("wal", 268435456), ("delete", 0)])
+def test_a_crawl_can_spill_temporary_tables_to_disk(
+    temp_workspace: TempWorkspace, fixture_site: StartSite, journal: str, mmap: int
+) -> None:
+    (temp_workspace.root / "openlinx.toml").write_text(
+        f'[store]\njournal_mode = "{journal}"\n', encoding="utf-8"
+    )
+    server = fixture_site(HOME_PAGE)
+    observed: list[tuple[object, ...]] = []
+
+    def settings(connection: Connection) -> tuple[object, ...]:
+        return tuple(
+            connection.exec_driver_sql(f"PRAGMA {name}").scalar_one()
+            for name in ("journal_mode", "temp_store", "cache_size", "mmap_size")
+        )
+
+    async def record_settings(context: PassContext) -> None:
+        observed.append(await context.writer.run_async(settings))
+
+    hooks = default_hooks()
+    hooks = replace(hooks, passes=(*hooks.passes, Pass("record-settings", record_settings)))
+    result = crawl_result(server.url("/"), hooks, pages=in_process_page_executor)
+
+    assert result.summary.state == "completed"
+    assert observed == [(journal, 1, -65536, mmap)]
 
 
 def test_the_dns_resolver_hook_reaches_the_crawl(

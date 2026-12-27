@@ -765,7 +765,8 @@ The Crawl reads Links from every response it parses: an in-Scope 2xx HTML respon
 - On a Page whose encoding is neither UTF-8 nor UTF-16, such as windows-1251, the query is percent-encoded in that encoding, as a browser requests it: `?q=й` becomes `?q=%E9`. The path is always encoded as UTF-8.
 - A relative reference is resolved against the Page's first `<base href>`, and otherwise against the response URL. For `<base href="http://site.test/docs/">`, `href="guide"` is `http://site.test/docs/guide`. A base that is not http or https, such as `javascript:void(0)`, resolves no relative reference, as in a browser.
 - The result is normalised (see URLs).
-- A reference gives no Link when its scheme is not http or https (`mailto:`, `tel:`, `javascript:`, `data:`), when it holds a user name, or when it cannot be resolved or normalised, such as `http://[bad/x` or `//`. An empty `src`, `data` or `poster` names no file and gives no Link; an empty `href` links to the Page itself. The next references on the Page are still read.
+- A reference gives no Link when its scheme is not http or https (`mailto:`, `tel:`, `javascript:`, `data:`), when it holds a user name, or when it cannot be resolved or normalised, such as `http://[bad/x` or `//`. The next references on the Page are still read.
+- An empty `src`, `data`, `poster` or Resource `href` (such as a stylesheet) gives no Link. Other empty `href` values resolve like relative references. For example, with `<base href="/other">`, both `<a href="">` and `<link rel="canonical" href="">` point to `/other`. Without a base, they point to the Page itself.
 
 ### Link types
 
@@ -818,6 +819,9 @@ The Crawl reads the robots directives of every parsed Page from two sources:
 | `meta_robots` | the `content` of every `<meta name="robots">`, in any letter case, joined with `, ` in document order |
 | `x_robots_tag` | every `X-Robots-Tag` response header, joined with `, ` in the order received |
 
+- For a robots `<meta>`, only ASCII whitespace is trimmed from the name and
+  collapsed in the content. A no-break space stays part of the text, so
+  `nofollow&nbsp;` does not stop the Crawl from following a Link.
 - Directives are comma-separated tokens, compared without case: `NOINDEX` is `noindex`, and `none` means `noindex, nofollow`.
 - A header value that starts with a name and a colon, such as `googlebot: noindex`, applies only to the crawler it names. It applies to this Crawl when the name equals the robots user-agent token (`openlinx` by default), compared without case.
 - `unavailable_after:`, `max-snippet:`, `max-image-preview:` and `max-video-preview:` are directives with a value, not crawler names: `unavailable_after: 25 Jun 2030 15:00:00 PST, noindex` gives `noindex`.

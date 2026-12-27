@@ -107,6 +107,10 @@ Frontier ──► Engine ──► Requester ──► Fetcher ──► Page e
 - **Process model:**
   - `crawl` runs in the foreground by default.
   - `--detach` starts a separate background process (`CREATE_NO_WINDOW` on Windows and `start_new_session` on POSIX).
+  - When a Crawl finishes, the owner closes the workers’ sockets and joins
+    the processes. All workers share one shutdown deadline. The owner kills
+    any that exceed it. After an interrupt, it also kills a worker whose
+    Page the engine abandoned when the Stop grace period expired.
   - On Windows, the pool starts its guardian, workers and replacements with `CREATE_NO_WINDOW`. The foreground Crawl handles even a console-wide Ctrl+Break during bootstrap because parse children start outside its console. At process creation, each child joins a Job Object whose kill-on-close handle belongs to the Crawl owner. This covers abrupt owner exit before the child is ready. Worker startup and Stop can proceed while the guardian is still bootstrapping. Redirected file and pipe streams stay usable in the children.
   - On POSIX, the launcher creates a private process group for the guardian before its interpreter starts. The guardian watches the owner without running application startup hooks. It ends the group's workers if the owner exits during the launch handover.
   - `status` reads a run snapshot and can take the writer claim to record a lost

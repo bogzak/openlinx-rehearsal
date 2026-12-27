@@ -6,6 +6,9 @@ from collections.abc import Iterable
 import msgspec
 from selectolax.lexbor import LexborHTMLParser
 
+# HTML treats a no-break space as text in both the meta name and its directives.
+_HTML_WHITESPACE = "\t\n\x0c\r "
+_HTML_SPACES = re.compile(f"[{_HTML_WHITESPACE}]+")
 # A header value that starts with a name and a colon applies only to the crawler it names.
 _PREFIX = re.compile(r"\s*([^\s:,]+)\s*:")
 # Directives that take a value after a colon, which no user-agent prefix is named after.
@@ -47,16 +50,16 @@ def meta_robots_contents(tree: LexborHTMLParser) -> list[str]:
     return [
         node.attributes.get("content") or ""
         for node in tree.css("meta[name]:not(noscript *)")
-        if (node.attributes.get("name") or "").strip().lower() == "robots"
+        if (node.attributes.get("name") or "").strip(_HTML_WHITESPACE).lower() == "robots"
     ]
 
 
 def robots_directives(
     meta_contents: Iterable[str], header_values: Iterable[str], token: str
 ) -> RobotsDirectives:
-    meta = [_normalised(content) for content in meta_contents]
+    meta = [_HTML_SPACES.sub(" ", content).strip(" ") for content in meta_contents]
     meta_tokens = _directives(meta)
-    header = [_normalised(value) for value in header_values]
+    header = [" ".join(value.split()) for value in header_values]
     header_tokens = _directives(
         applying for value in header if (applying := _applying(value, token)) is not None
     )
@@ -78,9 +81,5 @@ def _applying(value: str, token: str) -> str | None:
     return value[prefix.end() :] if prefix[1].lower() == token.lower() else None
 
 
-def _normalised(value: str) -> str:
-    return " ".join(value.split())
-
-
 def _directives(values: Iterable[str]) -> set[str]:
-    return {part.strip().lower() for value in values for part in value.split(",")}
+    return {part.strip(" ").lower() for value in values for part in value.split(",")}

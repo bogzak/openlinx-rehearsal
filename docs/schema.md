@@ -7,6 +7,10 @@ Terms follow [CONTEXT.md](../CONTEXT.md).
 
 This page is written by hand, for people and agents. A test compares it with the schema the tool declares, so the two cannot drift apart. Where crawl files live and how they are written is in [crawl-store.md](crawl-store.md).
 
+Use `crawl_file` from the Command result to open the file. New filenames have
+the form `<label>-<id>.sqlite`. The label is separate from the stable `crawl.id`.
+Earlier `<id>.sqlite` files remain readable.
+
 Names starting with `_` identify internal tables, which `linx schema` omits.
 `_seed_chain_pages` and `_seed_chain_cookies` hold rows excluded by Scope when a
 Seed's Redirect Chain settles without a final response. The Crawl creates these
@@ -44,7 +48,7 @@ Tables are listed in the order of the change that added them, and within a chang
 ## Conventions
 
 Every public table, column and index follows the conventions of [ADR-0005](adr/0005-crawl-file-schema-conventions.md), which gives all the naming rules and their reasons. The file enforces the ones it can, tests over `linx schema` and the declaration check some others, and review checks the rest:
-- **STRICT tables:** every table is `STRICT`, so a column's type is `INTEGER`, `REAL`, `TEXT` or `BLOB`, and the file refuses a value of another type. Reading a crawl file needs SQLite 3.37 or later.
+- **STRICT tables:** every table is `STRICT`, so a column's type is `INTEGER`, `REAL`, `TEXT` or `BLOB`. SQLite rejects a non-NULL value it cannot convert losslessly to that type. Reading a crawl file needs SQLite 3.37 or later.
 - **Names:** lowercase snake_case. Table names are plural nouns, except the one-row `crawl`.
 - **Descriptions:** every table, column and index has one. Two prefixes mark a column that stays NULL for a while:
   - `Derived: `: only a post-crawl pass writes it, and it is NULL until the pass has run.
@@ -52,16 +56,32 @@ Every public table, column and index follows the conventions of [ADR-0005](adr/0
 - **Keys and references:**
   - An entity's own key is `id`, INTEGER. Only the public identifiers that a user types, the crawl id and Rule ids, are TEXT. A table with a natural key uses it.
   - A column that refers to another table is named `<table singular>_id`, with a role prefix when a table refers to the same table twice, such as `source_url_id` and `target_url_id`. It is declared as a foreign key.
-- **Timestamps:** TEXT in the form `YYYY-MM-DDTHH:MM:SS.sssZ`, in UTC, with the format `timestamp`, in a column whose name ends with `_at`. They sort as text. A time read from a header keeps the header's name, such as `last_modified`, and so does a header's raw value, which keeps its text, such as `content_type`.
+- **Timestamps:** TEXT in the form `YYYY-MM-DDTHH:MM:SS.sssZ`, in UTC, with the format `timestamp`. They sort as text. Columns ending in `_at` are timestamps, as are `pages.crawl_timestamp`, `crawl_runs.paused_since` and the parsed header values `pages.last_modified` and `cookies.expires`. A raw header value such as `content_type` keeps its text.
 - **Booleans:** INTEGER `0` or `1`, with the format `boolean`. The file refuses any other value, through a CHECK named `<table>_<column>_flag`. The name reads as yes or no, such as `is_*` or `has_*`, and is never negated.
-- **JSON:** TEXT holding valid JSON, with the format `json`, only for recorded inputs and for lists without a fixed shape. A value that queries filter, sort or count by is a column of its own.
+- **JSON:** TEXT holding valid JSON, with the format `json`. Examples include recorded inputs, response headers, diagnostics and the measured values in `affected_urls.detail`.
 - **Enumerations:** TEXT whose allowed values are lowercase snake_case, listed under Values. The file refuses any other value, through a CHECK named `<table>_<column>_values`. A CHECK passes on NULL: `NOT NULL` is what refuses NULL. Values that a later release adds are listed from v0.1, and one enumeration has one value set in every table that holds it.
 - **Errors:** an error is a code column whose values are listed, and its text is in a column named `<code column>_message`. A code is never a prefix inside free text.
 - **Measured quantities:** the column name ends with its unit: `_ms`, `_seconds`, `_bytes`, `_px` or `_pct` (a share from 0 to 100). A count ends with `_count`. Each column has one meaning, so two different measures, such as two hashes or two sizes, are two distinctly named columns. A column that carries the name SEO practitioners already use keeps that name.
 - **Indexes:** each is named `<table>_<columns>`, and its description names the query it serves. An index is built while the Crawl writes, never after it, so its queries are fast on a running Crawl too.
 - **Order:** a table whose rows have an order carries it in an INTEGER column that grows in insert order. List rows in order by that column, never by a timestamp.
-- **Counts:** no count or statistic is written while the Crawl runs. Counts are derived from the tables that hold the rows they count. A derived value over the stored rows, such as a score, is stored only by a post-crawl pass, in a `Derived: ` column.
+- **Counts:** the `crawl` row holds no live counters. A Page's own counts, such as `title_count`, are written with the Page. A post-crawl pass writes `Derived: ` columns such as Inlink counts and the Health Score.
 - **Not measured is NULL.** A value that was not measured, or that does not apply, is NULL, never `0` or an empty string. `0` is a measured zero, and an empty string is a value that is present but empty. A later or derived column is NULL until it is filled.
+
+For live progress, `crawl_runs` holds a snapshot from the start of the run or
+the latest heartbeat. For exact counts, query the committed rows. In particular,
+`processed_count` tracks distinct URLs with a committed response or error in
+any run (`urls.ever_processed = 1`), even if later requeued. `requested_count`
+tracks the URL limit budget and includes requests in flight.
+
+For a truncated response (`urls.body_truncated = 1`), `transferred_bytes`
+counts the bytes read and `response_time_ms` covers the attempt up to the
+read cutoff. `size_bytes` is NULL. See [Page data](page-data.md#values-of-the-response-and-of-urls)
+for the decoding limits and the values copied to `pages`.
+
+The SQL view `issues` groups stored `affected_urls` by Rule. `linx issues` and
+`linx summary` use those results for completed and stopped Crawls. In other
+states the Commands evaluate Rules against committed data, so the view can
+differ from the live results.
 
 ## How to add a table
 

@@ -89,7 +89,7 @@ The response-code Rules belong to `response_codes`, and the `http-url` Rule belo
 | `canonicalised` | `warning` | `medium` | An analysed Page has the stored Indexability Status `canonicalised`. | JSON object with the absolute `canonical_url` |
 | `canonical-to-non-indexable` | `issue` | `high` | An analysed Page declares a different URL as canonical and that target is Non-Indexable. | JSON object with `canonical_url` and `target_reason` |
 | `canonical-conflicting` | `issue` | `high` | At least two canonical declarations disagree, leaving the preferred URL unresolved. | JSON object with `canonical_link_element_1`, `canonical_link_element_2` and `http_canonical`. A missing source is JSON `null`. |
-| `canonical-relative` | `warning` | `low` | An analysed Page contains a relative canonical declaration. | SQL `NULL` |
+| `canonical-relative` | `warning` | `low` | A canonical element in the analysed Page's `<head>` uses a relative `href`. A `Link` response header alone cannot trigger the Rule. | SQL `NULL` |
 | `noindex` | `warning` | `high` | An analysed Page has `pages.meta_robots_noindex = 1` or `pages.x_robots_tag_noindex = 1`. | JSON object with `sources`, the applicable directive sources |
 | `nofollow` | `warning` | `medium` | An analysed Page has a nofollow directive in meta robots or `X-Robots-Tag`. | JSON object with `sources`, in the same order as for `noindex` |
 | `meta-refresh` | `warning` | `low` | An analysed Page has an HTML meta refresh declaration. | JSON object with `meta_refresh` and the absolute `redirect_url`, or JSON `null` for the URL when no target was recorded |
@@ -403,4 +403,6 @@ query=$(linx rules show title-missing | jq -er '.reproduce_sql') &&
 
 To compare this query with the definition recorded at Crawl creation, inspect
 `rules.reproduce_sql` in the crawl file. The recorded `enabled` value shows whether
-the Rule was enabled for that Crawl.
+the Rule was enabled for that Crawl. The SQL can return matches for a disabled
+Rule. Issues includes only enabled Rules. To reproduce the recorded result,
+use the saved query for a Rule with `enabled = 1`.

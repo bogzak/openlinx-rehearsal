@@ -578,7 +578,10 @@ def test_relative_canonical(fixture_hosts: StartHosts) -> None:
         Site(
             {
                 "/": Page(body='<link rel="canonical" href="/absolute">'),
-                "/absolute": Page(body='<link rel="canonical" href="http://site.test/absolute">'),
+                "/absolute": Page(
+                    body='<link rel="canonical" href="http://site.test/absolute">',
+                    headers=(("Link", '</absolute>; rel="canonical"'),),
+                ),
             }
         ),
         Site(),
@@ -587,11 +590,11 @@ def test_relative_canonical(fixture_hosts: StartHosts) -> None:
 
     assert query(
         file,
-        "SELECT url, canonical_relative, canonical_url "
+        "SELECT url, canonical_relative, canonical_url, http_canonical "
         "FROM urls JOIN pages ON pages.url_id = urls.id ORDER BY url",
     ) == [
-        ("http://site.test/", 1, "http://site.test/absolute"),
-        ("http://site.test/absolute", 0, "http://site.test/absolute"),
+        ("http://site.test/", 1, "http://site.test/absolute", None),
+        ("http://site.test/absolute", 0, "http://site.test/absolute", "http://site.test/absolute"),
     ]
     assert_rule_results(file, "canonical-relative", [("http://site.test/", None)])
 

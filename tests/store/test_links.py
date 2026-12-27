@@ -361,6 +361,33 @@ def test_readers_see_one_complete_inlink_result_after_resume(temp_workspace: Tem
         assert query(path, _INLINK_ROWS) == _expected_inlinks(published=True)
 
 
+def test_a_failed_inlink_publication_keeps_both_ranges_until_retry(
+    temp_workspace: TempWorkspace,
+) -> None:
+    path = create_any_crawl(temp_workspace).path
+    _prepare_resume(path)
+    clock = FakeClock()
+
+    def reject_second_range(connection: Connection) -> None:
+        # FAIL leaves earlier updates in the transaction, so the Writer must roll them back.
+        connection.exec_driver_sql(
+            "CREATE TEMP TRIGGER reject_inlinks AFTER UPDATE OF inlinks ON main.pages "
+            "WHEN NEW.url_id = 10002 BEGIN SELECT RAISE(FAIL, 'second range'); END"
+        ).close()
+
+    def allow_publication(connection: Connection) -> None:
+        connection.exec_driver_sql("DROP TRIGGER temp.reject_inlinks").close()
+
+    with CrawlWriter(path, clock, disk_temp_store=True) as writer:
+        writer.run(reject_second_range)
+        with pytest.raises(IntegrityError, match="second range"):
+            _run_inlinks(writer, clock)
+        assert query(path, _INLINK_ROWS) == _expected_inlinks(published=False)
+        writer.run(allow_publication)
+        _run_inlinks(writer, clock)
+        assert query(path, _INLINK_ROWS) == _expected_inlinks(published=True)
+
+
 def _run_until_gate(path: Path, signal: PipeConnection, phase: str) -> None:
     clock = FakeClock()
     with signal, CrawlWriter(path, clock, disk_temp_store=True) as writer:

@@ -50,6 +50,34 @@ _CP1251 = "text/html; charset=windows-1251"
         ),
         (b"<metadata charset=koi8-r>\xc3\xa9", None, ("<metadata charset=koi8-r>é", "utf-8")),
         (
+            b"<meta data-x='>' http-equiv=Content-Type content='charset=koi8-r'>\xd6",
+            None,
+            ("<meta data-x='>' http-equiv=Content-Type content='charset=koi8-r'>ж", "koi8-r"),
+        ),
+        (
+            b'<div title="<meta charset=koi8-r>">\xc3\xa9',
+            None,
+            ('<div title="<meta charset=koi8-r>">é', "utf-8"),
+        ),
+        (
+            b"<div title=don't><meta charset=koi8-r>\xd6",
+            None,
+            ("<div title=don't><meta charset=koi8-r>ж", "koi8-r"),
+        ),
+        (
+            b'<meta charset=koi8-r title=">\xc3\xa9',
+            None,
+            ('<meta charset=koi8-r title=">é', "utf-8"),
+        ),
+        (
+            b'<!-- <meta charset=koi8-r> --><meta charset=windows-1251><div title="\xe9',
+            None,
+            (
+                '<!-- <meta charset=koi8-r> --><meta charset=windows-1251><div title="й',
+                "windows-1251",
+            ),
+        ),
+        (
             b"<meta charset=nonsense><meta charset=koi8-r>\xd6",
             None,
             ("<meta charset=nonsense><meta charset=koi8-r>ж", "koi8-r"),
@@ -70,6 +98,37 @@ def test_html_is_decoded_by_the_first_source_that_applies(
     decoded = decode_html(body, content_type)
 
     assert (decoded.text, decoded.encoding) == expected
+
+
+@pytest.mark.parametrize("element", ["script", "style", "title", "textarea"])
+def test_text_that_looks_like_a_meta_element_does_not_hide_a_later_declaration(
+    element: str,
+) -> None:
+    html = (
+        f'<{element} data-name=">"></{element}other><meta charset=windows-1252>'
+        f"</{element.upper()} ><meta charset=windows-1251><p>тест</p>"
+    )
+    decoded = decode_html(html.encode("cp1251"), None)
+    assert (decoded.text, decoded.encoding) == (html, "windows-1251")
+
+
+@pytest.mark.parametrize(
+    ("opening", "closing"),
+    [
+        ('<div title="', '">'),
+        ("<script>", "</script>"),
+        ("<meta name=description content='", "'>"),
+        ("<!-- ", "-->"),
+    ],
+    ids=["double-quoted", "script", "single-quoted", "comment"],
+)
+def test_embedded_meta_crossing_the_prescan_limit_is_ignored(opening: str, closing: str) -> None:
+    head = (opening + "<meta charset=koi8-r>").ljust(1024)
+    html = head + closing + "<title>Привет</title>"
+
+    decoded = decode_html(html.encode(), "text/html")
+
+    assert (decoded.text, decoded.encoding) == (html, "utf-8")
 
 
 @pytest.mark.parametrize(
