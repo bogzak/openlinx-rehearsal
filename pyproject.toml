@@ -118,7 +118,7 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["-ra", "--strict-markers", "--strict-config", "--cov=openlinx"]
+addopts = ["-ra", "--cov", "--strict-markers", "--strict-config"]
 xfail_strict = true
 filterwarnings = ["error"]
 asyncio_mode = "auto"
@@ -131,7 +131,8 @@ markers = [
 
 [tool.coverage.run]
 plugins = ["covdefaults"]
-source = ["openlinx"]
+# Installer tests import other versions under the same package name in child processes.
+source = ["src/openlinx"]
 branch = true
 patch = ["subprocess"]
 
