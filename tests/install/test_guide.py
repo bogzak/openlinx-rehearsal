@@ -61,6 +61,15 @@ def test_readme_previews_and_installs_the_wheel_built_from_the_checkout(wheel: P
     ]
 
 
+def test_developer_install_documented() -> None:
+    guide = GUIDE.read_text(encoding="utf-8")
+    examples = _guide_section(guide, "PyPI after publication")
+    assert re.findall(r"^```sh\n(.*?)\n```$", examples, re.M | re.S) == [
+        "uv tool install --python 3.14 'openlinx==0.1.0rc1'",
+        "pipx install --python 3.14 'openlinx==0.1.0rc1'",
+    ]
+
+
 def test_guide_explains_the_pipx_prerequisite_before_the_command() -> None:
     guide = GUIDE.read_text(encoding="utf-8")
     examples = _guide_section(guide, "PyPI after publication")
