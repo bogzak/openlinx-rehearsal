@@ -44,8 +44,10 @@ such as `orjson` can stop Doctor before it produces a report. See the
 [installation instructions](../README.md#install).
 
 SQLite 3.37 or later is required to open Crawl files that use `STRICT`
-tables. Doctor reports an older SQLite version as a failure and suggests
-reinstalling with a supported Python that supplies a recent SQLite library.
+tables. Rules and Resume also need SQLite's JSON functions. Doctor tests
+those functions in memory, without opening a Crawl file. If the library is
+too old or its JSON support fails, reinstall with a supported Python that
+includes a recent SQLite build with JSON support.
 
 ## PATH
 

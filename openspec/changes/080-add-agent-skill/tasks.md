@@ -1,9 +1,14 @@
 > **Draft** — re-grounded against the code with `/opsx:update` before this change starts; `Green:` names are hints, not requirements.
 
-Every task is one red → green slice and one commit whose message names its scenario:
+Drive each scenario from red to green.
 1. Write the failing test at the named seam (docs/testing.md) and watch it fail for the right reason.
 2. Write only enough code to make it pass.
-3. Run the [quick checks](../../../CONTRIBUTING.md#checks) and the affected tests.
+3. Run the [checks due for this change](../../../CONTRIBUTING.md#checks) and the affected tests.
+
+Follow the [shared check schedule](../../../CONTRIBUTING.md#checks) for group reviews,
+full checks and CI. During installer development, the focused rule applies.
+Related tasks may share a [commit for one outcome](../../../CONTRIBUTING.md#commits-and-pull-requests).
+Keep the Standards and Spec review for every group.
 
 `<home>` and `<cwd>` are temporary folders. On Windows, `<home>` is set through `USERPROFILE`. The Skill's content is read from the folder that `linx skill install` wrote.
 
@@ -31,7 +36,7 @@ Every task is one red → green slice and one commit whose message names its sce
 - [x] 1.9 Drive "Project install" (CLI seam).
 - [ ] 1.10 Drive "Windows profile path with a space" (CLI seam, in the Windows CI job).
 - [x] 1.11 Docs: create `docs/skill.md` with how the Skill is generated, the stamp format, and the table of install targets with POSIX and Windows paths.
-- [ ] 1.12 Review: run the code-review skill on group 1's commits, then refactor with the whole suite green.
+- [ ] 1.12 Review: run the code-review skill on group 1's commits, then refactor with affected checks green.
 
 ## 2. Replacing an installed Skill, and the result
 
@@ -55,12 +60,14 @@ Every task is one red → green slice and one commit whose message names its sce
 - [ ] 2.8f Drive "Require missing preserves a late empty directory on POSIX" at CLI seam 1.
   Create the directory at the final rename boundary on Linux and macOS. Check its identity
   and contents after failure. Verify refusal if the filesystem lacks an exclusive rename.
+  Linux passed the final rename race and the refusal when libc lacks the exclusive rename
+  symbol. macOS and refusal from a filesystem without exclusive rename support remain open.
 - [ ] 2.8g Drive "Require missing preserves a late Skill on Windows" at CLI seam 1 on Windows.
   Check the entire competing tree after the attempted install.
 - [x] 2.8h Drive "Require missing conflicts with force" at CLI seam 1. Check exit 2, the
   usage diagnostic, empty stdout and both untouched destinations.
 - [x] 2.9 Docs: add an "Install the Skill" section to the README, and the replacement rules and `--force` to `docs/skill.md`.
-- [ ] 2.10 Review: run the code-review skill on group 2's commits, then refactor with the whole suite green.
+- [ ] 2.10 Review: run the code-review skill on group 2's commits, then refactor with affected checks green.
 
 ## 3. SKILL.md: frontmatter, install and workflows
 
@@ -83,7 +90,7 @@ Every task is one red → green slice and one commit whose message names its sce
 - [ ] 3.9 (v0.2) Drive "Report Section ids are listed" (CLI seam), from the accepted values of `report brief --section` in the command metadata.
 - [x] 3.10 Drive "Section Crawl flags" (CLI seam). The Segment guidance joins it in v0.2.
 - [x] 3.11 Docs: describe the install section and the Quick check, Section Crawl check and Large Crawl workflows in `docs/skill.md`.
-- [ ] 3.12 Review: run the code-review skill on group 3's commits, then refactor with the whole suite green.
+- [ ] 3.12 Review: run the code-review skill on group 3's commits, then refactor with affected checks green.
 
 ### v0.1 large Crawl
 
@@ -104,7 +111,7 @@ Every task is one red → green slice and one commit whose message names its sce
 - [x] 4.7 Drive "Line budget" and "Reference links resolve" (CLI seam). This is a trivial pair: both read the structure of the whole SKILL.md.
 - [x] 4.8 Drive "All command lines parse" (CLI seam). The lint extracts every `linx …` line from the fenced blocks of all installed files, replaces each `<placeholder>` with a sample value, and checks the result against `linx commands --format json`.
 - [x] 4.9 Docs: describe the Guardrails and output hygiene in `docs/skill.md`.
-- [ ] 4.10 Review: run the code-review skill on group 4's commits, then refactor with the whole suite green.
+- [ ] 4.10 Review: run the code-review skill on group 4's commits, then refactor with affected checks green.
 
 ## 5. Generated references
 
@@ -126,7 +133,7 @@ Every task is one red → green slice and one commit whose message names its sce
 - [x] 5.15 Drive "Header recipe reads response_headers" (CLI seam, with the same Crawl): add `/noindex-header` with `X-Robots-Tag: noindex` to the fixture site when it has no such page, and write the `json_each` recipe of design D13.
 - [ ] 5.16 (v0.2) Drive "Segment recipe is valid" (CLI seam, with a Crawl of the local fixture site), using the `blog` and `shop` Segments in the `[segments]` table of `050-add-query-and-segments`.
 - [x] 5.17 Docs: list the five reference files and where each comes from in `docs/skill.md`, with which parts of `sql-schema.md` are generated and which are written, and how the recipes are checked.
-- [ ] 5.18 Review: run the code-review skill on group 5's commits, then refactor with the whole suite green.
+- [ ] 5.18 Review: run the code-review skill on group 5's commits, then refactor with affected checks green.
 
 ## 6. Outdated-Skill notice
 
@@ -138,21 +145,28 @@ Every task is one red → green slice and one commit whose message names its sce
 - [x] 6.6 Drive "Stamp beyond 4 KiB is ignored" (CLI seam).
 - [x] 6.7 Drive "A detached Crawl's log has no notice" (CLI seam, as a real `--detach` run against the local fixture site). The background process skips the check.
 - [x] 6.8 Docs: describe the notice, its diagnostic line, and where it is not printed in `docs/skill.md`.
-- [ ] 6.9 Review: run the code-review skill on group 6's commits, then refactor with the whole suite green.
+- [ ] 6.9 Review: run the code-review skill on group 6's commits, then refactor with affected checks green.
 
 ## 7. Developer script, repository copy and plugin marketplace
 
 - [x] 7.1 Drive "Script output equals the installed Skill" (install-and-packaging seam) with `scripts/generate_skill.py`, which calls the generator module.
 - [x] 7.2 Drive "Stale files are removed" (install-and-packaging seam).
 - [x] 7.3 Drive "Foreign folder is kept" (install-and-packaging seam).
-- [ ] 7.4 (085 release commit) Drive "One Skill in the plugin" (install-and-packaging seam). Commit `skills/openlinx/` as written by `scripts/generate_skill.py skills/openlinx`, and add `skills/** text eol=lf` to `.gitattributes`.
-- [ ] 7.5 (v0.2) Drive "Plugin manifest" (install-and-packaging seam) by adding `.claude-plugin/plugin.json` with the `OWNER/REPO` placeholders.
+- [ ] 7.4 (085 release commit) Update the repository copy at `skills/openlinx/` with
+  `scripts/generate_skill.py skills/openlinx`. Keep `skills/** text eol=lf` in
+  `.gitattributes`. Verify the committed bytes in 7.8.
+- [ ] 7.5 (v0.2) Drive "Plugin manifest" and "One Skill in the plugin (v0.2)"
+  (install-and-packaging seam) with `.claude-plugin/plugin.json` and the Skill from 7.4.
 - [ ] 7.6 (v0.2) Drive "Marketplace manifest" (install-and-packaging seam) by adding `.claude-plugin/marketplace.json`.
 - [ ] 7.7 (v0.2) Drive "Copy and plugin share one version" (install-and-packaging seam).
-- [ ] 7.8 (085 release gate) Drive "Copy matches the generator at a release tag" (install-and-packaging seam) with a test marked `release`, which the release workflow of `085-add-release` runs. Check it on a commit whose copy was just regenerated, and again after changing one byte of the copy, when it must fail.
+- [ ] 7.8 (085 release gate) Drive "Copy matches the generator at a release tag"
+  at the install-and-packaging seam. `scripts/release.py verify-skill` checks the
+  committed copy in the release workflow. The ordinary suite exercises the same
+  command against a fresh copy, a one-byte edit, a missing file and an extra file.
+  Record the result for the release commit.
 - [ ] 7.9 (v0.2) Docs: write README sections for the Claude Code plugin (`claude plugin marketplace add OWNER/REPO`, `claude plugin install openlinx@openlinx`), the Codex plugin (`codex plugin marketplace add OWNER/REPO`) and other agents (`npx skills add OWNER/REPO --skill openlinx`). Check each by hand against a local clone and record the results in the PR.
-- [ ] 7.10 (085 release docs) Document `scripts/generate_skill.py skills/openlinx` and `scripts/release.py verify-skill` in `docs/releasing.md`. Defer the plugin version step to the v0.2 marketplace release.
-- [ ] 7.11 Review: run the code-review skill on group 7's commits, then refactor with the whole suite green.
+- [x] 7.10 (085 release docs) Document `scripts/generate_skill.py skills/openlinx` and `scripts/release.py verify-skill` in `docs/releasing.md`. Defer the plugin version step to the v0.2 marketplace release.
+- [ ] 7.11 Review: run the code-review skill on group 7's commits, then refactor with affected checks green.
 
 ## 8. `linx doctor` framework and local checks
 
@@ -169,6 +183,7 @@ Every task is one red → green slice and one commit whose message names its sce
 - [x] 8.9b Drive "Missing Zstd provider names the selected module" (pure-logic seam), including the reinstall hint.
 - [x] 8.10 Drive "SQLite version is reported" (CLI seam), from `sqlite3.sqlite_version`.
 - [x] 8.11 Drive "SQLite older than 3.37" (pure-logic seam), with the package check's decision over a literal SQLite version.
+- [x] 8.11a Drive "SQLite without working JSON functions" with literal probe results at the pure-logic seam and exercise the in-memory query with the running SQLite library.
 - [x] 8.12 Drive "Not on PATH" (CLI seam).
 - [x] 8.13 Drive "A different linx comes first" (pure-logic seam), with the path check's decision over a literal command path and version.
 - [ ] 8.14 Drive "Windows executable" (CLI seam, as a real subprocess in the Windows CI job).
@@ -242,4 +257,4 @@ Every task is one red → green slice and one commit whose message names its sce
   - the recap gives the Report path
 
   Record the transcripts in the PR.
-- [ ] 12.2 Review: run the code-review skill on the whole change, then refactor with the whole suite green.
+- [ ] 12.2 Review: run the code-review skill on the whole change, then refactor with affected checks green.
