@@ -48,21 +48,20 @@ def install(
     output_format: FormatOpt = Format.JSON,
 ) -> dict[str, Any] | Outcome:
     """Install the generated Skill for Claude Code or Codex."""
-    from openlinx.skill.generate import render_skill
-    from openlinx.skill.install import install_skill
+    from openlinx.services.skill import InstallRequest, install_skill
 
     root = cast(TyperGroup, ctx.find_root().command)
     invocation: Invocation = ctx.obj
-    documents = render_skill(command_items(root, invocation.settings_tables))
     targets = tuple(SkillTarget) if target is _Target.ALL else (SkillTarget(target.value),)
-    return install_skill(
-        documents,
-        targets,
+    request = InstallRequest(
+        targets=targets,
         base=Path.cwd() if project else Path.home(),
         project=project,
         force=force,
         require_missing=require_missing,
-        warn=invocation.reporter.warn,
+    )
+    return install_skill(
+        request, invocation.reporter, commands=command_items(root, invocation.settings_tables)
     )
 
 
