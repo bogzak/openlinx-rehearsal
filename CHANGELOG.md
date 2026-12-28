@@ -49,13 +49,18 @@ the [6 December source baseline](https://github.com/openlinx/openlinx/tree/c0162
 
 - A path alias can no longer bypass a link check inside a
   [named Workspace](docs/workspace.md#named-workspaces). `linx init`
-  checks each link before writing settings.
+  checks each link before writing settings, including aliases on a
+  case-insensitive volume.
+- IPv4-mapped IPv6 Seeds now produce a valid [Crawl filename](docs/crawl-store.md#crawl-files).
+- Resume now waits up to five seconds to read the Crawl state if SQLite
+  is busy. Stop polls keep their own deadline.
 - A competing `resume --detach` reports `crawl_locked` even if the other
   writer acquires its claim after validation. A late start confirmation
   returns `detach_unconfirmed`. Use `linx status` before retrying.
 - Page and Issue cursors reject a different crawl file with the same Crawl ID.
 - A charset example inside a script no longer changes the Page title or the
-  encoding of a Link's query string.
+  encoding of a Link's query string. A self-closing SVG element no longer
+  hides a later HTML charset declaration.
 - [Doctor](docs/doctor.md#package) detects SQLite builds that lack the JSON
   functions used by Rules and Resume, even when the version supports `STRICT`.
 - The [Skill](docs/skill.md) recognises named Workspaces outside a project.

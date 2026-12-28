@@ -2,13 +2,14 @@
 
 ## Release checkpoint
 
-**27 December 2026 · v0.1.0rc1 is unpublished.** The
+**28 December 2026 · v0.1.0rc1 is unpublished.** The
 [archive installation](../README.md#install) uses
 [main at 4e319a93](https://github.com/openlinx/openlinx/commit/4e319a93ecf6a53b10bc1899c9293a25faddfb01).
 The archive, the tested candidate and newer checkouts all report `0.1.0rc1`.
 Use the commit and tree to identify which one you tested.
 
-The review branches build on each other in this order.
+The release source spans six review branches. Start the release commit
+from a revision of `main` that includes all six, in the order below.
 
 | Branch | Scope |
 |---|---|
@@ -20,24 +21,24 @@ The review branches build on each other in this order.
 | `rc1/06-names` | Add [named Workspaces](workspace.md#named-workspaces), [recognisable filenames](crawl-store.md#crawl-files) and the [review fixes](../CHANGELOG.md#fixed). |
 
 The [naming tasks](../openspec/changes/106-name-crawl-files/tasks.md)
-are complete. The last review tightened link checks when entering a named
-Workspace and clarified Doctor's behaviour for missing paths. These changes
+are complete. The latest review covered IPv4-mapped IPv6 Seeds, aliases
+on case-insensitive volumes, charset declarations after SVG elements,
+installer version pins and Resume while SQLite is busy. These fixes
 postdate the native results below. Keep the generated
 [repository Skill](../skills/openlinx/SKILL.md) for the release commit,
 as required by [080 D7](../openspec/changes/080-add-agent-skill/design.md#d7-the-repository-copy-changes-only-in-release-commits).
 
 ### Work remaining for v0.1
 
-1. Review and integrate the branches. Use the [check schedule](../CONTRIBUTING.md#checks)
-   for each PR. Finish the [physical Windows keyboard check](../openspec/changes/026-add-parse-pool/tasks.md)
-   for Ctrl+C and Ctrl+Break during bootstrap and Page preparation (4.2b).
-   Complete the [installed Skill walkthrough](../openspec/changes/080-add-agent-skill/tasks.md)
-   in Claude Code and retain sanitised evidence from both clients (12.1a).
-2. [Prepare the release commit](releasing.md#prepare-the-release-commit).
+1. [Prepare the release commit](releasing.md#prepare-the-release-commit).
    Regenerate the Skill, verify the committed copy and pin the source and tree.
    Check the final candidate on all supported platforms. Compare two clean
    builds of all five files. Use the same wheel digest in three direct installs
    and four fresh installer profiles.
+2. On that candidate, finish the [physical Windows keyboard check](../openspec/changes/026-add-parse-pool/tasks.md)
+   for Ctrl+C and Ctrl+Break during bootstrap and Page preparation (4.2b).
+   Complete the [installed Skill walkthrough](../openspec/changes/080-add-agent-skill/tasks.md)
+   in Claude Code and retain sanitised evidence from both clients (12.1a).
 3. Complete the [isolated TestPyPI rehearsal](releasing.md#rehearse-on-testpypi-in-a-fork)
    with separate approval. Confirm the production tag ruleset, the `pypi`
    environment, trusted publisher and prerelease settings with the owner.
