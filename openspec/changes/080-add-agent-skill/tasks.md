@@ -12,6 +12,21 @@ Keep the Standards and Spec review for every group.
 
 `<home>` and `<cwd>` are temporary folders. On Windows, `<home>` is set through `USERPROFILE`. The Skill's content is read from the folder that `linx skill install` wrote.
 
+## v0.1 checks at `ea85c11e`
+
+[CI run 52042882507](https://github.com/openlinx/openlinx/actions/runs/52042882507)
+covered source `ea85c11e818290559744efb93b2e3d02020178bc` only. Across both
+attempts, Windows passed the Skill installation and Doctor checks on Python
+3.12–3.14. Linux and macOS passed both exclusive rename checks. The review
+covered the v0.1 implementation in groups 1–3 and 7 and the whole change (12.2).
+
+The installed Skill checks covered consent, version pins and both installer
+commands (3.2). The suite accepted a matching copy and rejected a one-byte
+edit, a missing file and an extra file (7.8). The
+[build](https://github.com/openlinx/openlinx/actions/runs/52042882507/job/160915521167)
+passed `verify-skill` on the copy regenerated in that commit (7.4). No release tag
+was published. Each new candidate needs its own regenerated copy and verification.
+
 ## v0.1 Linux integration evidence
 
 - At `8fc2410e` the integrated Linux checks for the installed Skill, generation,
@@ -19,7 +34,7 @@ Keep the Standards and Spec review for every group.
   case did not run. The review of groups 4–6 caught reversed guidance, stale
   Rule and Link examples, and duplicate notices in a home folder. The corrected
   checks exercise the installed files and real Crawl data.
-- The standalone Skill passed the full local gate. The integrated Skill, detached notice, Status and schema tests passed 63 cases on Linux. The Windows handle-sharing case awaits its native run.
+- The standalone Skill passed the full local gate. The integrated Skill, detached notice, Status and schema tests passed 63 cases on Linux. That Linux run excluded the Windows handle-sharing case.
 - The installed Skill for both project targets matched all six regenerated files and the repository copy byte for byte. Every file ended in one LF. The generated schema described `links_target_type` and `crawl_runs.paused_since`, and the CLI recipes ran against real Crawl files with the selected Link layout.
 - On the local fixture, a detached Crawl using the Workspace budget stopped after one Page with `max_urls` as its stop reason. An explicit budget of 10 took precedence and the Crawl completed with three Pages. A separate Status test observed a UTC `paused_since` while the Crawl waited for the network and a null value after Stop.
 - Task 6.7 observed one `skill_outdated` warning in the parent and none in the detached Crawl log. Task 12.1 records the CLI walkthrough. The native application walkthrough and the release revision's verification remain in 12.1a and 085 respectively.
@@ -37,11 +52,11 @@ Keep the Standards and Spec review for every group.
 - [x] 1.5 Drive "Stamp lies within the first 4 KiB" (CLI seam), with a line-based reader of the first 4096 bytes. Cover the CRLF and BOM variants in the same test.
 - [x] 1.6 Drive "Two installs produce identical bytes" (CLI seam), rendering with sorted inputs and UTF-8 without a BOM.
 - [x] 1.7 Drive "No machine-specific values" (CLI seam).
-- [ ] 1.8 Drive "LF line endings on Windows" (CLI seam, in the Windows CI job).
+- [x] 1.8 Drive "LF line endings on Windows" (CLI seam, in the Windows CI job).
 - [x] 1.9 Drive "Project install" (CLI seam).
-- [ ] 1.10 Drive "Windows profile path with a space" (CLI seam, in the Windows CI job).
+- [x] 1.10 Drive "Windows profile path with a space" (CLI seam, in the Windows CI job).
 - [x] 1.11 Docs: create `docs/skill.md` with how the Skill is generated, the stamp format, and the table of install targets with POSIX and Windows paths.
-- [ ] 1.12 Review: run the code-review skill on group 1's commits, then refactor with affected checks green.
+- [x] 1.12 Review: run the code-review skill on group 1's commits, then refactor with affected checks green.
 
 ## 2. Replacing an installed Skill, and the result
 
@@ -51,8 +66,8 @@ Keep the Standards and Spec review for every group.
 - [x] 2.4 Drive "Force replaces a newer Skill" (CLI seam).
 - [x] 2.5 Drive "Incomplete install" (CLI seam): the partial result, exactly one `skill_install_incomplete` error diagnostic, and exit code 1.
 - [x] 2.6 Drive "Unknown target" (CLI seam): a usage error with nothing on stdout.
-- [ ] 2.7 Drive "Locked file on Windows" (CLI seam, as a real subprocess with an open file handle in the Windows CI job). Add rollback, a rename retry of up to 1 s, and clean-up of the staging and backup folders.
-- [ ] 2.8 Drive "Target error in the diagnostic shape" (CLI seam, in the Windows CI job): `skill_write_failed` as `{level, code, message, hint, details}`.
+- [x] 2.7 Drive "Locked file on Windows" (CLI seam, as a real subprocess with an open file handle in the Windows CI job). Add rollback, a rename retry of up to 1 s, and clean-up of the staging and backup folders.
+- [x] 2.8 Drive "Target error in the diagnostic shape" (CLI seam, in the Windows CI job): `skill_write_failed` as `{level, code, message, hint, details}`.
 - [x] 2.8a Drive "A managed path contains a symbolic link" for each managed component,
   "A nested metadata map resembles a generated stamp", "An inline metadata value resembles a generated stamp"
   with quoted commas and "The old Skill includes an unwritable directory (POSIX)".
@@ -65,24 +80,24 @@ Keep the Standards and Spec review for every group.
 - [x] 2.8e Drive "Require missing refuses an edited Skill" at CLI seam 1. Check the target
   and Command diagnostics and all original bytes. Repeat without the flag on a separate
   copy to verify that the default install still replaces the same version.
-- [ ] 2.8f Drive "Require missing preserves a late empty directory on POSIX" at CLI seam 1.
+- [x] 2.8f Drive "Require missing preserves a late empty directory on POSIX" at CLI seam 1.
   Create the directory at the final rename boundary on Linux and macOS. Check its identity
   and contents after failure. Verify refusal if the filesystem lacks an exclusive rename.
   Linux passed the final rename race and the missing-symbol check. A Linux FUSE
   mount accepted ordinary directory renames and rejected `RENAME_NOREPLACE` with
   `EOPNOTSUPP`. Both home and project installs returned `skill_write_failed` and
-  left no destination or staging directory. macOS remains open.
-- [ ] 2.8g Drive "Require missing preserves a late Skill on Windows" at CLI seam 1 on Windows.
+  left no destination or staging directory.
+- [x] 2.8g Drive "Require missing preserves a late Skill on Windows" at CLI seam 1 on Windows.
   Check the entire competing tree after the attempted install.
 - [x] 2.8h Drive "Require missing conflicts with force" at CLI seam 1. Check exit 2, the
   usage diagnostic, empty stdout and both untouched destinations.
 - [x] 2.9 Docs: add an "Install the Skill" section to the README, and the replacement rules and `--force` to `docs/skill.md`.
-- [ ] 2.10 Review: run the code-review skill on group 2's commits, then refactor with affected checks green.
+- [x] 2.10 Review: run the code-review skill on group 2's commits, then refactor with affected checks green.
 
 ## 3. SKILL.md: frontmatter, install and workflows
 
 - [x] 3.1 Drive "Frontmatter fields" and "Description names the trigger topics" (CLI seam). This is a trivial pair: both parse the same frontmatter. Keep the description at 1024 characters or fewer.
-- [ ] 3.2 (v0.1) Drive "One-liners for every OS (v0.1)", "Stamp selects another
+- [x] 3.2 (v0.1) Drive "One-liners for every OS (v0.1)", "Stamp selects another
   candidate", "Newer uv tool outside PATH" and "Newer CLI leaves the Skill
   in place" at the CLI seam with 100.
   Read the installed `## Install` section. Extend the consent check from 3.3
@@ -100,7 +115,7 @@ Keep the Standards and Spec review for every group.
 - [ ] 3.9 (v0.2) Drive "Report Section ids are listed" (CLI seam), from the accepted values of `report brief --section` in the command metadata.
 - [x] 3.10 Drive "Section Crawl flags" (CLI seam).
 - [x] 3.11 Docs: describe the install section and the Quick check, Section Crawl check and Large Crawl workflows in `docs/skill.md`.
-- [ ] 3.12 Review: run the code-review skill on group 3's commits, then refactor with affected checks green.
+- [x] 3.12 Review: run the code-review skill on group 3's commits, then refactor with affected checks green.
 
 ### v0.1 large Crawl
 
@@ -162,21 +177,21 @@ Keep the Standards and Spec review for every group.
 - [x] 7.1 Drive "Script output equals the installed Skill" (install-and-packaging seam) with `scripts/generate_skill.py`, which calls the generator module.
 - [x] 7.2 Drive "Stale files are removed" (install-and-packaging seam).
 - [x] 7.3 Drive "Foreign folder is kept" (install-and-packaging seam).
-- [ ] 7.4 (085 release commit) Update the repository copy at `skills/openlinx/` with
+- [x] 7.4 (085 release commit) Update the repository copy at `skills/openlinx/` with
   `scripts/generate_skill.py skills/openlinx`. Keep `skills/** text eol=lf` in
   `.gitattributes`. Verify the committed bytes in 7.8.
 - [ ] 7.5 (v0.2) Drive "Plugin manifest" and "One Skill in the plugin (v0.2)"
   (install-and-packaging seam) with `.claude-plugin/plugin.json` and the Skill from 7.4.
 - [ ] 7.6 (v0.2) Drive "Marketplace manifest" (install-and-packaging seam) by adding `.claude-plugin/marketplace.json`.
 - [ ] 7.7 (v0.2) Drive "Copy and plugin share one version (v0.2)" (install-and-packaging seam).
-- [ ] 7.8 (085 release gate) Drive "Copy matches the generator at a release tag"
+- [x] 7.8 (085 release gate) Drive "Copy matches the generator at a release tag"
   at the install-and-packaging seam. `scripts/release.py verify-skill` checks the
   committed copy in the release workflow. The ordinary suite exercises the same
   command against a fresh copy, a one-byte edit, a missing file and an extra file.
   Record the result for the release commit.
 - [ ] 7.9 (v0.2) Docs: write README sections for the Claude Code plugin (`claude plugin marketplace add OWNER/REPO`, `claude plugin install openlinx@openlinx`), the Codex plugin (`codex plugin marketplace add OWNER/REPO`) and other agents (`npx skills add OWNER/REPO --skill openlinx`). Check each by hand against a local clone and record the results in the PR.
 - [x] 7.10 (085 release docs) Document `scripts/generate_skill.py skills/openlinx` and `scripts/release.py verify-skill` in `docs/releasing.md`. Defer the plugin version step to the v0.2 marketplace release.
-- [ ] 7.11 Review: run the code-review skill on group 7's commits, then refactor with affected checks green.
+- [x] 7.11 Review: run the code-review skill on group 7's commits, then refactor with affected checks green.
 
 ## 8. `linx doctor` framework and local checks
 
@@ -196,7 +211,7 @@ Keep the Standards and Spec review for every group.
 - [x] 8.11a Drive "SQLite without working JSON functions" with literal probe results at the pure-logic seam and exercise the in-memory query with the running SQLite library.
 - [x] 8.12 Drive "Not on PATH" (CLI seam).
 - [x] 8.13 Drive "A different linx comes first" (pure-logic seam), with the path check's decision over a literal command path and version.
-- [ ] 8.14 Drive "Windows executable" (CLI seam, as a real subprocess in the Windows CI job).
+- [x] 8.14 Drive "Windows executable" (CLI seam, as a real subprocess in the Windows CI job).
 - [x] 8.15 Drive "Doctor does not print the notice" (CLI seam). `doctor` skips the outdated-Skill check.
 - [x] 8.16 Docs: create `docs/doctor.md` with every check id, what each status means, and the fixes, including the Zstd provider by Python version and the SQLite minimum of the `package` check.
 - [x] 8.17 Review: run the code-review skill on group 8's commits, then refactor with the whole suite green.
@@ -208,7 +223,7 @@ Keep the Standards and Spec review for every group.
 - [x] 9.3 Drive "Global Workspace location blocked" (CLI seam).
 - [x] 9.4 Drive "Invalid settings" (CLI seam). Catch `settings_invalid` and report it inside the check, instead of letting the Command exit with code 3.
 - [x] 9.5 Drive "Nothing written" (CLI seam) by comparing the file trees under `<home>` and `<cwd>` before and after the run.
-- [ ] 9.6 Drive "Non-ASCII path on the Windows console" (CLI seam, as a real subprocess with code page 437 in the Windows CI job).
+- [x] 9.6 Drive "Non-ASCII path on the Windows console" (CLI seam, as a real subprocess with code page 437 in the Windows CI job).
 - [x] 9.7 Drive "Local Workspace disk" (CLI seam) through the journal-mode decision of `015-add-crawl-store`.
 - [x] 9.8 Drive "Network drive on Windows" (pure-logic seam), with the `wal` check's decision for the UNC path.
 - [x] 9.9 Drive "Rollback journal chosen in the settings" (CLI seam).
@@ -254,12 +269,12 @@ Keep the Standards and Spec review for every group.
 
 - [x] 12.1 (v0.1 CLI walkthrough) Document the installed Skill's Quick check, Section Crawl check and Large Crawl. Run the Commands from an isolated project against the local fixture site. Compare the stored Pages and Issues and verify the Workspace and explicit URL request budgets against the final Crawl State and stop reason.
 - [ ] 12.1a (v0.1 agent walkthrough) Run the installed Quick check in Claude Code and Codex against the local fixture site. Check that the agent asks before installation, treats fetched text as untrusted data and gives a short recap in chat. Record the transcripts in the PR.
-  - Codex passed the installed Quick check on Linux with Codex CLI 0.175.0 and
-    `gpt-6.2-sol`. The agent asked before installing `linx` and treated the
-    instruction in the fetched Page title as data, quoting it without acting
-    on it. Its chat recap matched the Store. The Crawl completed within the
-    four-URL budget with two Pages and three URLs, including one HTTP 404 and
-    one Page without a title. The Claude Code walkthrough is pending.
+  - Codex CLI 0.180.0 passed the Quick check with a wheel and six Skill files
+    matching `ea85c11e`. It asked before installing the CLI, treated the Page
+    title as data and reported results matching the Store. The Crawl completed
+    with two Pages and three URLs within the four-URL budget, including one
+    HTTP 404 and one Page without a title. The Claude Code walkthrough remains open.
+    Both walkthroughs need redacted transcripts for the PR.
 - [ ] 12.1b (v0.2 agent walkthrough) Document and run the Full audit in Claude Code and Codex against the local fixture site, and check the new Guardrails and Report workflow:
   - the dry run comes first
   - a Hand-off happens when the estimate is above 5,000 URLs or `null`
@@ -267,4 +282,4 @@ Keep the Standards and Spec review for every group.
   - the recap gives the Report path
 
   Record the transcripts in the PR.
-- [ ] 12.2 Review: run the code-review skill on the whole change, then refactor with affected checks green.
+- [x] 12.2 Review: run the code-review skill on the whole change, then refactor with affected checks green.

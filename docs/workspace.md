@@ -41,7 +41,9 @@ Commands that use a Workspace choose it in this order.
 
 Your home folder always selects the global Workspace, even with `--workspace`.
 OpenLinx ignores `~/openlinx.toml`. On Windows, paths can use `/` or `\` and
-home folders can have non-ASCII names.
+home folders can have non-ASCII names. If a UNC path reaches your home
+folder through a Windows share, OpenLinx keeps the network path when
+choosing the [journal mode](crawl-store.md#the-journal-mode).
 
 For a **new Crawl**, a global choice selects a named Workspace from the first
 Seed's [host label](crawl-store.md#crawl-files) before loading settings.
@@ -56,14 +58,24 @@ Use `--workspace-name shop` from any folder to work in
 selects the same Workspace. Running a Command such as `linx status` in its
 `crawls/` folder also finds it.
 
+Different capitalisations of an existing path select the same Workspace only
+when they refer to the same directory. OpenLinx refuses symbolic links and
+Windows reparse points in the managed path, even when selected through an
+alias. If it cannot safely read a link during setup, `linx init` reports
+`workspace_not_writable` before writing to the target.
+
 ```sh
 linx crawl https://shop.example.com/ --workspace-name shop
 linx status --workspace-name shop
 ```
 
-Only `linx init` and `linx crawl` can create a missing Workspace **by name**.
-Only `linx init` can create a missing root given **by path**. Otherwise a
-missing Workspace gives `workspace_not_found` (exit 4).
+With **`--workspace-name`**, only `linx init` and `linx crawl` can create a
+missing Workspace. Other Commands, including `linx doctor`, require an existing name.
+
+With **`--workspace PATH`**, only `linx init` creates a missing root.
+[`linx doctor`](doctor.md#workspace) checks whether it could be created and
+leaves it absent. When a Command requires an existing Workspace, a missing
+one gives `workspace_not_found` (exit 4).
 
 Both `--workspace-name` and [`--crawl-name`](crawling.md#options-and-crawl-settings)
 accept 1–64 lowercase ASCII letters, digits, dots, hyphens or underscores.

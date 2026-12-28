@@ -58,6 +58,24 @@ def test_latest_spans_old_files_and_sites(temp_workspace: TempWorkspace) -> None
     assert raised.value.code == "crawl_not_found"
 
 
+def test_a_mapped_ipv6_crawl_created_with_hex_groups_remains_visible(
+    temp_workspace: TempWorkspace,
+) -> None:
+    workspace = current_workspace(temp_workspace)
+    first = create_crawl_at(temp_workspace, "2026-09-27T10:00:00.000Z", "aaaa")
+    site = workspace.data_dir / "workspaces" / "ipv6~--ffff-7f00-1"
+    folder = site / "crawls"
+    folder.mkdir(parents=True)
+    file = folder / "ipv6~--ffff-7f00-1-20260927-100000-aaaa.sqlite"
+    first.path.rename(file)
+
+    assert resolve_latest(temp_workspace) == "20260927-100000-aaaa"
+    assert (
+        resolve_crawl("20260927-100000-aaaa", workspace=workspace, cwd=temp_workspace.root).path
+        == file
+    )
+
+
 def test_a_legacy_id_still_selects_its_original_file(temp_workspace: TempWorkspace) -> None:
     first = create_crawl_at(temp_workspace, "2026-09-27T10:00:00.000Z", "aaaa")
     workspace = current_workspace(temp_workspace)
@@ -84,7 +102,12 @@ def test_two_copies_require_a_path(temp_workspace: TempWorkspace, reference: str
     assert re.search(
         r"\b(?:more than one|multiple|two|several|duplicate|ambiguous)\b", diagnostic.message, re.I
     )
-    assert "path" in (diagnostic.hint or "").casefold()
+    assert re.search(
+        r"^(?:please )?(?:give|pass|supply|provide|specify|use) "
+        r"(?:(?:the|an?|explicit|full|absolute|file) )*path\b",
+        diagnostic.hint or "",
+        re.I,
+    )
     selected = resolve_crawl(str(other), workspace=workspace, cwd=temp_workspace.root)
     assert (selected.id, selected.path) == ("20260927-100000-aaaa", other)
 

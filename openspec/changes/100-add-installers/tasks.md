@@ -182,10 +182,16 @@ Each seam 8 run uses the scripts and wheel from the verified release bundle in a
 profile without uv. Check the wheel hash, actual installed version, Doctor
 and all six installed Skill files before reporting success.
 
-- [ ] 6.1 Drive "Fresh Linux" with POSIX sh and a new home containing `.claude`.
-- [ ] 6.2 Drive "Fresh macOS" with the same wheel and home layout.
-- [ ] 6.3 Drive "Fresh Windows PowerShell 5.1" in `Test User` with the five uv directories from the design inside the profile.
-- [ ] 6.4 Drive "Fresh Windows PowerShell 7" in a separate `Test User` profile.
+[CI run 52042882507](https://github.com/openlinx/openlinx/actions/runs/52042882507)
+verified 6.1–6.4 on source `ea85c11e`. All four profiles installed
+`0.1.0rc1` from the same wheel in artifact `17948537964`, checked the six
+Skill files and reported ten successful Doctor checks, one TLS warning
+and no failures. Repeat the checks with the final release bundle.
+
+- [x] 6.1 Drive "Fresh Linux" with POSIX sh and a new home containing `.claude`.
+- [x] 6.2 Drive "Fresh macOS" with the same wheel and home layout.
+- [x] 6.3 Drive "Fresh Windows PowerShell 5.1" in `Test User` with the five uv directories from the design inside the profile.
+- [x] 6.4 Drive "Fresh Windows PowerShell 7" in a separate `Test User` profile.
 - [x] 6.5 Drive "Broken wheel in installer CI" at seam 8 with an actual damaged wheel. Cover installer and installer-test changes in pull request CI. Include ShellCheck and PSScriptAnalyzer. Keep network-dependent runs separate from default pytest.
 - [x] 6.6 Document PATH in terminals and GUI apps, proxies and TLS inspection, Codex network approval and exit code 10 in `docs/installation.md`.
 - [x] 6.7 Review the group's commits on Standards and Spec axes. Refactor with the full suite green.

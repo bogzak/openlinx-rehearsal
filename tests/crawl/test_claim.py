@@ -26,6 +26,7 @@ from openlinx.output.reporter import Collected
 from openlinx.services.crawling import CrawlOverrides, continue_crawl
 from openlinx.services.crawls import create_crawl
 from openlinx.services.hooks import default_hooks
+from openlinx.store.records import RunLaunch
 from openlinx.store.selection import resolve_crawl
 from openlinx.workspace.discovery import resolve_workspace
 from tests.fixture_site.plugin import StartSite
@@ -38,7 +39,7 @@ from tests.support.network import closed_port
 from tests.support.permissions import read_only_file
 from tests.support.processes import python_command
 from tests.support.randomness import scripted_choice
-from tests.support.sqlite_faults import disk_full_after
+from tests.support.sqlite_faults import disk_full_after, shm_held
 from tests.support.workspace import TempWorkspace
 
 if sys.platform == "win32":
@@ -610,6 +611,46 @@ def test_failure_recording_refuses_a_replacement(
     assert file.read_bytes() == before
     for path in (file, file.with_name("original.sqlite")):
         assert query(path, "SELECT state, stop_reason FROM crawl") == [("running", None)]
+
+
+def test_detached_resume_waits_for_the_first_read_under_its_claim(
+    temp_workspace: TempWorkspace, fixture_site: StartSite, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = fixture_site(
+        Site(routes={"/": Page(body='<a href="/next">Next</a>'), "/next": Page(body="Next")})
+    )
+    stopped = crawl_result(server.url("/"), max_urls=1)
+    assert stopped.summary.state == "stopped"
+    selected = resolve_crawl(
+        str(stopped.crawl_file),
+        workspace=current_workspace(temp_workspace),
+        cwd=temp_workspace.root,
+    )
+
+    # The child has selected the Crawl, but its first snapshot can still meet a busy WAL.
+    shm_held(monkeypatch, opens=1)
+    resumed = continue_crawl(
+        selected,
+        CrawlOverrides(max_urls=3),
+        SystemClock(),
+        Collected(),
+        None,
+        resume=RunLaunch(
+            ("linx", "resume", "--crawl", selected.id, "--max-urls", "3", "--detach"), detached=True
+        ),
+    )
+
+    assert (resumed.run_id, resumed.summary.state) == (2, "completed")
+    assert query(selected.path, "SELECT id, detached FROM crawl_runs ORDER BY id") == [
+        (1, 0),
+        (2, 1),
+    ]
+    assert query(
+        selected.path, "SELECT url FROM pages JOIN urls ON urls.id = pages.url_id ORDER BY url"
+    ) == [
+        (server.url("/"),),
+        (server.url("/next"),),
+    ]
 
 
 def test_continuing_a_replaced_selection_is_refused(

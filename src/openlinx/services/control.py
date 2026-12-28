@@ -45,9 +45,9 @@ def request_stop(request: StopRequest, clock: Clock) -> StopResult:
 
     workspace = resolve_workspace(cwd=request.cwd, flag=request.workspace, home=request.home)
     selected = resolve_crawl(request.crawl, workspace=workspace, cwd=request.cwd)
-    state, reason = read_stop_state(selected, busy_seconds=5)
+    state, reason = read_stop_state(selected)
     if state == "running" and check_writer(selected):
-        state, reason = read_stop_state(selected, busy_seconds=5)
+        state, reason = read_stop_state(selected)
     if state == "running":
         committed = write_control(selected, clock.now(), os.getpid())
         state, reason = committed.state, committed.reason

@@ -23,7 +23,8 @@ The default label is the first Seed's normalised host in lowercase ASCII.
 It keeps subdomains and drops a final DNS dot. The port, path, query, fragment
 and redirects do not affect it. For example, `bücher.example` becomes
 `xn--bcher-kva.example`. IPv6 uses `ipv6~` and the compressed address with
-hyphens for colons. Other hosts outside the [name rules](workspace.md#named-workspaces)
+hyphens for colons. An IPv4-mapped address such as `::ffff:127.0.0.1` becomes
+`ipv6~--ffff-127.0.0.1`. Other hosts outside the [name rules](workspace.md#named-workspaces)
 get `host~`, a short prefix and a stable digest.
 
 Use [`--crawl-name`](crawling.md#options-and-crawl-settings) to change just

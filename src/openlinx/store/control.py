@@ -13,6 +13,7 @@ from openlinx.output.codes import CRAWL_FILE_INVALID, CRAWL_LOCKED, CRAWL_NOT_WR
 from openlinx.output.diagnostics import Diagnostic, OpenLinxError
 from openlinx.store.claim import claim_writer
 from openlinx.store.connections import (
+    READER_BUSY_SECONDS,
     WRITER_BUSY_SECONDS,
     busy_error,
     is_busy,
@@ -186,7 +187,7 @@ def write_control(selected: CrawlFile, at: datetime, pid: int) -> StopWrite:
 
 
 def read_stop_state(
-    selected: CrawlFile, *, busy_seconds: float = 0, run_id: int | None = None
+    selected: CrawlFile, *, busy_seconds: float = READER_BUSY_SECONDS, run_id: int | None = None
 ) -> tuple[CrawlState, StopReason | None]:
     """Read the addressed run's result if another run has already taken its place."""
     with reading_selected(selected, busy_seconds=busy_seconds) as connection:
@@ -212,8 +213,9 @@ def read_stop_state(
 
 def observe_stop(selected: CrawlFile, run_id: int | None) -> tuple[CrawlState, StopReason | None]:
     """Observe the addressed run and recover it if its writer claim is free."""
+    # Only the poll has another tick. Resume needs a normal reader's wait for the WAL.
     try:
-        state, reason = read_stop_state(selected, run_id=run_id)
+        state, reason = read_stop_state(selected, run_id=run_id, busy_seconds=0)
     except DBAPIError as error:
         # Selection already verified the Crawl ID and file. A dead owner may have
         # left a journal whose rollback needs the addressed run's claim.
@@ -221,13 +223,13 @@ def observe_stop(selected: CrawlFile, run_id: int | None) -> tuple[CrawlState, S
             raise
         if not check_writer(selected, run_id=run_id, busy_seconds=0):
             raise busy_error(selected.path, "checking the stop request", 0, error) from error
-        return read_stop_state(selected, run_id=run_id)
+        return read_stop_state(selected, run_id=run_id, busy_seconds=0)
     if (
         state == "running"
         and run_id is not None
         and check_writer(selected, run_id=run_id, busy_seconds=0)
     ):
-        return read_stop_state(selected, run_id=run_id)
+        return read_stop_state(selected, run_id=run_id, busy_seconds=0)
     return state, reason
 
 

@@ -45,8 +45,9 @@ WorkspaceOpt = Annotated[
     typer.Option(
         "--workspace",
         # Symbolic, not the real home path, so the self-description is the same on every OS.
-        help="The Workspace folder. Without it, the nearest folder upwards that holds "
-        f"{DATA_DIR_NAME}/ or {SETTINGS_FILE_NAME}, else the global Workspace {GLOBAL_DATA_DIR}.",
+        help="The Workspace folder. With neither Workspace flag, use the nearest named "
+        f"Workspace or folder with {DATA_DIR_NAME}/ or {SETTINGS_FILE_NAME}. "
+        f"Fall back to the global Workspace {GLOBAL_DATA_DIR}.",
     ),
     GLOBAL,
 ]

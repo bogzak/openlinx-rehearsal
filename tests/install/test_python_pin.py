@@ -12,7 +12,7 @@ from packaging.specifiers import SpecifierSet
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_installers_use_the_release_python_within_the_supported_range() -> None:
+def test_pins_agree() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     python = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
     assert python == "3.14"
@@ -35,7 +35,7 @@ def test_installers_use_the_release_python_within_the_supported_range() -> None:
 
 
 @pytest.mark.slow
-def test_wheel_declares_the_supported_python_range(wheel: Path) -> None:
+def test_wheel_metadata(wheel: Path) -> None:
     with ZipFile(wheel) as archive:
         (name,) = [entry for entry in archive.namelist() if entry.endswith(".dist-info/METADATA")]
         metadata = BytesHeaderParser().parsebytes(archive.read(name))

@@ -1,4 +1,4 @@
-> **Draft** — re-grounded against the code with `/opsx:update` before this change starts; `Green:` names are hints, not requirements.
+> Names under `Green:` are suggestions.
 
 Each implementation task below is **one red → green slice** for one scenario, or for a trivial pair. Scenarios are named `Requirement › Scenario`, as in `specs/`.
 1. Write the test at the named seam (docs/testing.md), with the literal expected values from the spec, and watch it fail for the right reason.
@@ -18,19 +18,24 @@ Every group ends with a docs task and a review task.
 
 ## v0.1 release acceptance
 
-The checked items below record local contract coverage and documentation. Run the focused commands from the repository root with `uv run --locked pytest <paths> --no-cov`. Record native results against the integrated revision in the CI matrix. Historical three-OS evidence for the Issues smoke test and the SQL BOM test is recorded in [Development state](../../../docs/development-state.md#release-checkpoint).
+[CI run 52042882507](https://github.com/openlinx/openlinx/actions/runs/52042882507)
+used workflow `81328396` to test source `ea85c11e`. All nine full
+suites passed on Windows, macOS and Linux with Python 3.12–3.14, including
+`scripts/check.py` with Node and OpenSpec on Linux. The results and the
+Standards and Spec reviews for 6.4 and 8.6 cover only that source.
+Later candidates need their own checks.
 
 Independent Standards and Spec reviews on tree `f4dec300` closed 1.15, 2.12, 3.25, 4.12, 5.27 and 7.16. The Spec review checked 41 public CLI invocations against a saved Crawl, including SQL parity and an unchanged SQLite dump. The Standards follow-up updated the Store documentation and added the `pages --help` startup guard.
 
-| Open task | Verification on the integrated candidate | Recorded result |
+| Task | Checks on `ea85c11e` | Passed |
 |---|---|---|
-| 1.13 | Run `tests/cli/test_issue_crawl.py::test_issues_of_a_fixture_crawl_on_every_os` on Windows, macOS and Linux. | Linux focused pass. Windows and macOS results pending. |
-| 3.22 | Run `tests/cli/test_encoding.py::test_non_ascii_title_on_a_windows_console` in the Windows job. It sets CP1251 and decodes `pages` stdout as UTF-8. | Skipped as expected on Linux. Windows result pending. |
-| 3.23 | Run `tests/cli/test_encoding.py::test_non_ascii_where_literal_passes_through_the_command_line` in the Windows job. | Linux subprocess pass. Windows result pending. |
-| 5.25 | Run `tests/query/test_summary.py::test_summary_of_reference_crawl` on Windows, macOS and Linux. It compares the CLI output with hand-written expected values. | Linux focused pass. Windows and macOS results pending. |
-| 6.4 | Run `tests/cli/test_issue_crawl.py::test_issues_cursor_distinguishes_membership_from_inlink_key_changes` and `tests/query/test_issue_detail.py`. Attach the group 6 full gate receipt. | Linux focused pass. Independent group 6 review accepted. Full gate queued. |
-| 7.14 | Run `tests/cli/test_sql.py::test_query_file_with_a_byte_order_mark_on_windows` in the Windows job. | Linux subprocess pass. Windows result pending. |
-| 8.6 | Review all v0.1 Query requirements, including `tests/cli/test_query_contract.py` and the command list in `tests/cli/test_commands.py`. Run `uv run --locked scripts/check.py` with Node and OpenSpec available, and record the full CI matrix on the integrated revision. | Linux focused pass. Independent Standards and Spec reviews complete. Full gate and native matrix on the integrated revision pending. |
+| 1.13 | `tests/cli/test_issue_crawl.py::test_issues_of_a_fixture_crawl_on_every_os` | 9/9 |
+| 3.22 | `tests/cli/test_encoding.py::test_non_ascii_title_on_a_windows_console` | 3/3 |
+| 3.23 | `tests/cli/test_encoding.py::test_non_ascii_where_literal_passes_through_the_command_line` | 3/3 |
+| 5.25 | `tests/query/test_summary.py::test_summary_of_reference_crawl` | 9/9 |
+| 6.4 | `tests/cli/test_issue_crawl.py::test_issues_cursor_distinguishes_membership_from_inlink_key_changes` and `tests/query/test_issue_detail.py` | 180/180 |
+| 7.14 | `tests/cli/test_sql.py::test_query_file_with_a_byte_order_mark_on_windows` | 3/3 |
+| 8.6 | `tests/cli/test_query_contract.py` and `tests/cli/test_commands.py` | 378/378 |
 
 Release qualification also requires the integrated 10,000-Page HTTP comparison, including live Issues reads, and the separate 20,000-Page Writer check. Those results are tracked by [026](../026-add-parse-pool/tasks.md) and [030](../030-add-page-data/tasks.md). The full 500,000-URL runs and worker-count tuning follow v0.1.
 
@@ -48,7 +53,7 @@ Release qualification also requires the integrated 10,000-Page HTTP comparison, 
 - [x] 1.10 Drive `Issue detail › The reproducing query of the Rule` (Services): `reproduce_sql` in `rule`. Verify: red → green; one commit.
 - [x] 1.11 Drive `Issue detail › Detail of an Affected URL` (Services). Verify: red → green; one commit.
 - [x] 1.12 Drive `Issue detail › Unknown rule id` (CLI): 040's `rule_not_found`, checked against the Crawl's `rules` table, with `details.suggestions` from it (design D14). Verify: red → green; one commit.
-- [ ] 1.13 Drive `Issue list › Issues of a fixture Crawl on every OS` (CLI and 3, real subprocesses on the Windows, macOS and Linux CI jobs, through `run_cli_process`), after `040`'s group 4 (`internal-4xx` and `title-missing` with their queries) and `030`'s group 2 (the title columns): add the `/e2e/` fixture pages, with `/e2e/gone` a `Status(404)` route; `linx crawl` then `linx issues`. This is the thin slice's end-to-end test. Verify: red → green on all three OSes.
+- [x] 1.13 Drive `Issue list › Issues of a fixture Crawl on every OS` (CLI and 3, real subprocesses on the Windows, macOS and Linux CI jobs, through `run_cli_process`), after `040`'s group 4 (`internal-4xx` and `title-missing` with their queries) and `030`'s group 2 (the title columns): add the `/e2e/` fixture pages, with `/e2e/gone` a `Status(404)` route; `linx crawl` then `linx issues`. This is the thin slice's end-to-end test. Verify: red → green on all three OSes.
 - [x] 1.14 Docs: in `docs/querying.md`, document `linx issues` and `linx issues <rule-id>`: the order, the filters, `affected_count`, `detail`, `reproduce_sql`, and that a `running`, `failed` or `interrupted` Crawl's Issues are computed live on every call. Until group 6, Affected URLs come in `url` order. Verify: every flag is documented.
 - [x] 1.15 Review: run the code-review skill on group 1's commits, then refactor with the whole suite green. Verify: suite green; one commit.
 - [x] 1.16 Check continuation of a running Crawl's Issue list with a real Writer and CLI. Reject a changed order or membership, retain a cursor when only counts change, and document how to restart the list. Verify the failing case and the fix, then run the [checks due for this change](../../../CONTRIBUTING.md#checks) before committing.
@@ -98,8 +103,8 @@ Release qualification also requires the integrated 10,000-Page HTTP comparison, 
 - [x] 3.20 Drive `Sorting › Paging is stable while the Crawl writes` (Services, with rows added through the store API between pages). Verify: red → green; one commit.
 - [x] 3.20a Drive `Sorting › Inlink recalculation requires restarting a derived sort` (Services and CLI). Verify: red → green across a committed batch and the real post-Crawl pass, with insert-only and historical-file coverage; one commit.
 - [x] 3.21 Drive `Cursors are bound to the query › A cursor is reused with another filter` (CLI): pass the Crawl, `--where` and `--sort` to 010's cursor binding. Verify: red → green; one commit.
-- [ ] 3.22 Drive `Page listing › Non-ASCII titles on the Windows console` (CLI, real subprocess, Windows-only). Verify: red → green on the Windows CI job.
-- [ ] 3.23 Drive `Where filter language › Non-ASCII literal passed on the Windows command line` (CLI, real subprocess, Windows-only). Verify: red → green on the Windows CI job.
+- [x] 3.22 Drive `Page listing › Non-ASCII titles on the Windows console` (CLI, real subprocess, Windows-only). Verify: red → green on the Windows CI job.
+- [x] 3.23 Drive `Where filter language › Non-ASCII literal passed on the Windows command line` (CLI, real subprocess, Windows-only). Verify: red → green on the Windows CI job.
 - [x] 3.24 Docs: in `docs/querying.md`, document `linx pages`: the default fields, `--fields all`, the `--sort` syntax (with `--sort=-col` for shells that read a leading `-` as a flag), and paging, with what is served by `pages_address` and what scans (design D15). Verify: every flag of `pages` is documented.
 - [x] 3.25 Review: run the code-review skill on group 3's commits, then refactor with the whole suite green. Verify: suite green; one commit.
 
@@ -145,7 +150,7 @@ Release qualification also requires the integrated 10,000-Page HTTP comparison, 
 - [x] 5.22 Drive the pair `Summary JSON contract › Top-level members` and `› Summary version` (CLI). Verify: red → green; one commit.
 - [x] 5.23 Drive `Summary for people › Table output` (CLI). Verify: red → green; one commit.
 - [x] 5.24 Drive `Summary for people › CSV is refused` (CLI). Verify: red → green; one commit.
-- [ ] 5.25 Drive `Summary JSON contract › Contract on the fixture site` (3+6 and CLI): add the reference pages to the fixture site and hand-write the expected summary JSON, with no generated snapshot. Verify: red → green on all three OSes.
+- [x] 5.25 Drive `Summary JSON contract › Contract on the fixture site` (3+6 and CLI): add the reference pages to the fixture site and hand-write the expected summary JSON, with no generated snapshot. Verify: red → green on all three OSes.
 - [x] 5.26 Docs: write `docs/contracts/summary.md`: every member, its type and meaning, the `summary_version` rule, a full example, the mapping to Screaming Frog's Overview (design D16), the note that `status` is the cheap progress reading of a running Crawl (design D17), and the note that the Report (070) uses this model. Verify: the example decodes into `SummaryModel` in a doc test.
 - [x] 5.27 Review: run the code-review skill on group 5's commits, then refactor with the whole suite green. Verify: suite green; one commit.
 
@@ -154,7 +159,7 @@ Release qualification also requires the integrated 10,000-Page HTTP comparison, 
 - [x] 6.1 Drive `Issue detail › Most-linked Affected URLs first` (Services), once `030`'s inlink columns exist. Verify: red → green; one commit.
 - [x] 6.2 Drive `Issue detail › Page columns for Affected URLs` (Services), reusing `--where` and `--sort` from groups 1 and 3. Verify: red → green; one commit.
 - [x] 6.3 Docs: in `docs/querying.md`, document the default order by Unique Inlinks, and the page columns of Affected URLs. Verify: every flag of `issues <rule-id>` is documented.
-- [ ] 6.4 Review: run the code-review skill on group 6's commits, then refactor with affected checks green. Resolve or record findings.
+- [x] 6.4 Review: run the code-review skill on group 6's commits, then refactor with affected checks green. Resolve or record findings.
 
 ## 7. `sql` (seams 6: Store contract, 1: CLI)
 
@@ -173,7 +178,7 @@ Release qualification also requires the integrated 10,000-Page HTTP comparison, 
 - [x] 7.12 Drive `SQL errors, timeout and query files › Timeout` (CLI): the progress-handler timeout. Verify: red → green; one commit.
 - [x] 7.12a Drive `SQL errors, timeout and query files › Zero timeout preserves earlier query errors` (CLI). Verify: an immediate timeout before SQLite evaluates the query fails the unknown-column case.
 - [x] 7.13 Drive `SQL errors, timeout and query files › Query given twice` (CLI). Verify: red → green; distinguish both sources from a missing source, accepting equivalent diagnostic wording; one commit.
-- [ ] 7.14 Drive `SQL errors, timeout and query files › Query file with a byte-order mark on Windows` (CLI, real subprocess, Windows-only). Verify: red → green on the Windows CI job.
+- [x] 7.14 Drive `SQL errors, timeout and query files › Query file with a byte-order mark on Windows` (CLI, real subprocess, Windows-only). Verify: red → green on the Windows CI job.
 - [x] 7.15 Docs: in `docs/querying.md`, document `linx sql`: what is refused and why, the result shape including BLOB and infinite REAL values, `--limit`, `--timeout`, `--file`, and a pointer to `linx schema`. Verify: every refused statement class is listed.
 - [x] 7.16 Review: run the code-review skill on group 7's commits, then refactor with the whole suite green. Verify: suite green; one commit.
 
@@ -184,7 +189,7 @@ Release qualification also requires the integrated 10,000-Page HTTP comparison, 
 - [x] 8.3 Drive `Query Commands are self-described › Output kinds` (CLI). Verify: red → green; one commit.
 - [x] 8.4 Drive `Query Commands are self-described › The diagnostic codes of sql are listed` (CLI). Verify: red → green; one commit.
 - [x] 8.5 Docs: add the query Commands to the README command overview, and link `docs/querying.md` and `docs/contracts/summary.md`. Verify: links resolve.
-- [ ] 8.6 Review: run the code-review skill on group 8's commits and on the v0.1 part of the change against its specs, then refactor with affected checks green. Verify: suite green on Windows, macOS and Linux.
+- [x] 8.6 Review: run the code-review skill on group 8's commits and on the v0.1 part of the change against its specs, then refactor with affected checks green. Verify: suite green on Windows, macOS and Linux.
 
 ## 9. (v0.2) The rest of the `--where` language (seam 4: Pure-logic)
 

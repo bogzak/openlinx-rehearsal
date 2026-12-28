@@ -121,12 +121,18 @@ def managed_mode(path: Path, *, skip_link: bool = False) -> int:
     except FileNotFoundError:
         return 0
     except OSError as error:
-        raise OpenLinxError(
-            WORKSPACE_NOT_WRITABLE,
-            f"Cannot safely access the Workspace path {path}.",
-            details={"path": str(path), "error": errno.errorcode.get(error.errno or 0)},
-        ) from error
+        raise _unsafe_path(path, error) from error
     return info.st_mode
+
+
+def _unsafe_path(path: Path, error: OSError) -> OpenLinxError:
+    # Windows also assigns ELOOP's number to the Winsock name WSAELOOP.
+    code = "ELOOP" if error.errno == errno.ELOOP else errno.errorcode.get(error.errno or 0)
+    return OpenLinxError(
+        WORKSPACE_NOT_WRITABLE,
+        f"Cannot safely access the Workspace path {path}.",
+        details={"path": str(path), "error": code},
+    )
 
 
 def effective_settings_file(workspace: Workspace) -> Path:
@@ -172,22 +178,89 @@ def _marker_mode(path: Path) -> int:
         return 0
 
 
-def _resolve_paths(path: Path, home: Path) -> tuple[Path, Path]:
-    # Resolve external aliases before inspecting their children. Resolving
-    # the whole path first could hide a second link inside a managed folder.
-    home = home.resolve()
+def _path_root(path: Path) -> Path:
+    # Compare against the resolved home even if POSIX preserved two leading
+    # slashes or Windows readlink returned an extended drive or share name.
+    if path.anchor == "//":
+        return Path("/")
+    if path.drive.upper().startswith("\\\\?\\UNC\\"):
+        return Path("\\\\" + path.anchor[8:])
+    if path.drive.startswith("\\\\?\\") and path.drive.endswith(":"):
+        return Path(path.anchor[4:])
+    return Path(path.anchor)
+
+
+def _same_entry(path: Path, expected: Path) -> bool:
+    # POSIX path comparisons are case sensitive even when the volume is not.
+    # Compare the entries themselves before deciding whether a link is external.
+    if path == expected:
+        return True
+    # A share root has no basename even when it exposes a named folder.
+    root_alias = path.drive != expected.drive and not (path.name and expected.name)
+    if not root_alias and path.name.casefold() != expected.name.casefold():
+        return False
+    try:
+        return os.path.samestat(path.lstat(), expected.lstat())
+    except FileNotFoundError:
+        return False
+    except OSError as error:
+        raise _unsafe_path(path, error) from error
+
+
+def _managed_spelling(path: Path, home: Path) -> tuple[Path, Path]:
     data = home / DATA_DIR_NAME
+    if path.parent == home:
+        expected = data
+    elif path.parent == data:
+        expected = data / "workspaces"
+    elif path.parent == data / "workspaces":
+        expected = path.with_name(path.name.lower())
+    else:
+        expected = home
+    if not _same_entry(path, expected):
+        return path, home
+    if expected == home and path.drive != home.drive:
+        # A share can reach the same home as a local drive. Keep the UNC path for
+        # the Store's journal choice and check managed links under that spelling.
+        return path, path
+    return expected, home
+
+
+def _external_link(path: Path) -> bool:
+    # Path.is_symlink() can hide access errors. Only missing paths are safe to create.
+    try:
+        return S_ISLNK(path.lstat().st_mode) or path.is_junction()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError as error:
+        raise _unsafe_path(path, error) from error
+
+
+def _resolve_paths(path: Path, home: Path) -> tuple[Path, Path]:
+    home = home.resolve()
     absolute = path.absolute()
-    current = Path(absolute.anchor)
-    for name in absolute.parts[1:]:
+    current, home = _managed_spelling(_path_root(absolute), home)
+    pending = list(reversed(absolute.parts[1:]))
+    # Bound expansion even when a link points back to itself with more components.
+    links_left = 40
+    while pending:
+        name = pending.pop()
         if name == "..":
             current = current.parent
             continue
-        current /= name
-        if current.is_relative_to(data):
+        current, home = _managed_spelling(current / name, home)
+        if current.is_relative_to(home / DATA_DIR_NAME) or not links_left:
             managed_mode(current)
-        elif current.is_symlink() or current.is_junction():
-            current = current.resolve()
+        elif _external_link(current):
+            # Check every component of the target. resolve() here would also
+            # follow a second link inside a managed Workspace.
+            try:
+                target = current.parent / current.readlink()
+            except OSError as error:
+                raise _unsafe_path(current, error) from error
+            current, home = _managed_spelling(_path_root(target), home)
+            pending.extend(reversed(target.parts[1:]))
+            links_left -= 1
     return current.resolve(), home
 
 
@@ -209,13 +282,13 @@ def recovery_workspace(
 
     # Selecting the global data directory as a local Workspace would put
     # secrets in the file inherited by every site without its own settings.
-    if workspace.settings_file == _global(home.resolve()).settings_file:
-        return None
     try:
+        if _same_entry(workspace.settings_file.parent, home.resolve() / DATA_DIR_NAME):
+            return None
         info = workspace.settings_file.lstat()
     except FileNotFoundError:
         return workspace
-    except OSError:
+    except (OSError, OpenLinxError):
         return None
     return workspace if S_ISREG(info.st_mode) and info.st_nlink == 1 else None
 
@@ -230,7 +303,9 @@ def target_workspace(*, cwd: Path, flag: Path | None, home: Path) -> Workspace:
 
 def enclosing_workspace(workspace: Workspace, home: Path) -> Workspace | None:
     home = home.resolve()
-    if workspace.is_managed or home not in workspace.root.parents:
+    if workspace.is_managed or not any(
+        _same_entry(folder, home) for folder in workspace.root.parents
+    ):
         return None
     parent = resolve_workspace(cwd=workspace.root.parent, flag=None, home=home)
     return None if parent.is_global else parent

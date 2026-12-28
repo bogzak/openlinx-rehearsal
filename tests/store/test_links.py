@@ -400,6 +400,7 @@ def _run_until_gate(path: Path, signal: PipeConnection, phase: str) -> None:
         _run_inlinks(writer, clock)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("phase", ["calculation", "publication"])
 def test_exit_before_inlinks_commit_keeps_the_result_until_the_same_store_is_rerun(
     temp_workspace: TempWorkspace,

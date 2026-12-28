@@ -57,7 +57,9 @@ The search SHALL stop at the home folder. A search that reaches the home folder 
 
 The home folder is never a local Workspace. `--workspace` naming the home folder SHALL select the global Workspace, whose settings file is `H/.openlinx/openlinx.toml`. A file `H/openlinx.toml` SHALL never be read.
 
-When the `--workspace` folder does not exist, the Command SHALL fail with the error code `workspace_not_found`. `linx init` is the exception: it creates the folder.
+When the `--workspace` folder does not exist, `linx init` SHALL create it.
+`linx doctor` SHALL check whether it could be created without creating it.
+Other Commands SHALL fail with the error code `workspace_not_found`.
 
 An explicit path to a named root SHALL find the same Workspace as its name.
 Only `init` and `crawl` MAY create a missing named Workspace supplied by name.
@@ -103,7 +105,7 @@ SHALL select the name before settings are loaded. This applies also to
 - **THEN** `example.level` is `"low"`
 
 #### Scenario: Missing --workspace folder
-- **WHEN** the Workspace is resolved with `--workspace H/missing`, and `H/missing` does not exist
+- **WHEN** the Workspace is resolved for a read with `--workspace H/missing`, and `H/missing` does not exist
 - **THEN** resolution fails with the error code `workspace_not_found`
 
 #### Scenario: Forward slashes on Windows

@@ -100,6 +100,42 @@ def test_html_is_decoded_by_the_first_source_that_applies(
     assert (decoded.text, decoded.encoding) == expected
 
 
+@pytest.mark.parametrize(
+    "opening",
+    ["<svg><title/></svg>", '<SVG><style id="a" /></SVG>', "<svg><svg/><script/></svg>"],
+)
+def test_a_self_closing_svg_element_does_not_hide_the_html_charset(opening: str) -> None:
+    html = opening + "<meta charset=windows-1251><p>Привет</p>"
+
+    decoded = decode_html(html.encode("cp1251"), None)
+
+    assert (decoded.text, decoded.encoding) == (html, "windows-1251")
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("<svg></svg>", ""),
+        ("<svg/>", ""),
+        ("<svg><foreignObject>", "</foreignObject></svg>"),
+        ("<math><mtext>", "</mtext></math>"),
+    ],
+)
+def test_a_slash_does_not_close_an_html_script_near_foreign_content(
+    before: str, after: str
+) -> None:
+    html = (
+        before
+        + "<script/><meta charset=koi8-r></script>"
+        + after
+        + "<meta charset=windows-1251><p>Привет</p>"
+    )
+
+    decoded = decode_html(html.encode("cp1251"), None)
+
+    assert (decoded.text, decoded.encoding) == (html, "windows-1251")
+
+
 @pytest.mark.parametrize("element", ["script", "style", "title", "textarea"])
 def test_text_that_looks_like_a_meta_element_does_not_hide_a_later_declaration(
     element: str,

@@ -32,6 +32,16 @@ def test_ipv6_names_on_windows(temp_workspace: TempWorkspace) -> None:
     assert file.name == "ipv6~2001-db8--1-20260927-140312-k3f9.sqlite"
 
 
+@pytest.mark.parametrize("host", ["::ffff:127.0.0.1", "::ffff:7f00:1"])
+def test_ipv4_mapped_ipv6_names_in_the_global_workspace(
+    temp_workspace: TempWorkspace, host: str
+) -> None:
+    file = _created_path(temp_workspace, f"http://[{host}]:8080/")
+
+    root = temp_workspace.home / ".openlinx" / "workspaces" / "ipv6~--ffff-127.0.0.1"
+    assert file == root / "crawls" / "ipv6~--ffff-127.0.0.1-20260927-140312-k3f9.sqlite"
+
+
 @pytest.mark.parametrize(
     ("host", "expected"),
     [

@@ -15,6 +15,6 @@ schema: SchemaDescription, describe_schema.
 schema_doc: render_tables.
 settings: default_tables.
 skill: InstallRequest, install_skill.
-status: show_status.
+status: eta_is_lower_bound, eta_seconds, show_status.
 workspace: InitRequest, init_workspace.
 """
