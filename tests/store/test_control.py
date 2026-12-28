@@ -24,6 +24,7 @@ from tests.support.clock import FakeClock
 from tests.support.crawls import create_any_crawl, query
 from tests.support.permissions import read_only_file
 from tests.support.sqlite_crash import leave_hot_journal
+from tests.support.sqlite_faults import shm_held
 from tests.support.workspace import TempWorkspace
 from tests.support.writer import replay_now
 
@@ -413,6 +414,20 @@ def test_control_rejects_a_replacement_file_with_the_same_crawl_id(
     with pytest.raises(OpenLinxError) as read:
         pending_stop_request(crawl_file, after=0)
     assert read.value.code == "crawl_not_writable"
+
+
+def test_a_stop_poll_leaves_a_busy_wal_for_the_next_tick(
+    temp_workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from openlinx.store.control import observe_stop
+
+    crawl_file = create_any_crawl(temp_workspace, journal_setting="wal")
+    with claim_writer(crawl_file):
+        shm_held(monkeypatch, opens=1)
+        with pytest.raises(OpenLinxError) as busy:
+            observe_stop(crawl_file, run_id=1)
+        assert busy.value.code == "crawl_busy"
+        assert observe_stop(crawl_file, run_id=1) == ("running", None)
 
 
 def test_control_checks_again_on_the_next_tick_when_the_store_is_busy(
