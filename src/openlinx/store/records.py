@@ -12,6 +12,7 @@ from openlinx.output.diagnostics import Diagnostic
 from openlinx.store.ids import crawl_log_path
 from openlinx.store.rows import HandlerRows
 from openlinx.workspace.discovery import Workspace
+from openlinx.workspace.names import seed_label, supplied_name
 from openlinx.workspace.tables import SecretPolicy, SecretSettings
 
 type CrawlMode = Literal["links", "list", "sitemap"]
@@ -261,6 +262,13 @@ class NewCrawl:
     rules: Sequence[RuleRow]
     section_crawl: bool
     settings_file: Path | None = None
+    crawl_name: str | None = None
+
+    @property
+    def file_label(self) -> str:
+        if self.crawl_name is not None:
+            return supplied_name(self.crawl_name, "--crawl-name")
+        return seed_label(self.seeds[0])
 
 
 @dataclass(frozen=True)
@@ -272,11 +280,14 @@ class CrawlFileIdentity:
     inode: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class CrawlFile:
     id: str
     path: Path
-    identity: CrawlFileIdentity | None = field(default=None, compare=False, kw_only=True)
+    identity: CrawlFileIdentity | None = field(default=None, compare=False)
+    # A copy shares its id with the original. Follow-up Commands need the user's selection.
+    by_path: bool = field(default=False, compare=False)
+    workspace_root: Path | None = field(default=None, compare=False)
 
     @property
     def log_path(self) -> Path:

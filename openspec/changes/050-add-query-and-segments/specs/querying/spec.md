@@ -167,7 +167,7 @@ The `issues` member SHALL be `{total, by_type_priority, top}`:
 - **THEN** `health_score` is `{"score": null, "internal_pages": 0, "affected_pages": 0}`
 
 #### Scenario: Issue counts by Issue Type and Priority
-- **WHEN** a Crawl has the Issues `title-missing` (Issue Type issue, Priority high, `affected_count` 4), `h1-missing` (issue, high, 2) and `meta-description-too-long` (opportunity, low, 7)
+- **WHEN** a Crawl has the Issues `title-missing` (Issue Type issue, Priority high, `affected_count` 4), `internal-4xx` (issue, high, 2) and `meta-description-too-long` (opportunity, low, 7)
 - **THEN** `issues.total` is `3`, and the `[issues, affected_count]` pairs of the nine `issues.by_type_priority` cells, in cell order, are `[2, 6]`, `[0, 0]`, `[0, 0]`, `[0, 0]`, `[0, 0]`, `[0, 0]`, `[0, 0]`, `[0, 0]` and `[1, 7]`
 
 #### Scenario: Top Issues
@@ -516,7 +516,7 @@ The given URL SHALL be normalised with the URL normalisation of `020-add-crawl-c
 - **THEN** `redirect_chain` is `[]`
 
 #### Scenario: Issues of the URL
-- **WHEN** `https://example.com/a` is an Affected URL of the Issues `h1-missing` (issue, high) and `meta-description-too-long` (opportunity, low)
+- **WHEN** `https://example.com/a` is an Affected URL of the Issues `h1-missing` (warning, medium) and `meta-description-too-long` (opportunity, low)
 - **AND** `linx page https://example.com/a` runs
 - **THEN** the `rule_id` values of `issues` are `h1-missing` and `meta-description-too-long`, in that order
 
@@ -775,6 +775,11 @@ A query that SQLite rejects SHALL fail with the error code `sql_error`, and the 
 #### Scenario: Timeout
 - **WHEN** `linx sql --timeout 1 "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n"` runs
 - **THEN** the exit code is 1, and the error has the code `sql_timeout`
+
+#### Scenario: Zero timeout preserves earlier query errors
+- **WHEN** `linx sql "SELECT 1" --timeout 0` runs on a valid Crawl
+- **THEN** the exit code is 1 with `sql_timeout` and no result
+- **AND** if SQLite rejects `SELECT no_such_result_column FROM crawl` before the timeout interrupts it, the exit code is 2 with `sql_error`, the unknown-column message and no result
 
 #### Scenario: Query file with a byte-order mark on Windows
 - **WHEN** on Windows, a file `q.sql` holds a UTF-8 byte-order mark followed by `SELECT 'Привет' AS t`

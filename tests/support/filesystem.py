@@ -1,4 +1,4 @@
-"""Schedule changes to real files immediately before a filesystem open."""
+"""Exercise real filesystem paths and schedule changes before an open."""
 
 import sys
 from collections.abc import Callable, Iterator
@@ -8,9 +8,14 @@ from pathlib import Path
 import pytest
 
 
-def file_symlink(link: Path, target: str) -> None:
+def windows_share(folder: Path) -> Path:
+    """Reach a local folder through the machine's own administrative share."""
+    return Path(rf"\\localhost\{folder.drive[0]}$") / folder.relative_to(folder.anchor)
+
+
+def file_symlink(link: Path, target: str, *, directory: bool = False) -> None:
     try:
-        link.symlink_to(target)
+        link.symlink_to(target, target_is_directory=directory)
     except OSError as error:
         if sys.platform == "win32" and getattr(error, "winerror", None) == 1314:
             pytest.skip("Windows denied file symlink creation (ERROR_PRIVILEGE_NOT_HELD)")

@@ -6,7 +6,7 @@ from typing import Annotated, Any
 import typer
 
 from openlinx.cli.meta import Example, command_meta
-from openlinx.cli.options import GLOBAL, FormatOpt
+from openlinx.cli.options import GLOBAL, FormatOpt, WorkspaceNameOpt, workspace_path
 from openlinx.cli.runner import Invocation
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.writer import Format
@@ -36,14 +36,19 @@ InitWorkspaceOpt = Annotated[
 def init(
     ctx: typer.Context,
     workspace_dir: InitWorkspaceOpt = None,
+    workspace_name: WorkspaceNameOpt = None,
     output_format: FormatOpt = Format.JSON,
 ) -> dict[str, Any]:
-    """Make the current folder, or the --workspace folder, a Workspace.
+    """Initialise the current folder, a chosen folder or a named Workspace.
 
     Creates only what is missing: the data folder with its .gitignore and crawls folder, and a
     commented settings file. It never changes an existing file, and it checks an existing
     settings file first.
     """
     invocation: Invocation = ctx.obj
-    request = InitRequest(cwd=Path.cwd(), home=Path.home(), workspace=workspace_dir)
+    request = InitRequest(
+        cwd=Path.cwd(),
+        home=Path.home(),
+        workspace=workspace_path(workspace_dir, workspace_name, create=True),
+    )
     return init_workspace(request, invocation.reporter, invocation.settings_tables).to_json()

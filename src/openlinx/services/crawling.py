@@ -149,11 +149,14 @@ def start_crawl(
         plan.seed, is_internal=decision.is_internal, in_scope=decision.in_scope
     )
     with create_crawl_with_admission(
-        plan.new_crawl, clock, log, seed=write_seed, chosen_id=chosen_id, reserved_at=reserved_at
+        plan.new_crawl, clock, seed=write_seed, chosen_id=chosen_id, reserved_at=reserved_at
     ) as (
         crawl_file,
         admission,
+        journal_warning,
     ):
+        if plan.workspace_explicit:
+            crawl_file = replace(crawl_file, workspace_root=plan.new_crawl.workspace.root)
         crawl = _Crawl(
             plan=planned,
             crawl_file=crawl_file,
@@ -166,6 +169,7 @@ def start_crawl(
             stop=stop or StopSignal(),
             stop_after=0,
             admission=admission,
+            journal_warning=journal_warning,
             started=started,
         )
         return _crawled(crawl)
@@ -269,6 +273,7 @@ class _Crawl:
     admission: RunAdmission | None
     started: float
     launch: RunLaunch = field(default_factory=RunLaunch)
+    journal_warning: Diagnostic | None = None
 
     @property
     def run_id(self) -> int | None:
@@ -505,6 +510,8 @@ async def _crawl_context(crawl: _Crawl) -> AsyncIterator[CrawlContext]:
             crawl_file=str(crawl_file.path),
             parse_workers=executor.workers,
         )
+        if crawl.journal_warning is not None:
+            crawl.log.warn(crawl.journal_warning)
         # Opening and closing the writer block, so they run off the event loop.
         with clock.off_loop():
             # The run can claim an origin per URL; its temporary SQLite store may spill to disk.

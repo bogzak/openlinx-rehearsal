@@ -93,7 +93,7 @@ def test_the_flag_wins(temp_workspace: TempWorkspace) -> None:
     assert workspace.root == work / "b"
 
 
-def test_the_home_folder_given_with_workspace_is_the_global_workspace(
+def test_the_home_folder_given_with_workspace(
     temp_workspace: TempWorkspace,
 ) -> None:
     home = temp_workspace.home
@@ -107,7 +107,7 @@ def test_the_home_folder_given_with_workspace_is_the_global_workspace(
     )
 
 
-def test_missing_workspace_folder_is_workspace_not_found(temp_workspace: TempWorkspace) -> None:
+def test_missing_workspace_folder(temp_workspace: TempWorkspace) -> None:
     home = temp_workspace.home
 
     with pytest.raises(OpenLinxError) as raised:

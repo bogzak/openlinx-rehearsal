@@ -865,16 +865,23 @@ Submitted units follow the order, atomicity and commit rules of the transactiona
 
 ### Requirement: The writer's connection settings
 
-**In short:** the writer's connection uses fixed memory and cache settings, while creating and reading a crawl file keep SQLite's defaults.
+**In short:** a Crawl can spill temporary tables to disk. The standalone Writer defaults to in-memory temporary storage. Both use the same page cache limit.
 
-The writer's connection SHALL keep temporary tables and indexes in memory, and SHALL use a page cache of 64 MiB. In `wal` mode it SHALL also use memory-mapped I/O for up to 256 MiB of the crawl file; in `delete` mode it SHALL use none. No setting changes these values. Creating a crawl file and reading it SHALL keep SQLite's defaults. The durability scenarios of the transactional writer SHALL hold with them, on Windows too.
+The Writer running a Crawl SHALL use `temp_store = FILE` so temporary tables and indexes for origin claims and staged Inlinks can spill to disk. The standalone Writer SHALL default to `temp_store = MEMORY`, as used by the Store benchmark.
+
+Both SHALL use a page cache of up to 64 MiB. In `wal` mode they SHALL also use memory-mapped I/O for up to 256 MiB of the Crawl file. In `delete` mode they SHALL use none. No user setting changes these limits. Creating a Crawl file and reading it SHALL keep SQLite's defaults. The durability scenarios of the transactional Writer SHALL hold with them, on Windows too.
+
+#### Scenario: A Crawl can spill temporary tables to disk
+- **WHEN** a post-crawl Pass reads `PRAGMA temp_store`, `PRAGMA cache_size` and `PRAGMA mmap_size` on the Crawl's Writer
+- **THEN** they are `1`, `-65536` and `268435456` in `wal` mode
+- **AND** they are `1`, `-65536` and `0` in `delete` mode
 
 #### Scenario: The writer's connection settings in WAL mode
-- **WHEN** a unit of the writer of a crawl file in `wal` mode reads `PRAGMA temp_store`, `PRAGMA cache_size` and `PRAGMA mmap_size`
+- **WHEN** a unit of the standalone Writer with default temporary storage in `wal` mode reads `PRAGMA temp_store`, `PRAGMA cache_size` and `PRAGMA mmap_size`
 - **THEN** they are `2`, `-65536` and `268435456`
 
 #### Scenario: The writer's connection settings in rollback-journal mode
-- **WHEN** a unit of the writer of a crawl file in `delete` mode reads `PRAGMA temp_store`, `PRAGMA cache_size` and `PRAGMA mmap_size`
+- **WHEN** a unit of the standalone Writer with default temporary storage in `delete` mode reads `PRAGMA temp_store`, `PRAGMA cache_size` and `PRAGMA mmap_size`
 - **THEN** they are `2`, `-65536` and `0`
 
 #### Scenario: A reader keeps SQLite's defaults

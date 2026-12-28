@@ -21,7 +21,7 @@ Each milestone ships as a set of OpenSpec changes in `openspec/changes/`. Change
 ## Positioning
 
 A deep, local technical crawler for agents. Other tools already ship a crawler with a CLI, an MCP server and a Skill, and a SQLite store or no telemetry alone sets none apart; the open all-in-one SEO suites offer the audit as one capped module on top of a paid data API. The roadmap targets these capabilities.
-- **Your crawl is a database:** arbitrary read-only SQL over a public, versioned schema, with every Issue reproducible by a query. Each Crawl is a SQLite file with a documented schema ([ADR-0002](docs/adr/0002-sqlite-crawl-store-public-schema.md)). The planned `linx sql` Command will support reads while a background Crawl writes.
+- **Your crawl is a database:** arbitrary read-only SQL over a public, versioned schema, with every Issue reproducible by a query. Each Crawl is a SQLite file with a documented schema ([ADR-0002](docs/adr/0002-sqlite-crawl-store-public-schema.md)). The [`linx sql` Command](docs/querying.md) reads committed results while a background Crawl writes.
 - **A contract-tested CLI for agents:** one JSON result per Command, a registry of diagnostics and error codes, and cursor paging.
 - **Local diff and crawl continue:** The candidate can resume a stopped or interrupted Crawl from its saved state. Crawl Diff (v0.2) will compare two local crawl files.
 - **Built for large sites, with no page cap:** a full crawl of every URL in Scope, never a sample, at the scale target of about 500k URLs. Checking 50 pages is a commodity; a complete crawl of a large site, run in the background for hours and queried while it runs, is the job. The frontier lives in the crawl file. The post-release 026 soak test will measure memory at the scale target.
@@ -50,17 +50,20 @@ for the source revisions and checks. List and Sitemap modes belong to the
 | 022 | `022-add-fetch-policy` | `fetching` | `crawl` fetch flags | All 156 tasks complete and [archived](openspec/changes/archive/2026-11-18-022-add-fetch-policy/tasks.md) in [PR #42](https://github.com/openlinx/openlinx/pull/42). |
 | 023 | `023-fix-code-audit` | `workspace`, `cli-contract`, `crawl-store`, `crawling` (modified) | existing Commands | merged and archived |
 | | `rename-crawl-mode-links` | `crawling`, `crawl-store` (modified) | `crawl`, `status`, `summary`, `schema` | Follow links mode reports `links` and supports earlier crawl files. [Archived tasks](openspec/changes/archive/2026-12-06-rename-crawl-mode-links/tasks.md). |
-| 030 | `030-add-page-data` | `page-data` | none (data only) | The candidate uses Links layout C. The Writer measurements are recorded. Final review and integration checks remain open. |
+| 030 | `030-add-page-data` | `page-data` | none (data only) | The candidate uses Links layout C. The Writer measurements are recorded. The integrated review covered Page extraction and Inlink publication on `ea85c11e`. |
 | 040 | `040-add-rules` | `rules` | `rules` | All 42 Rules and saved and live Issue readers in main through [PR #83](https://github.com/openlinx/openlinx/pull/83). Health Score merged in [PR #84](https://github.com/openlinx/openlinx/pull/84). [Archived tasks](openspec/changes/archive/2026-11-28-040-add-rules/tasks.md) and [Rules specification](openspec/specs/rules/spec.md). |
-| 050 | `050-add-query-and-segments` | `querying` | `summary`, `pages`, `page`, `issues`, `sql` | The candidate adds filtering and sorting for Affected URLs. Cross-platform acceptance remains open. |
-| 026 | `026-add-parse-pool` | `crawl-performance` | none | The candidate prepares Pages in a process pool. The 10k HTTP results are recorded. D6 comparisons and shutdown checks remain open. |
-| 060 | `060-add-crawl-control` | `crawl-control` | `crawl --detach` (Follow links mode), `status`, `stop`, `resume` | The candidate includes Detach, Stop, Resume and interrupted-run recovery. Concurrent control and native acceptance remain open. |
-| 080 | `080-add-agent-skill` | `agent-skill`, `diagnostics` | `skill install`, `doctor` | The candidate includes both Commands. Skill preservation, proxy handling and the Claude Code walkthrough remain open. |
-| 100 | [`100-add-installers`](openspec/changes/100-add-installers/tasks.md) | `installation` | `install.sh`, `install.ps1` | Planned for v0.1. Native installer checks are required before publication. |
-| 085 | [`085-add-release`](openspec/changes/085-add-release/tasks.md) | tag, wheel, Skill and native smoke | none (release workflow) | Packaging and native smoke checks exist. The final revision, release settings, publication and verification remain open. |
+| 050 | `050-add-query-and-segments` | `querying` | `summary`, `pages`, `page`, `issues`, `sql` | The candidate adds filtering and sorting for Affected URLs. The v0.1 query checks passed on all three platforms at `ea85c11e`. |
+| 026 | `026-add-parse-pool` | `crawl-performance` | none | The candidate prepares Pages in a process pool. The 10k HTTP results are recorded. Physical Windows interrupts remain open. The D6 comparison is deferred. |
+| 060 | `060-add-crawl-control` | `crawl-control` | `crawl --detach` (Follow links mode), `status`, `stop`, `resume` | The candidate includes Detach, Stop, Resume and interrupted-run recovery. All required v0.1 checks passed on `ea85c11e`. |
+| 080 | `080-add-agent-skill` | `agent-skill`, `diagnostics` | `skill install`, `doctor` | The candidate includes both Commands. Doctor checks proxy settings. The generated Skill includes tagged installer commands. Skill preservation passed on `ea85c11e`. The Claude Code walkthrough remains open. |
+| 100 | [`100-add-installers`](openspec/changes/100-add-installers/tasks.md) | `installation` | `install.sh`, `install.ps1` | Both [installers](docs/installation.md) support a local wheel. All four profiles passed on `ea85c11e`. Check the final wheel and complete the isolated rehearsal before tagging. |
+| 105 | [`105-add-first-run`](openspec/changes/105-add-first-run/tasks.md) | `first-run`, `cli-contract`, `workspace` | `linx`, `openlinx`, both installers | [Terminal help](docs/cli.md#find-a-command) and successful installs show how to start a small Crawl. Native console and installer checks passed on `ea85c11e`. |
+| 106 | [`106-name-crawl-files`](openspec/changes/106-name-crawl-files/tasks.md) | `workspace`, `crawl-store`, `cli-contract` | `crawl --crawl-name`, `--workspace-name`, `--crawl` | The candidate names files by site, groups global Crawls by host and keeps existing files readable. |
+| 085 | [`085-add-release`](openspec/changes/085-add-release/tasks.md) | tag, wheel, Skill and native smoke | none (release workflow) | Packaging and native smoke checks exist. Final candidate checks, release settings, publication and verification remain open. |
 
-For v0.1, 100 will install OpenLinx in one command on Linux, macOS and Windows.
-085 will also publish the package to PyPI for installation with `uv tool install` or `pipx`.
+With uv installed, one command [installs the CLI from a pinned GitHub archive](README.md#install)
+on Linux, macOS and Windows. After publication, the tagged installers will be
+available from GitHub Releases and `uv tool install` and `pipx` can use PyPI.
 
 ### Build order
 
@@ -74,7 +77,7 @@ slice:   000 ─► 010 ─► 015 ─► 017 ─► 018 ─► 020 ─► 030-m
 widen:                                        ├─► 022-min ─┐
                                               ├─► 060-min ─┤
                                               ├─► 026 parse pool, synthetic site, benchmark baseline (before the slice's e2e test) ─────┐
-                                              └────────────┴─► rest of 030-min ─► 040 (42 Rules) ─► 050 sql, summary/pages/page ─► 080 ─┴─► 026 release fixture with pool ─► 100 ─► 085 final checks ─► v0.1 tag
+                                              └────────────┴─► rest of 030-min ─► 040 (42 Rules) ─► 050 sql, summary/pages/page ─► 080 ─┴─► 026 release fixture with pool ─► 100 ─► 105 ─► 106 ─► 085 final checks ─► v0.1 tag
 ```
 
 - **Current progress:** [Development state](docs/development-state.md) links public checkpoints, task lists and CI evidence.
@@ -82,7 +85,7 @@ widen:                                        ├─► 022-min ─┐
 - **Widening:** 022-min and 060-min can start alongside the slice as soon as 020 is in. 060-min needs only 015 and 020, and must land before 080, whose workflows start Crawls detached. The rest of 030-min, 040 up to its 42 Rules, and the rest of 050 follow. 050's `sql` can land right after `issues`, before `summary`, `pages` and `page`. 080 comes after them, because the Skill is generated from the finished Commands, columns and Rules.
 - **Scale qualification.** Run the deterministic 10k HTTP fixture with the in-process executor and the pool. Check all expected URL outcomes, Store integrity, RSS and WAL and record the commit, machine and settings. After v0.1, repeat the baseline and pool runs at ~500k URLs and tune the worker count on the full pipeline.
 - **HTML parser:** selectolax 1.0.1 or later, parsing with scripting on, as a browser that runs scripts does. A head `<noscript>` therefore keeps the later head elements (canonical, meta description, robots, hreflang) in `<head>`, and a body `<noscript>` gives its Links.
-- **Release:** 100 adds the installers to the existing 085 workflow. Validate both scripts and the generated Skill before the v0.1 tag. The workflow repeats native installation checks before publishing OpenLinx. `docs/crawler.md`, the page that 022's User-Agent names, must exist by then.
+- **Release:** 100 adds the installers to the existing 085 workflow. 105 covers the first run and 106 covers Crawl filenames and named Workspaces. Validate both scripts and the generated Skill before the v0.1 tag. The workflow repeats native installation checks before publishing OpenLinx. `docs/crawler.md`, the page that 022's User-Agent names, must exist by then.
 - **v0.1.1** comes after the v0.1 release: 090. The v0.2 changes come after that.
 
 ### The v0.1 Rules
@@ -135,7 +138,7 @@ If a change needs something another change owns, it depends on that change inste
   - Schema versioning. No migrations before v0.1; the first schema change after v0.1 brings them, with a migration test from every published schema version.
   - `linx schema [TABLE]`, with table order fixed by change number.
   - The `--crawl latest|<id>|<path>` option used by every query Command.
-  - Redaction of secrets in recorded commands and config: whole values (`***`) and URL passwords (`user:***@proxy`). 022 adds the header shape (`Cookie: ***`) in v0.2.
+  - Redaction of secrets in recorded commands and config: whole values (`***`) and URL passwords (`user:***@proxy`). 022 adds redaction for sensitive headers (`Cookie: ***`).
   - Table conventions, and `docs/schema.md` as the contract: the public schema reference of [ADR-0002](docs/adr/0002-sqlite-crawl-store-public-schema.md), in v0.1. It is checked against the declared schema, and a new crawl file against both through `PRAGMA table_info`.
 - **017-speed-up-crawl-writer** (v0.1, from the writer prototype; the store layer only; done):
   - It modifies `crawl-store` and builds on 015's `CrawlWriter` as built. It comes after 015 and before 020, whose per-URL unit uses it.
@@ -176,17 +179,19 @@ If a change needs something another change owns, it depends on that change inste
   - **Unreachable Seed:** the Crawl becomes `failed` and resumable, and the command exits 8.
   - **Robustness and backstops:** one URL never stops the Crawl (counted `parse_failed` and `handler_failed` warnings), parsers tested with hypothesis, hostile fixtures, a network pause (decided 2026-10-14: 10 Internal requests in a row without a response pause the Crawl, which probes the Seed at 5, 10, 20 and 40 seconds and then every 60; an answer resumes it, re-queueing the streak once after an outage; nothing within `--network-wait`, default 1800 seconds, fails it with `site_unreachable`, exit 8, resumable), a per-request watchdog, and a stop that waits 10 seconds and then cancels.
   - Parsing runs in-process.
-- **022-add-fetch-policy** (min in v0.1):
+- **022-add-fetch-policy** (groups 1–14 in the v0.1 candidate):
   - Timeouts, retries with backoff, and redirects followed hop by hop, with every hop recorded.
   - Limits: `--max-redirects`, loop detection, body and URL caps.
   - `--user-agent`.
-  - Compression: gzip, deflate and br. **(v0.2)** zstd.
+  - The Fetcher decodes gzip, deflate, br and zstd. Task 14.8 verified bounded zstd decoding on Python 3.12–3.14 on Windows, macOS and Linux.
   - **TLS trust:** truststore with a certifi fallback, including a speed test.
   - Status and size checks for Resources.
-  - The `response_headers` table, where cookie values are always stored as `***`. No cookies are sent.
+  - The `response_headers` table stores cookie values as `***`. The Crawl never sends cookies set by a response.
   - The standard proxy variables `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` are honoured, the one exception 022 adds to the no-environment-variables rule, and listed under `environment` in `linx commands`, with proxy passwords redacted.
   - HTTPS, virtual hosts and gzip on the fixture site (trustme).
-  - **(v0.2, groups 11–14 complete and archived in PR #42)** Custom headers and basic auth for Internal URLs, safe secret recording and fresh continue inputs, the `--proxy` flag (and `[crawl] proxy`), bounded offered HTTP capability per origin via ALPN (`http_1_1` / `http_2`) while requests stay HTTP/1.1, and bounded zstd decoding. Task 14.8 verified all three Python versions on Windows, macOS and Linux.
+  - `linx crawl` accepts `--header` and `--auth` (Basic Auth) for Internal URLs and their robots.txt, and `--proxy` for all requests. The matching `[crawl]` settings are `header`, `auth` and `proxy`.
+  - The Crawl Service accepts fresh secrets through `CrawlOverrides` when [continuing a Crawl](docs/crawling.md#continuing-a-crawl).
+  - A bounded ALPN probe checks which HTTP version an HTTPS origin offers (`http_1_1` or `http_2`). Requests use HTTP/1.1.
   - **(v0.2)** Bot-challenge detection, with the hostile-site work: a bot-protection or WAF challenge page, recognised by the headers, cookies and body markers of the common CDNs and WAFs, marks its URL `blocked`, never a Page with a missing title or H1. It detects and classifies; it never evades.
   - **(v0.2)** With that detection, an External URL that answers 403 or a challenge is checked again with a browser-like request before it counts as broken. External URLs are already checked with GET, never HEAD.
   - **(v0.2)** Web Bot Auth, opt-in: requests are signed per RFC 9421 (Ed25519, with the public key served from a key directory), so a site owner behind a bot gatekeeper can verify the crawler and allow it. With no key configured, requests go out unsigned.
@@ -245,8 +250,10 @@ If a change needs something another change owns, it depends on that change inste
   - The recorded runs and control requests behind them. **(v0.1.1)** The command recorded for Crawls started through MCP.
   - The **end-to-end CI test** on Windows, macOS and Linux: `crawl --detach` → `status` → `issues`, with a `sql` query while the Crawl is still running, then `stop`.
   - Moved from 015 on 2026-10-05: the writer claim (`crawl_locked`) and liveness, recording a dead Crawl `interrupted`, control writes by processes without the claim, and reserved crawl ids (`<id>.log`, `crawl_id_taken`).
+  - `linx resume` continues a `stopped`, `interrupted` or `failed` Crawl. It accepts a higher `--max-urls` and changes to `--concurrency` and `--rate`.
+  - If the recorded settings need fresh secrets, [Resume](docs/crawl-control.md#resume-a-crawl) reports `secrets_required` (exit 2). Set the indicated credential in the Workspace settings file and start a new Crawl from the same Seed.
+  - **(v0.2)** The [060 draft](openspec/changes/060-add-crawl-control/tasks.md) would let `linx resume` accept `--auth`, `--header` and `--proxy` and reread credentials from `openlinx.toml`.
   - **(v0.2)** Detached List mode, where the parent stores the Seeds before spawning the Crawl.
-  - `resume`. Resume works for `stopped`, `interrupted` and `failed` Crawls, asks again for secrets, and accepts a higher `--max-urls`.
   - **(v0.2)** `crawl --dry-run`: the checked config, the equivalent command, and a URL estimate that may be `null`.
   - **(v0.2)** `crawls list|show|rm`, where `rm` also deletes that Crawl's reports and notes.
 - **070-add-html-report** (v0.2):
@@ -257,9 +264,9 @@ If a change needs something another change owns, it depends on that change inste
   - To weigh at its re-grounding, not decided: a polished, terminal-style look with switchable dark palettes and a light one, a monospace and sans-serif pairing, block-character bars, terse copy, and charts richer than a minimal SVG builder; it meets the draft's no-web-fonts rule, its own SVG builder and its offline CSP (070 design, Open Questions).
   - The **end-to-end CI test** on all three OSes: `crawl --detach` → `status` → `issues` → `report`.
 - **080-add-agent-skill** (min in v0.1):
-  - **The Skill** (workflows, install instructions and one-liners), generated from `linx commands` by a developer script (`scripts/generate_skill.py`). In v0.1 it offers `uv tool install` and the scripts from 100. Agents ask before installing and skip installing the Skill again.
+  - **The Skill** (workflows, install instructions and one-liners), generated from `linx commands` by `scripts/generate_skill.py`. The generated instructions use the tagged installers from 100. Agents ask before installing and skip installing the Skill again. The release commit refreshes all six files in `skills/openlinx/`.
   - `skill install`, and the outdated-Skill notice.
-  - Large Crawls in v0.1: the Skill starts a Crawl with `crawl --detach`, follows it with `status`, queries it with `issues` and `sql` while it runs, ends it with `stop`, and continues an interrupted one with `resume`. Whether it also passes `--max-urls` is decided when 080 is re-grounded.
+  - Large Crawls in v0.1: the Skill starts a Crawl with `crawl --detach`, follows it with `status`, queries it with `issues` and `sql` while it runs, ends it with `stop`, and continues an interrupted one with `resume`. It passes an explicit URL request budget as `--max-urls` and checks the [Workspace limit](docs/skill.md) for a whole-Scope request.
   - `doctor`, whose TLS check uses 022's TLS setup.
   - An **SQL cookbook** in the Skill: `sql` recipes over the public schema. **(v0.2)** Segment recipes.
   - **(v0.2)** the Full audit workflow (it needs 070's `report brief`); the dry run and the Hand-off rule (when the URL estimate is `null`, the Skill hands the command to the user), which need 060; Segments and their recipes; `doctor --proxy`; and the plugin marketplace, which ships with 090's `.mcp.json`.
@@ -277,6 +284,11 @@ If a change needs something another change owns, it depends on that change inste
 - **100-add-installers** (v0.1):
   - The scripts bootstrap uv if needed, select Python 3.14, install the CLI, set up PATH, run `linx doctor` and ask before installing the Skill. They ship with 085's GitHub release.
   - **Installer exit codes** are their own: 0 ok, 1 failed, 2 usage, 10 installed but `doctor` failed.
+- **106-name-crawl-files** (v0.1):
+  - The Seed host names new crawl files and groups them under the global data folder.
+  - Explicit names, local projects and old files share the same selection and control rules.
+  - Keep the existing Crawl id, SQLite schema and direct access by file path.
+
 - **110-add-ci-gate** (v0.2; not drafted yet): SEO regression testing in CI, "SEO checks that block a bad deploy, the way tests do".
   - Crawl Diff (`diff A B`), pulled forward from v0.3. The diff Report stays in v0.3.
   - `--fail-on <issue|warning|opportunity>`: a non-zero exit when the new Crawl has new Issues of that Issue Type or a more severe one, compared with a baseline Crawl. The exit code is decided when 110 is drafted.
@@ -303,8 +315,9 @@ The first release after v0.1. MCP was moved here on 2026-10-01. It builds on the
 
 - **090-add-mcp-server**:
   - `linx mcp --workspace <path>`.
-  - **Tools:** the foreground and the detached crawl, `status` and `stop`, and the v0.1 queries `summary`, `pages`, `page`, `issues`, `sql` and `rules`, plus `schema` and `doctor`.
-  - `resume`. **(v0.2)** the tools of the v0.2 Commands: the dry run, `crawls list`, List and Sitemap modes, and the `report` and `report_brief` tools with inline Report Notes, which come with 070.
+  - **Tools** include `crawl_start` (detached, Follow links mode), `crawl_status`, `crawl_stop` and `crawl_resume`. The server also exposes the v0.1 queries, `schema` and `doctor`.
+  - [090](openspec/changes/090-add-mcp-server/proposal.md) uses the same service as `linx resume --detach`.
+  - **(v0.2)** the tools of the v0.2 Commands: the dry run, `crawls list`, List and Sitemap modes, and the `report` and `report_brief` tools with inline Report Notes, which come with 070.
   - Errors use 010's full diagnostic shape.
   - The `.mcpb` bundle: `scripts/build_mcpb.py`, added to 085's release workflow, so it is attached to every GitHub release from v0.1.1.
   - A `.mcp.json` example and the client config snippets, shipped as docs in `docs/mcp.md`.
@@ -315,8 +328,8 @@ The first release after v0.1. MCP was moved here on 2026-10-01. It builds on the
   - Offer the CLI as a deterministic crawler backend for popular SEO skill packs.
 
 **Re-grounding checklist** (what each change still has to fix or design when it is re-grounded):
-- 090: its `design.md`, `specs/installation/` and `tasks.md` still name 100's `release.yml`, its pin test and 080's plugin. They move to 085's release workflow and to `docs/mcp.md`.
-- 060: `crawls rm` deletes a crawl file together with its SQLite companions (`<id>.sqlite-wal`, `<id>.sqlite-shm`), because reading a crawl file in WAL mode may leave them behind ([docs/crawl-store.md](docs/crawl-store.md)).
+- 090: once 085 and 100 are archived, move the bundle asset scenarios into the `release` delta. Keep the installer pin in `installation`. Check the v0.1.1 tools separately from the v0.2 catalogue.
+- 060: `crawls rm` deletes a crawl file together with its SQLite companions (`-wal` and `-shm` appended to the actual filename), because reading a crawl file in WAL mode may leave them behind ([docs/crawl-store.md](docs/crawl-store.md)).
 - 024 (v0.2): decide whether 020's apex-to-www Scope rule applies to each Seed of List and Sitemap mode.
 - 030 to 050: before v0.1 a change adds no Alembic revision; its tables join the declared schema and `docs/schema.md` in the same slice (015 design D5, D6).
 
@@ -347,7 +360,7 @@ The changes deferred by the 2026-10-05 scope cut come first, then the link-graph
 | # | Change | Capabilities (specs) | Commands | Status |
 |---|---|---|---|---|
 | 024 | `024-add-list-and-sitemap-modes` | `crawl-modes` | `crawl --list`, `crawl --sitemap` | [Draft for v0.2](openspec/changes/024-add-list-and-sitemap-modes/tasks.md). Foreground Follow links mode is available in main. |
-| 060 | `060-add-crawl-control` | `crawl-control` | `crawl --dry-run`, `crawls`, detached List mode | planned, rest after v0.1 |
+| 060 | `060-add-crawl-control` | `crawl-control` | `resume` credential overrides, `crawl --dry-run`, `crawls`, detached List mode | planned, rest after v0.1 |
 | 070 | `070-add-html-report` | `reporting` | `report`, `report brief` | planned |
 | 110 | `110-add-ci-gate` | decided when it is drafted | `diff A B`, `--fail-on`; a GitHub Action | planned, not drafted yet |
 

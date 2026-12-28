@@ -18,6 +18,7 @@ from openlinx.cli.options import FORMAT_PARAMETER, OptionMeta, options_with_meta
 from openlinx.clock import Clock, SystemClock
 from openlinx.naming import COMMAND_NAME, PRODUCT_NAME, invoked_command
 from openlinx.output.codes import (
+    CRAWL_LOCKED,
     INTERNAL_ERROR,
     INTERRUPTED,
     INVALID_VALUE,
@@ -26,6 +27,7 @@ from openlinx.output.codes import (
     ExitCode,
 )
 from openlinx.output.diagnostics import OpenLinxError
+from openlinx.output.guide import GUIDE_COMMANDS, render_guide
 from openlinx.output.reporter import CliReporter, Reporter
 from openlinx.output.writer import Document, Output, Rows
 from openlinx.query.sql import SQL_LIMIT_HINT, SQL_TIMEOUT_HINT
@@ -61,8 +63,17 @@ def utf8_help_option(option: TyperOption | None) -> TyperOption | None:
 def _write_help(ctx: ClickContext, _param: Parameter, value: bool) -> None:
     if value and not ctx.resilient_parsing:
         invocation: Invocation = ctx.obj
+        if (
+            isinstance(ctx.command, OpenLinxGroup)
+            and (style := invocation.output.guide_style()) is not None
+            and {name for name, cmd in ctx.command.commands.items() if not cmd.hidden}
+            == GUIDE_COMMANDS
+        ):
+            text = render_guide(invocation.command, ctx.get_usage(), style)
+        else:
+            text = ctx.get_help()
         # Flush while Click can still handle a closed output pipe.
-        invocation.output.text(ctx.get_help() + "\n", flush=True)
+        invocation.output.text(text + "\n", flush=True)
         ctx.exit()
 
 
@@ -96,7 +107,7 @@ class OpenLinxCommand(TyperCommand):
                 # A missing current directory or home must not block a Command.
                 notice = None
             if notice is not None:
-                invocation.output.diagnostic(notice)
+                invocation.reporter.warn(notice)
         return super().invoke(ctx)
 
 
@@ -189,6 +200,14 @@ class OpenLinxGroup(TyperGroup):
             if command is not None and command in _PAGE_QUERY_COMMANDS and diagnostic.hint is None:
                 diagnostic = replace(diagnostic, hint=_command_help_hint(command))
             output.diagnostic(diagnostic)
+            if (
+                background is not None
+                and background.leaf == "resume"
+                and error.code == CRAWL_LOCKED.code
+            ):
+                from openlinx.services.detach import RESUME_LOCKED_EXIT
+
+                sys.exit(RESUME_LOCKED_EXIT)
             sys.exit(error.exit_code)
         except (KeyboardInterrupt, typer.Abort):
             # Rows stream after invoke, so Ctrl+C can land here; Click's prompts raise Abort.

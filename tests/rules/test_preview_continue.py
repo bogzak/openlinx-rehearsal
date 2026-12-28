@@ -56,7 +56,7 @@ def _preview_copy(
     (workspace.root / "openlinx.toml").write_text(
         "[rules.title-too-long]\nmax_chars = 90\n", encoding="utf-8"
     )
-    return CrawlFile(crawl_row(file)["id"], file), server
+    return CrawlFile(id=crawl_row(file)["id"], path=file), server
 
 
 @pytest.mark.parametrize("journal", ["wal", "delete"])
@@ -149,7 +149,7 @@ def test_public_resume_of_a_legacy_crawl(
         [error] = resumed.errors()
         assert (error["code"], error["details"]["file"]) == ("crawl_file_invalid", str(file))
         assert resumed.stdout == b""
-        assert not file.with_suffix(".log").exists()
+        assert not selected.log_path.exists()
         assert server.requests == ()
         assert sha256_of(file) == before
     else:

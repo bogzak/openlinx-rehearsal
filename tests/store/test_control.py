@@ -24,6 +24,7 @@ from tests.support.clock import FakeClock
 from tests.support.crawls import create_any_crawl, query
 from tests.support.permissions import read_only_file
 from tests.support.sqlite_crash import leave_hot_journal
+from tests.support.sqlite_faults import shm_held
 from tests.support.workspace import TempWorkspace
 from tests.support.writer import replay_now
 
@@ -69,6 +70,43 @@ def test_stop_records_a_request_at_the_service_clock(
         ("stop", "2026-09-28T14:05:13.456Z")
     ]
     assert clock.monotonic() == 0
+
+
+def test_stop_observes_a_crawl_that_ends_during_a_one_second_wait(
+    crawl_file: CrawlFile, temp_workspace: TempWorkspace
+) -> None:
+    from openlinx.services.control import StopRequest, request_stop
+
+    request = StopRequest(
+        cwd=temp_workspace.root,
+        home=temp_workspace.home,
+        workspace=None,
+        crawl=crawl_file.id,
+        wait_seconds=1,
+    )
+    with claim_writer(crawl_file), closing(sqlite3.connect(crawl_file.path)) as writer:
+
+        class LateClock(FakeClock):
+            async def sleep(self, seconds: float) -> None:
+                now = self.monotonic()
+                wake_at = now + seconds + 0.001
+                if now < 0.2 <= wake_at:
+                    self.advance(0.2 - now)
+                    with writer:
+                        writer.execute(
+                            "UPDATE crawl SET state = 'stopped', stop_reason = 'requested'"
+                        )
+                await super().sleep(wake_at - self.monotonic())
+
+        clock = LateClock()
+        result = request_stop(request, clock)
+
+    assert (result.state, result.stop_reason, result.stop_requested) == (
+        "stopped",
+        "requested",
+        False,
+    )
+    assert 0.2 <= clock.monotonic() < 1
 
 
 @pytest.mark.parametrize(
@@ -413,6 +451,20 @@ def test_control_rejects_a_replacement_file_with_the_same_crawl_id(
     with pytest.raises(OpenLinxError) as read:
         pending_stop_request(crawl_file, after=0)
     assert read.value.code == "crawl_not_writable"
+
+
+def test_a_stop_poll_leaves_a_busy_wal_for_the_next_tick(
+    temp_workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from openlinx.store.control import observe_stop
+
+    crawl_file = create_any_crawl(temp_workspace, journal_setting="wal")
+    with claim_writer(crawl_file):
+        shm_held(monkeypatch, opens=1)
+        with pytest.raises(OpenLinxError) as busy:
+            observe_stop(crawl_file, run_id=1)
+        assert busy.value.code == "crawl_busy"
+        assert observe_stop(crawl_file, run_id=1) == ("running", None)
 
 
 def test_control_checks_again_on_the_next_tick_when_the_store_is_busy(

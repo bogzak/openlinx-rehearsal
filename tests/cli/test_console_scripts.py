@@ -75,6 +75,38 @@ def test_usage_names_the_script_that_ran() -> None:
     ) == (0, b"Usage: openlinx ", 0, b"Usage: linx ")
 
 
+@pytest.mark.parametrize("name", ["linx", "openlinx"])
+@pytest.mark.slow
+def test_redirected_help_is_complete(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("COLUMNS", "80")
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    command = [console_script(name), "--help"]
+    pipe = subprocess.run(command, capture_output=True, timeout=PROCESS_TIMEOUT)
+    monkeypatch.setenv("TERM", "dumb")
+    monkeypatch.setenv("NO_COLOR", "1")
+    path = tmp_path / "help.txt"
+    with path.open("wb") as file:
+        saved = subprocess.run(
+            command, stdout=file, stderr=subprocess.PIPE, timeout=PROCESS_TIMEOUT
+        )
+
+    assert (pipe.returncode, pipe.stderr, saved.returncode, saved.stderr) == (0, b"", 0, b"")
+    assert path.read_bytes() == pipe.stdout
+    assert pipe.stdout.startswith(f"Usage: {name} ".encode())
+    assert pipe.stdout.endswith(b"\n")
+    assert b"First Crawl" not in pipe.stdout
+    assert b"\x1b" not in pipe.stdout
+    commands = pipe.stdout.decode().split("\nCommands:\n")[1]
+    names = " ".join(sorted(line.split()[0] for line in commands.splitlines()))
+    assert names == (
+        "commands crawl doctor init issues page pages resume rules schema skill sql status stop "
+        "summary"
+    )
+
+
 def test_a_hint_names_linx_whichever_script_ran(temp_workspace: TempWorkspace) -> None:
     missing = temp_workspace.root / "missing"
 
@@ -134,8 +166,7 @@ def _log_signals(raw: bytes) -> str:
     return f"signals={signals}, other lines={omitted}"
 
 
-def _resume_failure_evidence(crawl_file: Path, log_offset: int) -> str:
-    log = crawl_file.with_suffix(".log")
+def _resume_failure_evidence(crawl_file: Path, log: Path, log_offset: int) -> str:
     try:
         with log.open("rb") as stream:
             stream.seek(log_offset)
@@ -163,13 +194,14 @@ def test_resume_failure_evidence_uses_only_known_log_signals(tmp_path: Path) -> 
         db.execute("CREATE TABLE crawl_runs (id, pid, detached, end_state)")
         db.execute("INSERT INTO crawl_runs VALUES (2, 31337, 1, 'completed')")
     previous_log = b'{"event":"crawl_started"}\n'
-    crawl_file.with_suffix(".log").write_bytes(
+    log = tmp_path / "example.log"
+    log.write_bytes(
         previous_log + b'{"event":"crawl_started","data":{"url":"private-data"}}\n'
         b'{"code":"internal_error","details":{"traceback":"private-data"}}\n'
         b'{"code":"private-data"}\nprivate-data\n'
     )
 
-    assert _resume_failure_evidence(crawl_file, len(previous_log)) == (
+    assert _resume_failure_evidence(crawl_file, log, len(previous_log)) == (
         "Crawl log after launch: signals=['crawl_started', 'internal_error'], other lines=2\n"
         "Store after command: delete, runs (id, pid, detached, ended)=[(2, 31337, 1, 1)]"
     )
@@ -198,7 +230,8 @@ def test_detached_commands_preserve_the_console_invocation(
     crawl_file = Path(first["crawl_file"])
     await_end(crawl_file, "stopped")
     assert json.loads(crawl_row(crawl_file)["command_argv"]) == ["openlinx", *crawl]
-    log_offset = crawl_file.with_suffix(".log").stat().st_size if detach_crawl else 0
+    log = crawl_file.with_name(f"{first['crawl_id']}.log")
+    log_offset = log.stat().st_size if detach_crawl else 0
 
     resume = (*leading, "resume", "--crawl", first["crawl_id"], "--detach", "--max-urls=3", "--")
     continued = subprocess.run(
@@ -206,10 +239,10 @@ def test_detached_commands_preserve_the_console_invocation(
     )
     assert continued.returncode == 0, (
         f"Parent stderr: {_log_signals(continued.stderr)}\n"
-        f"{_resume_failure_evidence(crawl_file, log_offset)}"
+        f"{_resume_failure_evidence(crawl_file, log, log_offset)}"
     )
     second = json.loads(continued.stdout)
-    assert (second["run"], Path(second["log_file"])) == (2, crawl_file.with_suffix(".log"))
+    assert (second["run"], Path(second["log_file"])) == (2, log)
     await_end(crawl_file, "completed")
     assert query(crawl_file, "SELECT url, status_code FROM urls ORDER BY url") == [
         (server.url("/"), 200),

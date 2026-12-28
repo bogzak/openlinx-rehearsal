@@ -352,6 +352,12 @@ reported by `uv tool dir --bin`.
    Code. Verify that every Skill file still matches the saved copy,
    including the edit. Both builds report
    `OpenLinx 0.1.0rc1`, so the installer can say `linx is already up to date`.
+   Confirm that `linx --help` in the same terminal now shows `First Crawl`.
+4. Check that `linx commands` lists `--workspace-name` for `crawl` even
+   though the preserved `SKILL.md` lacks that option. Follow the
+   [Skill refresh procedure](skill.md#how-the-agent-checks-the-cli).
+   Verify that the edit survives in the backup, the fresh instructions
+   cover site settings and the six generated files match the release copy.
    Repeat the migration for the Codex target in a separate profile.
 
 If a public command fails, keep the working archive command in the README.

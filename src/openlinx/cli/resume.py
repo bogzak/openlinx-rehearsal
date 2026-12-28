@@ -1,12 +1,21 @@
 """Adapt the resume Command to the Crawl lifecycle Service."""
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Any, cast
 
 import typer
 
 from openlinx.cli.meta import Example, command_meta
-from openlinx.cli.options import CrawlOpt, FormatOpt, OptionMeta, WorkspaceOpt, validate_rate
+from openlinx.cli.options import (
+    CrawlOpt,
+    FormatOpt,
+    OptionMeta,
+    WorkspaceNameOpt,
+    WorkspaceOpt,
+    validate_rate,
+    workspace_path,
+)
 from openlinx.cli.runner import Invocation
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.codes import SECRETS_REQUIRED
@@ -45,6 +54,7 @@ def resume(
         bool, typer.Option("--detach", help="Resume in a separate background process.")
     ] = False,
     workspace_dir: WorkspaceOpt = None,
+    workspace_name: WorkspaceNameOpt = None,
     output_format: FormatOpt = Format.JSON,
 ) -> dict[str, Any] | Outcome:
     """Continue an interrupted, stopped or failed Crawl."""
@@ -56,18 +66,22 @@ def resume(
     from openlinx.store.identity import check_crawl_id, verify_file_identity
     from openlinx.store.records import CrawlFileIdentity
     from openlinx.store.selection import resolve_crawl
-    from openlinx.workspace.discovery import resolve_workspace
+    from openlinx.workspace.discovery import recovery_workspace, resolve_workspace
 
     invocation: Invocation = ctx.obj
+    workspace_dir = workspace_path(workspace_dir, workspace_name)
     cwd = Path.cwd()
-    workspace = resolve_workspace(cwd=cwd, flag=workspace_dir, home=Path.home())
+    home = Path.home()
+    workspace = resolve_workspace(cwd=cwd, flag=workspace_dir, home=home)
     background = invocation.background
     reference = background.selected_path if background is not None else crawl
-    if reference is None:
-        raise RuntimeError("The background resume requires its selected crawl file.")
-    selected = resolve_crawl(reference, workspace=workspace, cwd=cwd)
+    selected = resolve_crawl(
+        reference, workspace=workspace, cwd=cwd, workspace_explicit=workspace_dir is not None
+    )
     if background is not None:
         check_crawl_id(selected.path, background.crawl_id, selected.id)
+        # Detach pins a path even for an id or latest. Preserve the caller's selection in hints.
+        selected = replace(selected, by_path=crawl not in (LATEST, selected.id))
         if background.selected_identity is None:
             raise RuntimeError("The background resume requires its selected file identity.")
         device, inode = background.selected_identity
@@ -91,8 +105,6 @@ def resume(
                 (invocation.command, *invocation.argv),
                 cwd,
                 clock,
-                reference=crawl,
-                workspace_root=workspace.root if workspace_dir is not None else None,
             )
             return cast(dict[str, Any], to_builtins(started))
         launch = RunLaunch((COMMAND_NAME, *invocation.argv), detached=background is not None)
@@ -104,11 +116,24 @@ def resume(
             raise
         diagnostic = error.diagnostic
         key = diagnostic.details["key"]
+        recovery = None
+        if selected.identity is not None:
+            recovery = recovery_workspace(
+                workspace,
+                selected.identity.path,
+                home=home,
+                explicit=selected.workspace_root is not None,
+            )
+        where = (
+            f"the Workspace settings file {recovery.settings_file}"
+            if recovery is not None
+            else f"a local Workspace's settings file (run {COMMAND_NAME} init in an empty folder)"
+        )
         raise OpenLinxError(
             SECRETS_REQUIRED,
             diagnostic.message,
             hint=(
-                f"Set {key} in the Workspace settings file {workspace.settings_file}. "
+                f"Set {key} in {where}. "
                 f"Start a new Crawl from the same Seed with {COMMAND_NAME} crawl <url> "
                 "in that Workspace. Use --workspace when running from elsewhere."
             ),

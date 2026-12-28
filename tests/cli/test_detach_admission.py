@@ -8,6 +8,7 @@ import sys
 from collections.abc import Sequence
 from contextlib import ExitStack, closing
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -21,27 +22,35 @@ from openlinx.store.crawls import admit_continue, set_run_end, set_state
 from openlinx.store.records import RunLaunch
 from openlinx.store.writer import CrawlWriter
 from tests.support.clock import FakeClock
-from tests.support.crawls import STARTED_AT, create_any_crawl, current_workspace, query
+from tests.support.crawls import STARTED_AT, create_any_crawl, query
 from tests.support.workspace import TempWorkspace
 
 if sys.platform == "win32":
     from tests.support.windows_handover import belongs_to_job, process_handle
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class _Child:
     pid: int
     exit_code: int | None
     _handle: int
+    clock: FakeClock
+    exit_at: float
 
     def poll(self) -> int | None:
-        return self.exit_code
+        return self.exit_code if self.clock.monotonic() >= self.exit_at else None
 
 
 def _detach(
-    workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch, exit_code: int | None
+    workspace: TempWorkspace,
+    monkeypatch: pytest.MonkeyPatch,
+    exit_code: int | None,
+    *,
+    spawn_seconds: float = 0.0,
+    exit_at: float = 0.0,
 ) -> tuple[Result, FakeClock, Path, bool]:
-    clock = FakeClock(start=STARTED_AT)
+    reserved_at = STARTED_AT.replace(microsecond=345678)
+    clock = FakeClock(start=reserved_at)
     argv = ("--", "crawl", "http://127.0.0.1/", "--auth", "user:password", "--detach")
     calls: list[str] = []
 
@@ -56,16 +65,18 @@ def _detach(
         **process_options: Any,
     ) -> _Child:
         assert cwd == workspace.root
-        assert list(args[1:-1]) == ["-m", "openlinx", "crawl", "--_run-detached"]
+        assert list(args[1:-1]) == ["-P", "-m", "openlinx", "crawl", "--_run-detached"]
         payload = json.loads(env["OPENLINX_BACKGROUND_HANDOVER"])
         assert payload["leaf"] == "crawl"
         assert payload["command_argv"] == ["openlinx", *argv]
         assert payload["crawl_id"] == args[-1]
+        assert datetime.fromisoformat(payload["reserved_at"]) == reserved_at
         assert stdin == subprocess.DEVNULL
         assert stdout is stderr
         assert stdout.writable()
         calls.append(args[-1])
-        return _Child(pid=31337, exit_code=exit_code, _handle=handle)
+        clock.advance(spawn_seconds)
+        return _Child(pid=31337, exit_code=exit_code, _handle=handle, clock=clock, exit_at=exit_at)
 
     with ExitStack() as stack:
         handle = 0
@@ -81,42 +92,57 @@ def _detach(
         result = CliRunner().invoke(build_app(), argv, prog_name="openlinx", clock=clock)
     assert len(calls) == 1, result.stderr_bytes
     [crawl_id] = calls
-    directory = current_workspace(workspace).crawls_dir
+    directory = workspace.home / ".openlinx" / "workspaces" / "127.0.0.1" / "crawls"
     assert list(directory.glob("*.sqlite")) == []
     [log] = list(directory.glob("*.log"))
     assert log.name == f"{crawl_id}.log"
     return result, clock, log, in_job
 
 
+@pytest.mark.parametrize(("exit_at", "spawn_seconds", "elapsed"), [(0, 0, 0), (9.99, 9.95, 10)])
 def test_a_background_process_that_dies_at_start_is_reported(
-    temp_workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch
+    temp_workspace: TempWorkspace,
+    monkeypatch: pytest.MonkeyPatch,
+    exit_at: float,
+    spawn_seconds: float,
+    elapsed: float,
 ) -> None:
-    result, clock, log, _ = _detach(temp_workspace, monkeypatch, 1)
+    result, clock, log, _ = _detach(
+        temp_workspace, monkeypatch, 1, exit_at=exit_at, spawn_seconds=spawn_seconds
+    )
 
     assert (result.exit_code, result.stdout_bytes) == (1, b"")
     [diagnostic] = [json.loads(line) for line in result.stderr_bytes.splitlines()]
     assert diagnostic["code"] == "detach_failed"
     assert str(log) in diagnostic["hint"]
-    assert clock.monotonic() == 0
+    assert clock.monotonic() == elapsed
 
 
+@pytest.mark.parametrize(("spawn_seconds", "elapsed"), [(3.0, 10.0), (11.0, 11.0)])
 def test_a_slow_start_is_reported_not_hidden(
-    temp_workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch
+    temp_workspace: TempWorkspace,
+    monkeypatch: pytest.MonkeyPatch,
+    spawn_seconds: float,
+    elapsed: float,
 ) -> None:
-    result, clock, log, in_job = _detach(temp_workspace, monkeypatch, None)
+    result, clock, log, in_job = _detach(
+        temp_workspace, monkeypatch, None, spawn_seconds=spawn_seconds
+    )
 
     assert (result.exit_code, result.stderr_bytes) == (0, b"")
     document = json.loads(result.stdout_bytes)
     assert (document["state"], document["run"], document["pid"]) == (None, 1, None)
     assert document["log_file"] == str(log)
+    assert log.name == f"{document['crawl_id']}.log"
+    assert Path(document["crawl_file"]).name == f"127.0.0.1-{document['crawl_id']}.sqlite"
     expected_warnings = ["detach_unconfirmed"]
     if in_job:
         expected_warnings.append("job_may_end_crawl")
     assert [warning["code"] for warning in document["warnings"]] == expected_warnings
-    assert clock.monotonic() == 10
+    assert clock.monotonic() == elapsed
 
 
-@pytest.mark.parametrize("outcome", ["admitted", "missing", "unreadable"])
+@pytest.mark.parametrize("outcome", ["admitted", "missing", "unreadable", "late"])
 def test_detached_resume_distinguishes_a_missing_run_from_a_busy_snapshot(
     temp_workspace: TempWorkspace, monkeypatch: pytest.MonkeyPatch, outcome: str
 ) -> None:
@@ -140,6 +166,12 @@ def test_detached_resume_distinguishes_a_missing_run_from_a_busy_snapshot(
                 # The first snapshot has already met the real exclusive lock.
                 if outcome != "unreadable":
                     locker.rollback()
+                if outcome == "late":
+                    # The parent is descheduled while the child admits a run after the deadline.
+                    self.advance(10.1)
+                    with claim_writer(selected), CrawlWriter(selected.path, self) as writer:
+                        writer.run(finish_run)
+                    return
                 await super().sleep(seconds)
 
         clock = AdmissionClock(start=STARTED_AT)
@@ -158,7 +190,8 @@ def test_detached_resume_distinguishes_a_missing_run_from_a_busy_snapshot(
                 with claim_writer(selected), CrawlWriter(selected.path, clock) as writer:
                     writer.run(finish_run)
             locker.execute("BEGIN EXCLUSIVE")
-            return _Child(pid=pid, exit_code=0 if outcome == "admitted" else 1, _handle=handle)
+            exit_code = {"admitted": 0, "late": None}.get(outcome, 1)
+            return _Child(pid=pid, exit_code=exit_code, _handle=handle, clock=clock, exit_at=0)
 
         patches = stack.enter_context(monkeypatch.context())
         patches.setattr(subprocess, "Popen", spawn)
@@ -166,7 +199,7 @@ def test_detached_resume_distinguishes_a_missing_run_from_a_busy_snapshot(
 
     assert spawned, result.stderr
     runs = query(selected.path, "SELECT id, pid, detached, end_state FROM crawl_runs WHERE id > 1")
-    assert runs == ([(2, pid, 1, "completed")] if outcome == "admitted" else [])
+    assert runs == ([(2, pid, 1, "completed")] if outcome in ("admitted", "late") else [])
     if outcome == "missing":
         assert (result.exit_code, result.stdout_bytes) == (1, b"")
         [error] = [json.loads(line) for line in result.stderr_bytes.splitlines()]
@@ -186,4 +219,4 @@ def test_detached_resume_distinguishes_a_missing_run_from_a_busy_snapshot(
     else:
         assert (document["state"], document["run"], document["pid"]) == (None, 2, None)
         assert warnings == ["detach_unconfirmed", *expected_job_warning]
-        assert clock.monotonic() == 10
+        assert clock.monotonic() == (10.1 if outcome == "late" else 10)

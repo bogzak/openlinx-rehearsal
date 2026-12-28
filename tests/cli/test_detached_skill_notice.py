@@ -13,7 +13,7 @@ from tests.support.workspace import TempWorkspace
 
 
 @pytest.mark.slow
-def test_a_detached_crawls_log_has_no_notice(
+def test_a_detached_crawl_s_log_has_no_notice(
     temp_workspace: TempWorkspace, fixture_site: StartSite
 ) -> None:
     skill = temp_workspace.home / ".agents" / "skills" / "openlinx" / "SKILL.md"
@@ -31,12 +31,13 @@ def test_a_detached_crawls_log_has_no_notice(
     log = Path(detached.json()["log_file"])
     deadline = time.monotonic() + CRAWL_PROCESS_TIMEOUT
     while True:
-        contents = log.read_text(encoding="utf-8")
-        if '"state":"completed"' in contents:
+        # A writer may still be appending the last JSON line.
+        contents, _, _ = log.read_bytes().rpartition(b"\n")
+        entries = [json.loads(line) for line in contents.splitlines()]
+        if entries and entries[-1].get("state") == "completed":
             break
         assert time.monotonic() < deadline, contents
         time.sleep(0.05)
-    entries = [json.loads(line) for line in contents.splitlines()]
     notices = [entry for entry in entries if entry.get("code") == "skill_outdated"]
     assert notices == []
     assert entries[0]["event"] == "crawl_started"

@@ -1,24 +1,42 @@
 # Querying a Crawl
 
+## Choose a Crawl
+
+`linx summary`, `linx pages`, `linx page`, `linx issues` and `linx sql` all
+default to `--crawl latest`. In the global Workspace that can select a Crawl
+from another site. Use `--workspace-name NAME` or `--workspace PATH` to
+choose a [Workspace](workspace.md#finding-the-workspace).
+
+```sh
+linx summary --workspace-name shop
+linx pages --workspace-name shop --crawl 20260927-140312-k3f9
+linx issues --crawl ./backup.sqlite
+```
+
+To query the same Crawl again, use the `crawl_id` from its result in the
+same Workspace or pass its `crawl_file` to `--crawl` from any folder. Keep
+that selection when paging. See [Selecting a Crawl](crawl-store.md#selecting-a-crawl)
+for older databases, renamed copies and duplicate ids.
+
 ## Inspect a Page
 
-`linx page <url> [--headers]` reads a Page from the latest Crawl. Use `--crawl`
-to select another Crawl and `--workspace` to select a Workspace. The URL is
-normalised using the selected Crawl's recorded settings. For example, if that
-Crawl used `--strip-params "utm_*"`, both `/p?id=7&utm_source=mail` and
-`/p?id=7` open the Page recorded as `/p?id=7`. Other query parameters keep
+`linx page <url> [--headers]` reads a Page from the selected Crawl.
+Pass an absolute URL. OpenLinx normalises it using the Crawl's recorded settings.
+For example, if that Crawl used `--strip-params "utm_*"`, both
+`https://example.com/p?id=7&utm_source=mail` and `https://example.com/p?id=7`
+open the Page recorded at the latter URL. Other query parameters keep
 their values and order. Fragments and differences in host case do not affect
 the lookup. The default output is JSON. Use `--format table` for a table.
 
 | JSON member | Value |
 |---|---|
 | `url` | The Page's recorded display address. |
-| `segment` | Always `null` until Segments arrive. |
+| `segment` | Always `null` in this version. |
 | `columns` | Every column listed by `linx schema pages`. |
 | `issues` | Issue records containing `rule_id`, `category`, `issue_type`, `priority`, `description` and `detail`, in the order used by `linx issues`. |
 | `redirect_chain` | The redirect hops and destination, each with its URL and status code. Empty for a URL without a redirect. |
 | `link_counts` | `inlinks`, `unique_inlinks`, `outlinks`, `unique_outlinks`, `external_outlinks` and the `partial` flag for a Section Crawl. |
-| `html_stored` | Always `false` until raw HTML storage arrives. |
+| `html_stored` | Always `false` in this version. |
 | `headers` | Present with `--headers`. The list preserves the order, spelling and repeated entries of the recorded response headers. Cookie values are redacted. |
 
 `url_not_found` (exit 4) includes up to five suggested Page addresses in
@@ -28,7 +46,7 @@ no recorded response headers.
 ## Summarise a Crawl
 
 `linx summary [--crawl <ref>] [--top <n>] [--format json|table]` reports on the
-selected Crawl. The default `--top 10` shows ten Issues. Set it to 0 for no top
+selected Crawl. The default `--top 10` shows up to ten Issues. Set it to 0 for no top
 Issues or to an integer up to 100. See the [summary contract](contracts/summary.md)
 for the JSON members and their meanings.
 
@@ -49,8 +67,14 @@ sort keys are ordered by `address` unless it already appears in the sort.
 
 `--limit` sets the window size and `--limit 0` returns the count alone.
 Pass `next_cursor` as `--cursor` with the same Crawl, filter and sort to read
-the next window. Use `--crawl` or `--workspace` to select the Crawl and
-`--format jsonl` or `--format table` to change the default JSON output.
+the next window. Use `--format jsonl` or `--format table` to change the
+default JSON output.
+
+Page and Issue cursors belong to the selected crawl file. When switching to
+a copy, restart without `--cursor` even if both files share the same Crawl ID.
+Older cursors identified the Crawl by ID alone and cannot distinguish copies.
+If an older cursor still passes the query and ordering checks, you can continue
+on the original file. The next cursor is bound to that file.
 
 The default unfiltered order seeks on the `pages_address` index. A filter
 or a non-default sort can scan the Pages for each window. An Inlink sort
@@ -102,9 +126,8 @@ Use `--type`, `--priority` and `--category` to filter the list. Values are
 case-insensitive. Repeat a flag or separate its values with commas to match
 any of them. When several different flags are given, an Issue must match
 each flag. Use `--fields` to select fields, `--limit` to set the window size
-and `--cursor` to continue with the same filters and Crawl. `--crawl`
-and `--workspace` select the Crawl. The default format is JSON, with
-`--format jsonl` and `--format table` also available.
+and `--cursor` to continue with the same filters and Crawl. The default format
+is JSON, with `--format jsonl` and `--format table` also available.
 
 Completed or stopped Crawls read the recorded Issues. Running, failed and
 interrupted Crawls evaluate Issues against the committed rows on each call.
@@ -115,8 +138,12 @@ Counts can change between pages if the filtered Rule IDs stay in the same order.
 
 ## List Affected URLs of a Rule
 
-`linx issues <rule-id>` returns the recorded Rule and the URLs it affects. The
-Rule's `reproduce_sql` shows how to reproduce its result with `linx sql`.
+`linx issues <rule-id>` returns the recorded Rule and the URLs it affects.
+The JSON header's `rule.reproduce_sql` holds the query saved at Crawl creation.
+Check `rule.enabled` before running it with [`linx sql`](#read-only-sql)
+against the same Crawl. If the Rule was disabled, Issues reports no Affected
+URLs even when the query would find matches.
+To inspect the current catalogue instead, use [`linx rules show <id>`](rules.md#read-one-rule).
 Completed and stopped Crawls read the Affected URLs recorded by the Issues Pass.
 Running, failed and interrupted Crawls evaluate the Rule against the committed
 rows each time.
@@ -133,14 +160,17 @@ in either direction.
 linx issues title-too-long --where 'title_1_length >= 81' --sort=-title_1_length --fields url,title_1_length
 ```
 
-By default, each item contains `url` and `detail`. Use `--fields` to add any
-column from `linx schema pages`, or `--fields all` for every field. An
-Affected URL without a Page has `NULL` in every Page column. For example,
+By default, each item contains `url` and `detail`. `--fields` selects exactly
+the requested fields, so use `--fields url,detail,title_1` to keep both defaults
+and add the title. Any column from `linx schema pages` is available. Use
+`--fields all` for every field. An Affected URL without a Page has `NULL` in
+every Page column. For example,
 `--where 'address is null'` selects those URLs.
 
-Use `--limit` to set the window size or `--limit 0` to get only the filtered
-total and Rule. To continue, pass `next_cursor` as `--cursor` with the same
-Crawl, Rule ID, filter and sort. The default sort and explicit inlink sorts can
+Use `--limit` to set the window size or `--limit 0` to get the filtered
+total and Rule without items in JSON. To continue, pass `next_cursor` as
+`--cursor` with the same Crawl, Rule ID, filter and sort.
+The default sort and explicit inlink sorts can
 return `invalid_cursor` after the post-Crawl inlink pass changes a sort value.
 Repeat the query without `--cursor` in that case, or when continuing from an
 older cursor that predates the default Unique Inlinks sort.
@@ -152,27 +182,35 @@ sort produces or follows a cursor, the Store also scans the Crawl's Page
 inlink sort values. A URL entering or leaving the Issue can change the
 results without invalidating the cursor.
 
-The default format is JSON. `--format jsonl` streams the items as JSON Lines and
-`--format table` displays the Rule and its Affected URLs. Use `--crawl` and
-`--workspace` to select the Crawl. The `--type`, `--priority` and `--category`
+The default format is JSON. `--format jsonl` prints only the items as JSON Lines.
+The [pinned archive](../README.md#install) also prints only the items in table
+format. In this checkout, `--format table` shows the recorded Rule first, even
+when no URL matches the filter. With `--limit 0`, both `jsonl` and `table`
+leave stdout empty and report the count on [stderr](cli.md#cursors).
+The `--type`, `--priority` and `--category`
 filters apply to [`linx issues` without a Rule ID](#list-issues).
 
 ## Read-only SQL
 
 Use `linx sql` to read one snapshot of a Crawl. Run `linx schema` to list tables
 and `linx schema pages` to see the columns of `pages`. The same public tables
-are listed in the [crawl-file schema](schema.md).
+are listed in the [crawl-file schema](schema.md). For the first
+[Quick start Crawl](quickstart.md#run-the-crawl), the query below counts two Pages.
 
 ```sh
 linx sql "SELECT count(*) AS page_count FROM pages"
+```
+
+To run the same query from a file, save `SELECT count(*) AS page_count FROM pages`
+in `report.sql` and replace the example ID with your Crawl ID.
+
+```sh
 linx sql --file report.sql --crawl 20260927-140312-k3f9
 ```
 
 Supply exactly one query argument or `--file PATH`. Query files use UTF-8 and
 may start with a byte-order mark. The query keeps line endings inside SQL
 literals. A relative file path starts at the current folder.
-[Crawl selection](crawl-store.md#selecting-a-crawl) uses `--workspace`
-and `--crawl`. By default it selects the Crawl that started last.
 
 The Store opens the Crawl read-only. It accepts one read-only `SELECT` or
 `WITH` statement. It refuses the following to protect the crawl file and keep
@@ -188,7 +226,7 @@ The default output is one JSON document. `--format table` presents the same
 keys and values for people.
 
 ```json
-{"columns":["page_count"],"rows":[[12]],"row_count":1,"truncated":false,"limit":1000}
+{"columns":["page_count"],"rows":[[2]],"row_count":1,"truncated":false,"limit":1000}
 ```
 
 | Key | Value |
@@ -206,7 +244,9 @@ numbers, SQL NULL stays `null`, and TEXT values such as `"Infinity"` and
 
 `--timeout` sets the time budget for executing the statement and fetching
 results, in seconds. The default is 30. Use a finite nonnegative number.
-A zero budget times out immediately.
+With a zero budget, the Command returns no result. It reports `sql_timeout`
+unless SQLite rejects the query before the timeout interrupts it. For
+example, an unknown column that SQLite detects first still returns `sql_error`.
 
 Each error includes a `hint` with a next action. Use `linx sql --help` to check
 argument and option syntax. For a timed-out query, narrow the query or increase

@@ -1,5 +1,6 @@
 """Own one invocation's output format and streams through a single Output object."""
 
+import os
 import shutil
 import threading
 from collections.abc import Iterable, Mapping, Sequence
@@ -9,6 +10,7 @@ from typing import Any, BinaryIO, Literal
 
 from openlinx.output.diagnostics import Diagnostic, OpenLinxError
 from openlinx.output.encoding import json_bytes
+from openlinx.output.guide import GuideStyle
 from openlinx.output.table import TitledTables, render_items_table, render_table
 
 # Not a terminal: a fixed width, so the table is the same on every OS and in CI.
@@ -29,6 +31,7 @@ class Document:
     notice: Diagnostic | None = None
     error: OpenLinxError | None = None
     table_rows: Sequence[Mapping[str, Any]] | None = None
+    table_header: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,24 @@ class Output:
         self._stderr = stderr
         self._stderr_lock = threading.Lock()
 
+    def guide_style(self) -> GuideStyle | None:
+        if not self._stdout.isatty():
+            return None
+        try:
+            fd = self._stdout.fileno()
+            columns = os.get_terminal_size(fd).columns
+        except OSError:
+            return "compact"
+        if columns < 80:
+            return "compact"
+        encoding = (os.device_encoding(fd) or "").lower()
+        if os.name == "nt" or encoding not in ("utf-8", "utf8"):
+            return "plain"
+        term = os.environ.get("TERM", "")
+        if term.endswith("-256color") or term in ("xterm-kitty", "alacritty", "foot", "wezterm"):
+            return "mono" if "NO_COLOR" in os.environ else "colour"
+        return "mono" if term in ("xterm", "screen", "tmux", "rxvt") else "plain"
+
     def text(self, text: str, *, flush: bool = False) -> None:
         self._stdout.write(text.encode("utf-8", errors="backslashreplace"))
         if flush:
@@ -58,7 +79,10 @@ class Output:
             if document.table_rows is not None:
                 text = render_items_table(document.table_rows, width)
             elif document.kind == "list":
-                text = render_items_table(document.value["items"], width)
+                items = document.value["items"]
+                text = render_items_table(items, width) if items else ""
+                if document.table_header is not None:
+                    text = render_table(document.table_header, width) + text
             elif isinstance(document.value, TitledTables):
                 text = document.value.render(width)
             else:

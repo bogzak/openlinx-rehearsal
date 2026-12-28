@@ -31,7 +31,14 @@ def test_a_command_in_a_group_is_listed_by_its_full_path() -> None:
     (entry,) = [entry for entry in entries if entry["name"] == "rules list"]
     options = {option["name"]: option for option in entry["options"]}
     assert (entry["output"], entry["formats"]) == ("list", ["json", "jsonl", "table"])
-    assert set(options) == {"--format", "--limit", "--cursor", "--fields", "--workspace"}
+    assert set(options) == {
+        "--format",
+        "--limit",
+        "--cursor",
+        "--fields",
+        "--workspace",
+        "--workspace-name",
+    }
     assert [options["--limit"][key] for key in ("default", "min", "max")] == [50, 0, 1000]
 
 
@@ -43,7 +50,11 @@ def test_rules_show_is_described_as_a_document_command() -> None:
         ["json", "table"],
         None,
     )
-    assert [option["name"] for option in entry["options"]] == ["--format", "--workspace"]
+    assert [option["name"] for option in entry["options"]] == [
+        "--format",
+        "--workspace",
+        "--workspace-name",
+    ]
 
 
 def test_tool_version() -> None:
@@ -68,6 +79,17 @@ def test_the_exit_code_table_is_self_described() -> None:
         (70, "internal"),
         (130, "interrupted"),
     ]
+
+
+def test_named_workspace_is_a_global_flag() -> None:
+    entries = run_cli("commands").json()["commands"]
+    for entry in entries:
+        flags = {option["name"]: option["global"] for option in entry["options"]}
+        if "--workspace" in flags:
+            assert flags["--workspace-name"] is True, entry["name"]
+        else:
+            assert "--workspace-name" not in flags
+        assert ("--crawl-name" in flags) == (entry["name"] == "crawl")
 
 
 def test_global_flags_of_init() -> None:
@@ -306,6 +328,19 @@ def test_detection_signals_change_nothing() -> None:
     signalled = run_cli_process("commands", env={**without, "CODEX_SANDBOX_NETWORK_DISABLED": "1"})
 
     assert (signalled.stdout == plain.stdout, plain.exit_code, signalled.exit_code) == (True, 0, 0)
+
+
+@pytest.mark.slow
+def test_terminal_signals_leave_agent_output_alone() -> None:
+    without = {k: v for k, v in os.environ.items() if k not in ("TERM", "NO_COLOR")}
+    plain = run_cli_process("commands", env=without)
+    signalled = run_cli_process("commands", env={**without, "TERM": "dumb", "NO_COLOR": "1"})
+
+    assert (plain.exit_code, signalled.exit_code) == (0, 0)
+    assert plain.stdout == signalled.stdout
+    assert [entry["names"] for entry in plain.json()["environment"]] == [
+        ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"]
+    ]
 
 
 @pytest.mark.parametrize("name", ["init", "commands"])

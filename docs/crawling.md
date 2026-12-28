@@ -4,7 +4,10 @@ How `linx crawl` decides what a URL is, which URLs it requests and how it record
 
 ## The `linx crawl` Command
 
-`linx crawl <url>` crawls a site in Follow links mode from one Seed, in the foreground, and records every URL in a new crawl file of the Workspace (`.openlinx/crawls/<crawl id>.sqlite`). The Seed is an http or https URL, or a host such as `site.test`, which gets `https://` (see [Seeds](#seeds)); it is written to `seeds` as given.
+`linx crawl <url>` starts a foreground Crawl in Follow links mode and records
+each URL in a new [crawl file](crawl-store.md#crawl-files). Give one
+[Seed](#seeds), either an HTTP or HTTPS URL or a host such as `site.test`.
+OpenLinx adds `https://` to a bare host and records the original input in `seeds`.
 Use `--detach` to start the same Crawl in a [background process](crawl-control.md#run-a-crawl-in-the-background).
 
 ```
@@ -15,6 +18,22 @@ linx crawl https://site.test/shop/ --concurrency 2
 The Crawl requests the Seed, reads the Links of each response it parses, follows the hyperlinks in its Scope and checks the others, unless they are skipped (see [External URLs](#external-urls)), Crawl Depth by Crawl Depth (see [Crawl Depth](#crawl-depth)): every followed URL at one depth is done before any followed URL one deeper starts, and the URLs of a depth start in the order they were first recorded (`urls.id`), several at a time (see [Requests in flight](#requests-in-flight)). The `urls` table is the queue: a URL waits there as `queued` until its response is recorded, and a URL found twice is recorded once. A response is parsed for Links when its URL is in the Scope, its status is 2xx and its `Content-Type` is HTML (`text/html` or `application/xhtml+xml`); a PDF, an image, a response without a `Content-Type` or the response of an External URL is recorded but not parsed.
 
 ### Options and `[crawl]` settings
+
+Use `--workspace PATH` or `--workspace-name NAME` to choose where to store the
+Crawl and [which settings file to read](workspace.md#which-settings-file-applies).
+If the [Workspace search](workspace.md#finding-the-workspace) ends at the
+global Workspace, the Seed host selects a named Workspace.
+
+```sh
+linx crawl https://shop.example.com/ --workspace-name shop --crawl-name spring
+```
+
+This creates `~/.openlinx/workspaces/shop/crawls/spring-<id>.sqlite`.
+Only `linx crawl` takes `--crawl-name`. It replaces the host label in the
+filename and leaves the Workspace, Seed, Scope and generated id unchanged.
+Both names follow the [same rules](workspace.md#named-workspaces).
+Save the returned `crawl_file` to [select this Crawl](crawl-store.md#selecting-a-crawl)
+from any folder.
 
 The Crawl prepares Pages in separate worker processes. Use `--in-process` to prepare Pages in
 the Crawl process for a reference run. The `crawl_started` event reports the worker count as
@@ -45,8 +64,6 @@ Every crawl setting is an option of `linx crawl` and a key of the `[crawl]` tabl
 | `--auth "user:password"` | `auth` | none | Preemptive Basic Auth for Internal URLs and their robots.txt; the whole value is hidden in records (see [Basic authentication](#basic-authentication)). |
 | `--proxy <url>` | `proxy` | none | An HTTP proxy for every request, robots.txt's included; a nonempty value overrides proxy variables, while empty uses them (see [Explicit proxy](#explicit-proxy)). |
 | `--robots-user-agent <token>` | `robots_user_agent` | `openlinx` | The token that selects robots.txt groups and crawler-prefixed `X-Robots-Tag` values (see [The robots user-agent token](#the-robots-user-agent-token)). |
-
-`--workspace` and `--format` are the global flags of every Command.
 
 ### Requests in flight
 
@@ -115,11 +132,13 @@ A warning is written to stderr as a diagnostic when it first occurs, and kept fo
 
 ### The result
 
-When the Crawl ends, the Command prints one JSON object on stdout. Its counts come from the crawl file, so they are what an agent's own query over `urls` would count.
+When a foreground Crawl ends, the Command prints one JSON object on stdout
+by default. Use `--format table` for a table. The counts come from the crawl
+file and match a query over `urls`.
 
 | Field | Meaning |
 |---|---|
-| `crawl_id` | The crawl id, also the crawl file's name. |
+| `crawl_id` | The stable id, independent of the filename label. |
 | `state` | The Crawl State: `completed` when nothing is left `queued`. |
 | `stop_reason` | Why the Crawl ended early, or `null`. |
 | `crawl_mode` | `links`. |
@@ -127,12 +146,14 @@ When the Crawl ends, the Command prints one JSON object on stdout. Its counts co
 | `seed_count` | The number of Seeds. |
 | `section_crawl` | Whether the Scope is one part of a site. |
 | `started_at`, `ended_at` | UTC timestamps, `YYYY-MM-DDTHH:MM:SS.sssZ`. |
-| `duration_s` | Seconds from `started_at` to `ended_at`. A continued Crawl counts from its first start, so the time between its runs is included; `060`'s `crawl_runs` gives each run's. |
+| `duration_s` | Seconds from `started_at` to `ended_at`, including time between runs. See `crawl_runs` for individual runs. |
 | `urls` | The counts of `urls` rows: `discovered` (all of them), and by `fetch_state`: `fetched`, `errors`, `skipped`, `queued`. |
 | `pages` | URLs whose response was parsed (`parsed` = 1). |
 | `status_classes` | URLs by the class of their status code: `2xx`, `3xx`, `4xx`, `5xx`, `other`. |
 | `crawl_file` | The absolute path of the crawl file. |
 | `warnings` | Every warning of the Crawl, in the full diagnostic shape: `level`, `code`, `message`, `hint`, `details`. |
+
+This example shows the result of `linx crawl site.test` from the global Workspace.
 
 ```json
 {"crawl_id": "20261014-101500-k3f9", "state": "completed", "stop_reason": null, "crawl_mode": "links",
@@ -140,16 +161,17 @@ When the Crawl ends, the Command prints one JSON object on stdout. Its counts co
  "started_at": "2026-10-14T10:15:00.123Z", "ended_at": "2026-10-14T10:15:04.456Z", "duration_s": 4.333,
  "urls": {"discovered": 4, "fetched": 4, "errors": 0, "skipped": 0, "queued": 0}, "pages": 3,
  "status_classes": {"2xx": 3, "3xx": 0, "4xx": 1, "5xx": 0, "other": 0},
- "crawl_file": "/home/me/shop/.openlinx/crawls/20261014-101500-k3f9.sqlite", "warnings": []}
+ "crawl_file": "/home/me/.openlinx/workspaces/site.test/crawls/site.test-20261014-101500-k3f9.sqlite", "warnings": []}
 ```
 
 ### Exit codes
 
 | Exit code | When | Error code |
 |---|---|---|
-| 0 | the Crawl is `completed`, or `stopped` by `--max-urls` or by `060`'s stop request | |
+| 0 | the Crawl is `completed`, or `stopped` by `--max-urls` or `linx stop` | |
 | 2 | the Seed is not a valid http or https URL, a pattern is not a valid regular expression, or an option value is not allowed; no crawl file is created | `invalid_url` (with `details.reason`: `malformed`, `unsupported_scheme`, `userinfo`, `missing_host` or `invalid_host`), `invalid_pattern` (with `details.pattern`), `invalid_value`, `option_conflict`, `subfolder_is_root`, `seed_out_of_scope` |
 | 3 | `openlinx.toml` is invalid | `settings_invalid` |
+| 4 | the folder given with `--workspace` does not exist | `workspace_not_found` |
 | 5 | another connection held the crawl file for longer than the writer waits | `crawl_busy` |
 | 7 | the Workspace or the crawl file cannot be written, or writing the crawl file failed during the Crawl | `workspace_not_writable`, `crawl_not_writable`, `crawl_write_failed` |
 | 8 | the Seed or the site gave no HTTP response within `--network-wait` | `seed_unreachable`, `site_unreachable` |
@@ -181,8 +203,8 @@ An interrupt stops a foreground Crawl gracefully: Ctrl+C, and on Windows also Ct
 
 Every stop takes the same grace, the URL limit's and a failure's too.
 
-[Stop a Crawl](crawl-control.md#stop-a-crawl) in another terminal with
-`linx stop --crawl <id>` for a graceful end through the crawl file.
+[Stop a Crawl](crawl-control.md#stop-a-crawl) in another terminal by passing
+the reported `crawl_file` to `linx stop --crawl` or using its id in the same Workspace.
 
 A second interrupt ends the process at once, with no result and no error. The crawl file keeps every unit committed before it, which is about a second of work behind, and stays `running`; it can be continued like a stopped Crawl.
 
@@ -427,7 +449,7 @@ to an HTTPS origin in each run schedules one TLS probe, including for External o
 and with `--ignore-robots`. The probe records `http_2` when the origin selects `h2` via
 ALPN, or `http_1_1` after any other successful handshake, including one with no ALPN
 selection. A failed, timed-out or cancelled probe leaves `NULL` for that run.
-Unmeasured origins, including in v0.1 Crawl files, also have `NULL`. The probe follows
+Unmeasured origins also have `NULL`. The probe follows
 the same DNS routing, proxy settings and TLS trust as ordinary requests and
 sends only TLS traffic to the origin. For direct DNS lookups of an origin or proxy,
 a final dot keeps the name absolute. TLS uses the name without trailing dots.
@@ -593,7 +615,7 @@ The `response_headers` table keeps the headers of each URL whose last attempt go
 - **Timeout:** a request attempt that has not completed within `--timeout` seconds (default 20) fails, its body included, so a server that sends its headers and then the body a byte at a time is cut off too. A URL whose attempts all time out is recorded with `fetch_state` = `error` and `fetch_error` = `timeout`. A value of 0, a negative one or one that is not finite is rejected as `invalid_value` (exit code 2), or in `openlinx.toml` as `settings_invalid` (exit code 3).
 - **Retries:** a request that times out (`timeout`), cannot connect (`connection_refused`, `connection_error`) or gets a 429 or 5xx status is tried again up to `--retries` times (default 2, at most 10), robots.txt's included. A name that does not resolve (`dns_error`), a certificate that does not verify (`tls_error`) and a response that is not HTTP (`invalid_response`) are answers and are not retried, so a dead External domain costs one lookup; nor is any other status: a 404 is requested once. A network-wide outage is the network pause's to wait out, not the retries'.
 - **Backoff:** before retry n the Crawl waits 2^(n-1) seconds, 1, then 2, then 4, with no jitter. A waiting retry holds none of the host's `--concurrency` slots, and each attempt waits its `--rate` turn again.
-- **Retry-After and 429:** a valid `Retry-After` header on a 429 or 503 response sets the wait instead, capped at 120 seconds. It gives seconds in ASCII digits (`0`–`9`) or an HTTP date. A numeric value may have surrounding spaces or tabs. An unrecognised value is ignored. A 429 without a valid value waits 10 seconds. During such a wait the host is paused: no request to it starts, the retried one's or any other, with or without `--rate`. The pause comes whether or not the URL has a retry left, with `--retries 0` too.
+- **Retry-After and 429:** a valid `Retry-After` header on a 429 or 503 response sets the wait instead, capped at 120 seconds. It gives seconds in ASCII digits (`0`–`9`) or an HTTP date. The older `asctime` date format implies GMT even though it omits the zone. A numeric value may have surrounding spaces or tabs. An unrecognised value is ignored. A 429 without a valid value waits 10 seconds. During such a wait the host is paused: no request to it starts, the retried one's or any other, with or without `--rate`. The pause comes whether or not the URL has a retry left, with `--retries 0` too.
 - **What is recorded:** the last attempt's response or failure, and `urls.attempt_count`, the number of requests made for the URL, 0 when it was not requested. A retry is the same URL, so only its first attempt counts towards `--max-urls`.
 
 ### Body size and compression
@@ -629,7 +651,11 @@ The `response_headers` table keeps the headers of each URL whose last attempt go
 
 ### URL length
 
-A URL longer than 2,000 characters, counted on the normalised URL with its non-ASCII characters percent-encoded, is not requested: it is recorded with `fetch_state` = `skipped` and `skip_reason` = `url_too_long`, before any `--include` or `--exclude` pattern is matched against it.
+OpenLinx checks the 2,000-character limit on the normalised URL with non-ASCII
+characters percent-encoded, before matching `--include` or `--exclude` patterns.
+An overlong Seed is rejected with `seed_out_of_scope` before a crawl file is
+created. An overlong URL discovered during a Crawl is recorded with
+`fetch_state` = `skipped` and `skip_reason` = `url_too_long` without a request.
 
 ### Explicit proxy
 
@@ -720,6 +746,8 @@ A `<meta http-equiv="refresh">` and an HTTP `Refresh` header are Links of type `
 Before its first request to an origin, the Crawl requests the origin's `/robots.txt`, once per origin in a run, and obeys it for the robots user-agent token (see [The robots user-agent token](#the-robots-user-agent-token)). Every origin is asked: Internal ones, External ones and those of Resources. A URL recorded without a request, such as an excluded URL or an External URL under `--no-check-external`, never makes its origin's robots.txt be requested, and neither does a URL that the URL limit refuses.
 
 - A robots.txt request goes through the same per-host limits as a URL's, but it is not recorded as a URL and does not count toward `--max-urls`.
+- With one URL left, a new origin waits for any pending robots.txt verdict
+  that could take that place. A disallowed URL leaves the place free.
 - A redirected robots.txt is followed for up to 5 hops; a longer chain counts as missing.
 - A redirect hop that gets no HTTP response counts as missing too, since the origin itself answered: every URL is allowed, the origin's row keeps the redirect's status and the hop's error, and an Internal origin gives a `robots_redirect_failed` warning.
 - Only its first 512,000 bytes are parsed, without a line that this limit cuts, decoded as UTF-8 with replacement; a leading byte order mark is dropped. So a cut `Disallow: /private` never becomes the shorter `Disallow: /priv`.
@@ -759,7 +787,8 @@ The Crawl reads Links from every response it parses: an in-Scope 2xx HTML respon
 - On a Page whose encoding is neither UTF-8 nor UTF-16, such as windows-1251, the query is percent-encoded in that encoding, as a browser requests it: `?q=й` becomes `?q=%E9`. The path is always encoded as UTF-8.
 - A relative reference is resolved against the Page's first `<base href>`, and otherwise against the response URL. For `<base href="http://site.test/docs/">`, `href="guide"` is `http://site.test/docs/guide`. A base that is not http or https, such as `javascript:void(0)`, resolves no relative reference, as in a browser.
 - The result is normalised (see URLs).
-- A reference gives no Link when its scheme is not http or https (`mailto:`, `tel:`, `javascript:`, `data:`), when it holds a user name, or when it cannot be resolved or normalised, such as `http://[bad/x` or `//`. An empty `src`, `data` or `poster` names no file and gives no Link; an empty `href` links to the Page itself. The next references on the Page are still read.
+- A reference gives no Link when its scheme is not http or https (`mailto:`, `tel:`, `javascript:`, `data:`), when it holds a user name, or when it cannot be resolved or normalised, such as `http://[bad/x` or `//`. The next references on the Page are still read.
+- An empty `src`, `data`, `poster` or Resource `href` (such as a stylesheet) gives no Link. Other empty `href` values resolve like relative references. For example, with `<base href="/other">`, both `<a href="">` and `<link rel="canonical" href="">` point to `/other`. Without a base, they point to the Page itself.
 
 ### Link types
 
@@ -790,7 +819,15 @@ The Crawl reads Links from every response it parses: an in-Scope 2xx HTML respon
 - `<noscript>` is read as a browser that runs scripts reads it: as text, up to the next `</noscript>`, which never ends `<head>`, so a tracking pixel in a head `<noscript>` leaves the canonical, robots and hreflang declarations after it in `<head>`. Inside it, a `<link>` or `<meta>` gives no Link, and a `<title>`, `<base>` or robots `<meta>` is not read, as such a browser never sees them; the other elements there, such as `<a>` and `<img>`, give their Links, in document order, since a crawler without rendering finds every URL the raw HTML holds. That includes a pixel in a head `<noscript>`.
 - Inside a `<template>`, nothing gives a Link: its content is markup that scripts copy into the Page, often with placeholder URLs such as `{{ item.url }}`.
 
-The same list of types also holds, from v0.1, the types of later releases: `xml_sitemap` (a URL listed in an XML sitemap) and `sitemap_hreflang` (an hreflang alternate in a sitemap) in v0.2, and `javascript_redirect` in v1.1, with JavaScript rendering. A URL's `discovered_via` is the type of the Link it was found through, or `seed`, and `found_on_url_id` points to the URL whose response gave that Link: the first Link that reached it, unless a followed Link or a Resource Link reached it later, as below. A Page that links to a URL several times records it once. When Links that are not followed reach a URL first and a followed Link reaches it later, its `discovered_via`, `found_on_url_id` and `crawl_depth` come from the first Page that follows it, where a Resource Link to it comes before a followed one, so its depth and where it was found tell one story.
+The schema also reserves `xml_sitemap`, `sitemap_hreflang` and
+`javascript_redirect`. A Crawl in Follow links mode records none of these types.
+
+A URL's `discovered_via` records the Link type or `seed`. Its `found_on_url_id`
+points to the URL whose response supplied the Link. A Page that links to
+the same URL several times records it once. If a followed Link reaches a URL
+after Links that were not followed, the first Page that follows it supplies
+`discovered_via`, `found_on_url_id` and `crawl_depth`. On that Page a Resource
+Link takes priority over another followed Link.
 
 HTTP redirects, HSTS, fonts in CSS, SWF and PDF are not Link types: a redirect is the redirecting URL's `redirect_url_id` (see [Redirects](#redirects)), and a PDF is a content type.
 
@@ -812,6 +849,9 @@ The Crawl reads the robots directives of every parsed Page from two sources:
 | `meta_robots` | the `content` of every `<meta name="robots">`, in any letter case, joined with `, ` in document order |
 | `x_robots_tag` | every `X-Robots-Tag` response header, joined with `, ` in the order received |
 
+- For a robots `<meta>`, only ASCII whitespace is trimmed from the name and
+  collapsed in the content. A no-break space stays part of the text, so
+  `nofollow&nbsp;` does not stop the Crawl from following a Link.
 - Directives are comma-separated tokens, compared without case: `NOINDEX` is `noindex`, and `none` means `noindex, nofollow`.
 - A header value that starts with a name and a colon, such as `googlebot: noindex`, applies only to the crawler it names. It applies to this Crawl when the name equals the robots user-agent token (`openlinx` by default), compared without case.
 - `unavailable_after:`, `max-snippet:`, `max-image-preview:` and `max-video-preview:` are directives with a value, not crawler names: `unavailable_after: 25 Jun 2030 15:00:00 PST, noindex` gives `noindex`.

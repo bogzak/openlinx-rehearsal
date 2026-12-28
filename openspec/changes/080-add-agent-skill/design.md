@@ -144,12 +144,17 @@ The agent guidance section is called Guardrails, because Rule is a glossary term
 - **Structure:** each check is a small function returning `{id, status, message, hint, details}`. A registry fixes the order. `status` and `counts` are derived from the checks.
 - **Decision logic is pure.** It can be tested with literal inputs at the pure-logic seam:
   - the Python range
-  - the import results and the SQLite version of the `package` check
+  - the import results, SQLite version and SQLite JSON probe result of the `package` check
   - the version comparison of the `path` check
   - the journal-mode outcome of the `wal` check
   - the Skill statuses
 
   Only the thin probes around it touch the system.
+- **SQLite JSON support** depends on the library build. A single query on a
+  private in-memory connection constructs, iterates, aggregates and reads JSON
+  with the functions used by a Crawl. A SQLite error or an unexpected result
+  fails the check. Close the connection immediately. This leaves Workspace
+  files and the report fields unchanged.
 - **Exit codes** follow `010-add-workspace-and-cli-contract`.
   - A failed check is a partial result: the report goes to stdout, and exactly one `doctor_checks_failed` error diagnostic goes to stderr, with exit code 1.
   - A bad `--url` is a usage error (2), with nothing on stdout.
@@ -170,7 +175,7 @@ The agent guidance section is called Guardrails, because Rule is a glossary term
 - **`wal`** calls the journal-mode decision of `015-add-crawl-store`, which covers the `store.journal_mode` setting and network locations (UNC paths, mapped drives and network file systems). An explicit `delete` setting is the user's choice. Doctor reuses the settings it loads for the Workspace check, including defaults from a missing file. When the settings cannot be loaded, `workspace` reports the failure. `wal` warns with null setting and mode and points to `workspace`, because no journal decision can be made.
 - **`path`** runs the first `linx` on PATH with `--version`. Comparing versions works on every OS, including uv's Windows trampolines, where comparing file paths does not.
 - **`package`** uses the Fetcher's Python-version selection for Zstd. A healthy installed wheel can use the standard-library module on Python 3.14 or the backport on 3.12 and 3.13.
-- **`workspace`** uses a resolution mode that never creates the global Workspace. The creatability probe makes a temporary folder in the nearest existing ancestor and removes it.
+- **`workspace`** uses the same Workspace and settings selection as a new Crawl for an explicit `--url`. Keep the flag source so a default connectivity target never selects a site by accident. The creatability probe makes a temporary folder in the nearest existing ancestor and removes it without creating the Workspace.
 
 ### D11. PEP 440 comparison with `packaging`
 Version comparison uses `packaging.version.Version`, so that `0.2.0.dev1 < 0.2.0` holds. `packaging` is small, pure Python and ubiquitous.
@@ -216,8 +221,9 @@ The draft checked only that each recipe's SQL exits with code 0. A wrong join, a
 The seams are those of docs/testing.md:
 - **CLI (1):** covers `skill install`, the Skill's content (read from the installed folder), the notice and `doctor`, tested in-process with `CliRunner`.
   - Every test sets the home folder (`HOME` on POSIX, `USERPROFILE` on Windows) and the current folder to temporary folders.
-  - Real subprocess runs are used only for three cases: the Windows locked-file case, the code-page-437 console case, and the detached Crawl whose log is checked for the notice.
+  - Real subprocesses exercise OS behaviour, including handle sharing, competing directory renames, the code-page-437 console and the detached Crawl log.
   - Stamps `0.0.1` and `999.0.0` stand for "older" and "newer", so no test needs to fake the CLI version.
+- **Services (2):** exercise independent Skill installation results and the Reporter with real target folders.
 - **HTTP fixture site (3):**
   - `network` checks against the plain-HTTP fixture site of `000-scaffold-project`, and uses a closed local port for "unreachable".
   - `tls` checks against the HTTPS listener and test CA that `022-add-fetch-policy` adds to the fixture site. This change adds no fixture support of its own.

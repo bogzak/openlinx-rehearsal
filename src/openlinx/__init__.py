@@ -3,7 +3,7 @@
 __init__: __file__, __version__.
 aio: first_of, loop_factory.
 clock: Clock, SystemClock.
-file_open: create_file_no_follow, open_file_no_follow.
+file_open: create_file_no_follow, create_managed_directory, open_file_no_follow.
 json_numbers: decode_json_object, encode_json.
 naming: COMMAND_NAME, CRAWLER_PAGE_URL, DATA_DIR_NAME, DEFAULT_ROBOTS_TOKEN,
 GLOBAL_DATA_DIR, PACKAGE_NAME, PRODUCT_NAME, REPOSITORY_URL, SETTINGS_FILE_NAME, SKILL_NAME,

@@ -246,7 +246,7 @@ Each Page row SHALL store these columns. All of them come from the Page's own re
 | `status` | the reason phrase the server sent; when it sent none or an empty one, the phrase that the IANA HTTP Status Code Registry gives the status code; NULL when the registry gives none, as for 418, which it lists as unused |
 | `response_time_ms` | `urls.response_time_ms` |
 | `last_modified` | the first `Last-Modified` header, parsed as an HTTP-date or as another Internet Message Format date, as RFC 9110 allows, with its offset converted to UTC, as a `timestamp` (`YYYY-MM-DDTHH:MM:SS.sssZ`); NULL when absent, another text or a leap second |
-| `http_version` | `origins.http_version` for the Page's origin (`http_1_1` or `http_2`); filled from v0.2, as the origin's column is, and NULL until then |
+| `http_version` | NULL in v0.1. From v0.2, a copy of `origins.http_version`, the offered capability of the Page's origin (`http_1_1`, `http_2` or NULL if unknown). |
 | `crawl_timestamp` | `urls.fetched_at` |
 
 #### Scenario: Last-Modified is normalised to a timestamp

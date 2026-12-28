@@ -96,7 +96,7 @@ The `python` check SHALL report the running Python version and interpreter path 
 ### Requirement: Package check
 The `package` check SHALL report the installed package version and install location in `details.version` and `details.location`. It SHALL try to import the compiled dependencies that a Crawl needs, including `aiohttp`, `selectolax`, `msgspec` and the Fetcher's Zstd provider. For supported Python versions, the Zstd provider is `backports.zstd` on 3.12 and 3.13, and `compression.zstd` on 3.14. Only the selected provider affects the check.
 
-The check SHALL also report the version of the SQLite library that the running Python links in `details.sqlite_version`. Crawl files use `STRICT` tables, which require SQLite 3.37 or later. The status SHALL be `ok` when all required modules import and SQLite is 3.37 or later. Otherwise the status SHALL be `fail`, the message SHALL name each module that failed to import and the SQLite version if it is too old, and the hint SHALL be `uv tool install --python 3.14 --reinstall openlinx`.
+The check SHALL also report the version of the SQLite library that the running Python links in `details.sqlite_version`. Crawl files use `STRICT` tables, which require SQLite 3.37 or later. The status SHALL be `ok` when all required modules import, SQLite is 3.37 or later and its required JSON functions work. Otherwise the status SHALL be `fail` and the hint SHALL be `uv tool install --python 3.14 --reinstall openlinx`. The message SHALL name each module that failed to import, the SQLite version if it is too old and SQLite JSON support if its check failed.
 
 #### Scenario: Version of the installed package
 - **WHEN** `linx doctor` runs in the test environment
@@ -121,8 +121,13 @@ The check SHALL also report the version of the SQLite library that the running P
 - **THEN** `details.sqlite_version` of the `package` check equals the test interpreter's `sqlite3.sqlite_version`
 
 #### Scenario: SQLite older than 3.37
-- **WHEN** the `package` check is evaluated with every dependency imported, once for SQLite `3.36.0` and once for SQLite `3.37.0`
+- **WHEN** the `package` check is evaluated with every dependency imported, once for SQLite `3.36.0` and once for SQLite `3.37.0`, both with working JSON functions
 - **THEN** the statuses are `fail` and `ok`, and the message of the `fail` contains `SQLite 3.36.0`
+
+#### Scenario: SQLite without working JSON functions
+- **GIVEN** all required modules import and SQLite is `3.37.0`
+- **WHEN** any of `json`, `json_array`, `json_each`, `json_extract`, `json_group_array` or `json_object` is unavailable or the JSON query gives the wrong result
+- **THEN** the `package` check reports `fail`, its message identifies SQLite JSON support and its hint is `uv tool install --python 3.14 --reinstall openlinx`
 
 ### Requirement: PATH check
 The `path` check SHALL look up the `linx` command on PATH (`linx.exe` on Windows), run it with `--version`, and report the result in `details.command_path` and `details.command_version`. Its status SHALL be:
@@ -143,7 +148,9 @@ The `path` check SHALL look up the `linx` command on PATH (`linx.exe` on Windows
 - **THEN** the `path` check has status `"ok"` and `details.command_path` ends with `\linx.exe`
 
 ### Requirement: Workspace check
-The `workspace` check SHALL find the Workspace the same way other Commands do (`010-add-workspace-and-cli-contract`): the `--workspace` flag, then the nearest folder that holds `.openlinx/` or `openlinx.toml`, then the global Workspace `~/.openlinx/`. It SHALL NOT create the Workspace. Its message SHALL name the Workspace path. It SHALL load the Workspace's settings. It SHALL test that a file can be created and deleted there, or, when the Workspace folder does not exist yet, that the folder could be created.
+The `workspace` check SHALL use the normal Workspace selection order. An explicit `--workspace` or `--workspace-name` takes precedence over local discovery and global fallback. For a global selection with an explicit `--url`, Doctor SHALL inspect the named Workspace a new Crawl would use for that Seed. The default connectivity target SHALL NOT implicitly select a site. Doctor SHALL load the effective settings and use them for both the network and journal checks.
+
+The check SHALL NOT create the Workspace. Its message SHALL name the Workspace path when known. It SHALL test that a file can be created and deleted there or, when the Workspace folder does not exist yet, that the folder could be created.
 
 `details` SHALL include:
 - `path`
@@ -163,6 +170,14 @@ Otherwise the status SHALL be `ok`.
 #### Scenario: Global Workspace not created yet
 - **WHEN** `linx doctor` runs in an empty folder with the home folder set to an empty temporary folder `<home>`
 - **THEN** the `workspace` check has status `"ok"`, `details.source` `"global"` and `details.exists` false
+
+#### Scenario: Only an explicit URL selects the site proxy
+- **GIVEN** a global Workspace with a proxy and an `example.com` Workspace with its own proxy
+- **WHEN** `linx doctor` runs outside a local Workspace
+- **THEN** the network check uses the global proxy
+- **WHEN** `linx doctor --url https://example.com/` runs in the same folder
+- **THEN** it uses the site proxy and the Workspace check reports the site folder with source `global`
+- **AND** if the site settings file is missing, it uses the global settings without creating a file
 
 #### Scenario: Global Workspace location blocked
 - **WHEN** `<home>/.openlinx` is a regular file, not a folder, and `linx doctor` runs in an empty folder

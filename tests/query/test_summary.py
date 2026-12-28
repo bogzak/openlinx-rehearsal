@@ -142,6 +142,38 @@ def test_section_crawl_labels_partial_metrics(stopped_section_summary: SummaryMo
     assert stopped_section_summary.crawl_depth.partial is True
 
 
+@pytest.mark.parametrize(
+    ("noindex_pages", "non_indexable", "by_status"),
+    [
+        (1, 2, [("canonicalised", 1), ("noindex", 1)]),
+        (2, 3, [("noindex", 2), ("canonicalised", 1)]),
+    ],
+    ids=["equal-counts", "higher-count-first"],
+)
+def test_indexability(
+    temp_workspace: TempWorkspace,
+    noindex_pages: int,
+    non_indexable: int,
+    by_status: list[tuple[str, int]],
+) -> None:
+    # crawl_store adds the home Page, the third Indexable Page.
+    pages = {
+        "https://example.com/a": "<title>A</title>",
+        "https://example.com/b": "<title>B</title>",
+        "https://example.com/duplicate": '<link rel="canonical" href="/">',
+    }
+    for index in range(noindex_pages):
+        pages[f"https://example.com/hidden-{index}"] = '<meta name="robots" content="noindex">'
+    crawl_store(temp_workspace, pages=pages)
+    request = QueryRequest(cwd=temp_workspace.root, home=temp_workspace.home)
+
+    result = summary(request).indexability
+
+    assert result.indexable == 3
+    assert result.non_indexable == non_indexable
+    assert [(item.status, item.count) for item in result.by_status] == by_status
+
+
 def test_content_types_are_grouped_by_normalised_media_type(
     stopped_section_summary: SummaryModel,
 ) -> None:

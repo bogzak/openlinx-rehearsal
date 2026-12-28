@@ -9,9 +9,9 @@ import msgspec
 from openlinx.clock import Clock, SystemClock
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.codes import HEARTBEAT_STALE
+from openlinx.output.crawl_hints import crawl_control_arguments
 from openlinx.output.diagnostics import Diagnostic
 from openlinx.output.events import timestamp_text
-from openlinx.services.control import crawl_control_arguments
 from openlinx.store.control import check_writer
 from openlinx.store.records import (
     CrawlFile,
@@ -97,11 +97,18 @@ def _status_counts(
     )
 
 
-def _eta_s(queued: int, rate: float | None, max_urls: int | None, requested: int) -> int | None:
+def eta_seconds(
+    queued: int, rate: float | None, *, max_urls: int | None, requested: int
+) -> int | None:
     if rate is None or rate <= 0:
         return None
     remaining = queued if max_urls is None else min(queued, max(0, max_urls - requested))
     return round(remaining / rate)
+
+
+def eta_is_lower_bound(mode: CrawlMode, *, max_depth: int | None, running: bool) -> bool:
+    """Only a running Crawl that can discover more URLs may grow its queue."""
+    return running and (mode == "links" or (max_depth or 0) > 0)
 
 
 def _elapsed_s(runs: tuple[RunTiming, ...], *, running: bool, now: datetime) -> float | None:
@@ -122,11 +129,8 @@ def _elapsed_s(runs: tuple[RunTiming, ...], *, running: bool, now: datetime) -> 
 
 def _next_command(
     selected: CrawlFile,
-    reference: str,
     state: CrawlState,
     reason: StopReason | None,
-    *,
-    workspace_root: Path | None,
 ) -> str:
     if state == "running":
         command = "stop"
@@ -136,9 +140,7 @@ def _next_command(
         command = "resume"
     args = crawl_control_arguments(
         selected,
-        reference,
-        workspace_root=workspace_root,
-        higher_limit=command == "resume" and reason == "max_urls",
+        max_urls="<higher>" if command == "resume" and reason == "max_urls" else None,
     )
     return f"{COMMAND_NAME} {command} {args}"
 
@@ -147,7 +149,9 @@ def show_status(
     cwd: Path, home: Path, *, workspace_dir: Path | None, crawl: str, clock: Clock | None = None
 ) -> StatusResult:
     workspace = resolve_workspace(cwd=cwd, flag=workspace_dir, home=home)
-    selected = resolve_crawl(crawl, workspace=workspace, cwd=cwd)
+    selected = resolve_crawl(
+        crawl, workspace=workspace, cwd=cwd, workspace_explicit=workspace_dir is not None
+    )
     snapshot = read_status(selected)
     # Release the read snapshot before trying the claim and opening a write transaction.
     if snapshot.summary.state == "running" and snapshot.runs and check_writer(selected):
@@ -175,15 +179,13 @@ def show_status(
         requested = run.requested_count if run is not None else None
         # A draft file with a heartbeat but no request budget can report settled requests.
         used = urls.fetched + urls.errors if requested is None else requested
-        eta_s = _eta_s(urls.queued, snapshot.rate, snapshot.max_urls, used)
+        eta_s = eta_seconds(urls.queued, snapshot.rate, max_urls=snapshot.max_urls, requested=used)
     hint = None
     if snapshot.runs:
         hint = _next_command(
             selected,
-            crawl,
             summary.state,
             summary.stop_reason,
-            workspace_root=workspace.root if workspace_dir is not None else None,
         )
     log = selected.log_path
     return StatusResult(
@@ -208,8 +210,9 @@ def show_status(
         average_rate=average_rate,
         average_rate_is_approximate=approximate,
         eta_s=eta_s,
-        eta_is_lower_bound=running
-        and (summary.crawl_mode == "links" or (snapshot.max_depth or 0) > 0),
+        eta_is_lower_bound=eta_is_lower_bound(
+            summary.crawl_mode, max_depth=snapshot.max_depth, running=running
+        ),
         max_urls=snapshot.max_urls,
         pid=run.pid if run is not None else None,
         detached=run.detached if run is not None else None,

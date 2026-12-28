@@ -2,10 +2,8 @@
 
 import asyncio
 import os
-import sys
 from dataclasses import dataclass
 from pathlib import Path
-from shlex import quote
 
 import msgspec
 
@@ -15,7 +13,6 @@ from openlinx.output.codes import CRAWL_BUSY
 from openlinx.output.diagnostics import OpenLinxError
 from openlinx.store.records import (
     DEFAULT_STOP_WAIT_SECONDS,
-    LATEST,
     CrawlFile,
     CrawlState,
     StopReason,
@@ -23,33 +20,6 @@ from openlinx.store.records import (
 from openlinx.workspace.discovery import resolve_workspace
 
 _POLL_SECONDS = 1.0
-_POWERSHELL_SINGLE_QUOTES = str.maketrans({char: char * 2 for char in "'\u2018\u2019\u201a\u201b"})
-
-
-def _quote_path(path: Path) -> str:
-    if sys.platform == "win32":
-        # PowerShell also recognizes typographic single quotes as delimiters.
-        return "'" + str(path).translate(_POWERSHELL_SINGLE_QUOTES) + "'"
-    else:
-        return quote(str(path))
-
-
-def crawl_control_arguments(
-    selected: CrawlFile,
-    reference: str,
-    *,
-    workspace_root: Path | None,
-    higher_limit: bool = False,
-) -> str:
-    """Keep the original selection usable in the suggested follow-up Command."""
-    crawl_arg = selected.id
-    if reference not in (LATEST, selected.id):
-        # A file selected by path may have the same id as another file in the Workspace.
-        path = selected.identity.path if selected.identity is not None else selected.path.absolute()
-        crawl_arg = _quote_path(path)
-    limit = " --max-urls <higher>" if higher_limit else ""
-    workspace = f" --workspace {_quote_path(workspace_root)}" if workspace_root is not None else ""
-    return f"--crawl {crawl_arg}{limit}{workspace}"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -75,9 +45,9 @@ def request_stop(request: StopRequest, clock: Clock) -> StopResult:
 
     workspace = resolve_workspace(cwd=request.cwd, flag=request.workspace, home=request.home)
     selected = resolve_crawl(request.crawl, workspace=workspace, cwd=request.cwd)
-    state, reason = read_stop_state(selected, busy_seconds=5)
+    state, reason = read_stop_state(selected)
     if state == "running" and check_writer(selected):
-        state, reason = read_stop_state(selected, busy_seconds=5)
+        state, reason = read_stop_state(selected)
     if state == "running":
         committed = write_control(selected, clock.now(), os.getpid())
         state, reason = committed.state, committed.reason
@@ -99,6 +69,8 @@ async def _wait_for_stop(
 ) -> tuple[CrawlState, StopReason | None]:
     from openlinx.store.control import observe_stop
 
+    # When one poll would consume the whole wait, leave time to observe a stop before expiry.
+    interval = seconds / 2 if seconds <= _POLL_SECONDS else _POLL_SECONDS
     started = clock.monotonic()
     # A timer can wake late. Only a snapshot observed within the wait budget counts.
     while clock.monotonic() - started <= seconds:
@@ -113,6 +85,6 @@ async def _wait_for_stop(
         elapsed = clock.monotonic() - started
         if elapsed >= seconds:
             break
-        delay = _POLL_SECONDS if elapsed + _POLL_SECONDS <= seconds else seconds - elapsed
+        delay = interval if elapsed + interval <= seconds else seconds - elapsed
         await clock.sleep(delay)
     return "running", None

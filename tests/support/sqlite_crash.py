@@ -19,7 +19,7 @@ from pathlib import Path
 from openlinx.store.claim import claim_writer
 from openlinx.store.records import CrawlFile
 
-selected = CrawlFile(sys.argv[2], Path(sys.argv[1]))
+selected = CrawlFile(id=sys.argv[2], path=Path(sys.argv[1]))
 with claim_writer(selected):
     db = sqlite3.connect(selected.path)
     db.execute("PRAGMA cache_size = 3")

@@ -26,6 +26,7 @@ from openlinx.output.reporter import Collected
 from openlinx.services.crawling import CrawlOverrides, continue_crawl
 from openlinx.services.crawls import create_crawl
 from openlinx.services.hooks import default_hooks
+from openlinx.store.records import RunLaunch
 from openlinx.store.selection import resolve_crawl
 from openlinx.workspace.discovery import resolve_workspace
 from tests.fixture_site.plugin import StartSite
@@ -38,7 +39,7 @@ from tests.support.network import closed_port
 from tests.support.permissions import read_only_file
 from tests.support.processes import python_command
 from tests.support.randomness import scripted_choice
-from tests.support.sqlite_faults import disk_full_after
+from tests.support.sqlite_faults import disk_full_after, shm_held
 from tests.support.workspace import TempWorkspace
 
 if sys.platform == "win32":
@@ -202,8 +203,9 @@ def test_a_completed_crawl_releases_its_writer_claim(
 @pytest.mark.slow
 def test_a_failed_creation_releases_its_writer_claim(temp_workspace: TempWorkspace) -> None:
     workspace = current_workspace(temp_workspace)
-    crawl_file = workspace.crawls_dir / "20260927-140312-k3f9.sqlite"
-    lock_file = crawl_file.with_suffix(".lock")
+    folder = workspace.data_dir / "workspaces" / "example.com" / "crawls"
+    crawl_file = folder / "example.com-20260927-140312-k3f9.sqlite"
+    lock_file = folder / "20260927-140312-k3f9.lock"
     before_schema: list[tuple[int, bool, int]] = []
 
     def observe_creation(connection: sqlite3.Connection, _: object) -> None:
@@ -242,8 +244,9 @@ def test_creation_holds_its_writer_claim_before_writing_the_schema(
     temp_workspace: TempWorkspace,
 ) -> None:
     workspace = current_workspace(temp_workspace)
-    crawl_file = workspace.crawls_dir / "20260927-140312-k3f9.sqlite"
-    lock_file = crawl_file.with_suffix(".lock")
+    folder = workspace.data_dir / "workspaces" / "example.com" / "crawls"
+    crawl_file = folder / "example.com-20260927-140312-k3f9.sqlite"
+    lock_file = folder / "20260927-140312-k3f9.lock"
     before_schema: list[tuple[bool, list[tuple[object, ...]], int]] = []
 
     def before_create_table(
@@ -298,8 +301,9 @@ def test_creation_holds_its_writer_claim_before_creating_the_sqlite_file(
 
 def _observe_exclusive_create(root: str, home: str) -> None:
     workspace = resolve_workspace(cwd=Path(root), flag=None, home=Path(home))
-    crawl_file = workspace.crawls_dir / "20260927-140312-k3f9.sqlite"
-    lock_file = crawl_file.with_suffix(".lock")
+    folder = workspace.data_dir / "workspaces" / "example.com" / "crawls"
+    crawl_file = folder / "example.com-20260927-140312-k3f9.sqlite"
+    lock_file = folder / "20260927-140312-k3f9.lock"
     claim_at_create: list[int | None] = []
 
     def on_open(event_name: str, args: tuple[object, ...]) -> None:
@@ -357,13 +361,13 @@ def test_post_crawl_passes_keep_the_writer_claim(
     temp_workspace: TempWorkspace, fixture_site: StartSite
 ) -> None:
     server = fixture_site(Site(routes={"/": Page(body="<p>Home</p>")}))
-    crawls_dir = current_workspace(temp_workspace).crawls_dir
+    crawls_dir = temp_workspace.home / ".openlinx" / "workspaces" / "127.0.0.1" / "crawls"
     attempts: list[int] = []
 
     async def check_claim(_context: PassContext) -> None:
-        (crawl_file,) = crawls_dir.glob("*.sqlite")
+        (claim,) = crawls_dir.glob("*.lock")
         # The pass waits for the separate process to try the claim before the Crawl can finish.
-        attempts.append(await asyncio.to_thread(_probe_claim, crawl_file.with_suffix(".lock")))
+        attempts.append(await asyncio.to_thread(_probe_claim, claim))
 
     result = crawl_result(server.url("/"), Hooks(passes=(Pass("claim", check_claim),)))
 
@@ -376,7 +380,7 @@ def test_failure_recording_keeps_the_writer_claim(
 ) -> None:
     title = "x" * 1_048_576
     server = fixture_site(Site(routes={"/": Page(body=f"<title>{title}</title>")}))
-    crawls_dir = current_workspace(temp_workspace).crawls_dir
+    crawls_dir = temp_workspace.home / ".openlinx" / "workspaces" / "127.0.0.1" / "crawls"
     failed_writer: object = None
     attempts: list[tuple[str, int]] = []
 
@@ -388,15 +392,15 @@ def test_failure_recording_keeps_the_writer_claim(
 
     def probe_while_closing(connection: sqlite3.Connection, _: object) -> None:
         if connection is failed_writer:
-            (crawl_file,) = crawls_dir.glob("*.sqlite")
-            attempts.append(("primary closing", _probe_claim(crawl_file.with_suffix(".lock"))))
+            (claim,) = crawls_dir.glob("*.lock")
+            attempts.append(("primary closing", _probe_claim(claim)))
 
     def probe_while_opening(connection: sqlite3.Connection, _: object) -> None:
         if not attempts or attempts[-1][0] != "primary closing":
             return
         assert connection.execute("SELECT state FROM crawl").fetchone() == ("running",)
-        (crawl_file,) = crawls_dir.glob("*.sqlite")
-        attempts.append(("fallback opening", _probe_claim(crawl_file.with_suffix(".lock"))))
+        (claim,) = crawls_dir.glob("*.lock")
+        attempts.append(("fallback opening", _probe_claim(claim)))
 
     with disk_full_after(pages=8):
         event.listen(Engine, "handle_error", record_failure)
@@ -444,7 +448,7 @@ def test_a_continuing_crawl_keeps_its_writer_claim(
     )
     stopped = crawl_result(server.url("/"), max_urls=1)
     assert (stopped.summary.state, during_request) == ("stopped", [])
-    lock_file = stopped.crawl_file.with_suffix(".lock")
+    lock_file = stopped.crawl_file.with_name(f"{stopped.crawl_id}.lock")
     selected_path = stopped.crawl_file
     if via_symlink:
         alias = tmp_path / "alias.sqlite"
@@ -567,7 +571,7 @@ def test_failure_recording_refuses_a_replacement(
 ) -> None:
     title = "x" * 1_048_576
     server = fixture_site(Site(routes={"/": Page(body=f"<title>{title}</title>")}))
-    crawls_dir = current_workspace(temp_workspace).crawls_dir
+    crawls_dir = temp_workspace.home / ".openlinx" / "workspaces" / "127.0.0.1" / "crawls"
     sqlite_connect = sqlite3.connect
     failed = False
     observed: list[tuple[Path, bytes]] = []
@@ -607,6 +611,46 @@ def test_failure_recording_refuses_a_replacement(
     assert file.read_bytes() == before
     for path in (file, file.with_name("original.sqlite")):
         assert query(path, "SELECT state, stop_reason FROM crawl") == [("running", None)]
+
+
+def test_detached_resume_waits_for_the_first_read_under_its_claim(
+    temp_workspace: TempWorkspace, fixture_site: StartSite, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = fixture_site(
+        Site(routes={"/": Page(body='<a href="/next">Next</a>'), "/next": Page(body="Next")})
+    )
+    stopped = crawl_result(server.url("/"), max_urls=1)
+    assert stopped.summary.state == "stopped"
+    selected = resolve_crawl(
+        str(stopped.crawl_file),
+        workspace=current_workspace(temp_workspace),
+        cwd=temp_workspace.root,
+    )
+
+    # The child has selected the Crawl, but its first snapshot can still meet a busy WAL.
+    shm_held(monkeypatch, opens=1)
+    resumed = continue_crawl(
+        selected,
+        CrawlOverrides(max_urls=3),
+        SystemClock(),
+        Collected(),
+        None,
+        resume=RunLaunch(
+            ("linx", "resume", "--crawl", selected.id, "--max-urls", "3", "--detach"), detached=True
+        ),
+    )
+
+    assert (resumed.run_id, resumed.summary.state) == (2, "completed")
+    assert query(selected.path, "SELECT id, detached FROM crawl_runs ORDER BY id") == [
+        (1, 0),
+        (2, 1),
+    ]
+    assert query(
+        selected.path, "SELECT url FROM pages JOIN urls ON urls.id = pages.url_id ORDER BY url"
+    ) == [
+        (server.url("/"),),
+        (server.url("/next"),),
+    ]
 
 
 def test_continuing_a_replaced_selection_is_refused(
@@ -835,7 +879,7 @@ def test_continue_reports_a_writer_claim_system_failure(
         workspace=current_workspace(temp_workspace),
         cwd=temp_workspace.root,
     )
-    lock_file = selected.path.resolve().with_suffix(".lock")
+    lock_file = selected.path.resolve().with_name(f"{selected.id}.lock")
     failure = OSError(errno.EIO, "I/O error in writer claim")
 
     with monkeypatch.context() as system:
@@ -875,7 +919,7 @@ def test_a_failed_claim_release_preserves_the_continue_error(
         workspace=current_workspace(temp_workspace),
         cwd=temp_workspace.root,
     )
-    lock_file = selected.path.resolve().with_suffix(".lock")
+    lock_file = selected.path.resolve().with_name(f"{selected.id}.lock")
     reporter = Collected()
 
     with monkeypatch.context() as system:
@@ -904,7 +948,7 @@ def test_continue_reports_an_unwritable_writer_claim(
     assert stopped.summary.state == "stopped"
 
     with (
-        read_only_file(stopped.crawl_file.with_suffix(".lock")),
+        read_only_file(stopped.crawl_file.with_name(f"{stopped.crawl_id}.lock")),
         pytest.raises(OpenLinxError) as caught,
     ):
         continued(stopped, CrawlOverrides(max_urls=3))

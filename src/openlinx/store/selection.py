@@ -1,6 +1,8 @@
 """Resolve the crawl option to a crawl file in the Workspace."""
 
 import os
+from collections.abc import Iterable
+from dataclasses import replace
 from itertools import groupby
 from pathlib import Path
 from stat import S_ISREG
@@ -21,13 +23,23 @@ from openlinx.output.diagnostics import OpenLinxError
 from openlinx.store.claim import claim_writer
 from openlinx.store.connections import requires_rollback
 from openlinx.store.identity import check_crawl_id, identify_file
-from openlinx.store.ids import CRAWL_FILE_SUFFIX, crawl_path, is_crawl_id, start_second
+from openlinx.store.ids import CRAWL_FILE_SUFFIX, is_crawl_id, start_second
+from openlinx.store.locations import crawl_files
 from openlinx.store.reading import invalid_crawl_file, read_metadata, reading
 from openlinx.store.records import LATEST, CrawlFile
-from openlinx.workspace.discovery import Workspace
+from openlinx.workspace.discovery import Workspace, managed_mode
 
 
-def resolve_crawl(reference: str, *, workspace: Workspace, cwd: Path) -> CrawlFile:
+def resolve_crawl(
+    reference: str, *, workspace: Workspace, cwd: Path, workspace_explicit: bool = False
+) -> CrawlFile:
+    selected = _resolve(reference, workspace, cwd)
+    if workspace_explicit:
+        selected = replace(selected, workspace_root=workspace.root)
+    return selected
+
+
+def _resolve(reference: str, workspace: Workspace, cwd: Path) -> CrawlFile:
     if _is_path(reference):
         path = cwd / reference
         # Checked first: a read-only open of a missing file fails like a broken one.
@@ -39,7 +51,7 @@ def resolve_crawl(reference: str, *, workspace: Workspace, cwd: Path) -> CrawlFi
                 details={"file": str(path)},
             )
         # Copied and renamed files are allowed: the row, not the name, says which Crawl it is.
-        return _selected(path)[0]
+        return replace(_selected(path)[0], by_path=True)
     if reference == LATEST:
         return _latest(workspace)
     if is_crawl_id(reference):
@@ -51,14 +63,14 @@ def resolve_crawl(reference: str, *, workspace: Workspace, cwd: Path) -> CrawlFi
             hint=f"Give {LATEST}, an id such as 20260927-140312-k3f9, "
             f"or a path ending in {CRAWL_FILE_SUFFIX}.",
         )
-    path = crawl_path(workspace.crawls_dir, crawl_id)
-    if not _is_crawl_file(path):
+    matches = _matches(workspace, crawl_id)
+    if not matches:
         raise OpenLinxError(
             CRAWL_NOT_FOUND,
             f"No Crawl in the Workspace {workspace.root} has the id {crawl_id}.",
             hint=f"Leave out --crawl to read the {LATEST} Crawl, or give the path of a crawl file.",
         )
-    return _selected(path, crawl_id)[0]
+    return _selected(_candidate(workspace, matches).path, crawl_id)[0]
 
 
 def _is_path(reference: str) -> bool:
@@ -84,7 +96,7 @@ def _selected(path: Path, crawl_id: str | None = None) -> tuple[CrawlFile, dict[
         check_crawl_id(path, crawl_id, found_id)
     if not isinstance(found_id, str) or not is_crawl_id(found_id):
         raise invalid_crawl_file(path)
-    return CrawlFile(found_id, path, identity=identity), metadata
+    return CrawlFile(id=found_id, path=path, identity=identity), metadata
 
 
 def _unreadable_metadata(path: Path, error: BaseException) -> OpenLinxError:
@@ -108,17 +120,41 @@ def _is_crawl_file(path: Path) -> bool:
         raise invalid_crawl_file(path) from error
 
 
+def _matches(workspace: Workspace, crawl_id: str | None = None) -> list[CrawlFile]:
+    try:
+        return list(crawl_files(workspace, crawl_id))
+    except OSError as error:
+        raise invalid_crawl_file(Path(error.filename or workspace.crawls_dir)) from error
+
+
+def _candidate(workspace: Workspace, matches: Iterable[CrawlFile]) -> CrawlFile:
+    files = iter(matches)
+    first = next(files)
+    if next(files, None) is not None:
+        raise OpenLinxError(
+            CRAWL_FILE_INVALID,
+            f"More than one crawl file has the id {first.id}.",
+            hint="Give the path of the intended file with --crawl.",
+            details={"file": str(first.path)},
+        )
+    # Reject redirects before either metadata or the unpublished-file probe opens SQLite.
+    if workspace.is_managed:
+        try:
+            mode = managed_mode(first.path)
+        except OpenLinxError as error:
+            raise invalid_crawl_file(first.path) from error
+        if not S_ISREG(mode):
+            raise invalid_crawl_file(first.path)
+    return first
+
+
 def _latest(workspace: Workspace) -> CrawlFile:
-    crawls_dir = workspace.crawls_dir
-    ids = sorted(
-        (file.stem for file in crawls_dir.glob(f"*{CRAWL_FILE_SUFFIX}") if is_crawl_id(file.stem)),
-        reverse=True,
-    )
+    files = sorted(_matches(workspace), key=lambda file: file.id, reverse=True)
     # Ids order the start seconds. Inside a second, compare the actual start times.
-    for _, same_second in groupby(ids, key=start_second):
+    for _, same_second in groupby(files, key=lambda file: start_second(file.id)):
         candidates = []
-        for crawl_id in same_second:
-            selected = _latest_candidate(CrawlFile(crawl_id, crawl_path(crawls_dir, crawl_id)))
+        for _, matches in groupby(same_second, key=lambda file: file.id):
+            selected = _latest_candidate(_candidate(workspace, matches))
             if selected is not None:
                 candidates.append(selected)
         if candidates:

@@ -1,6 +1,7 @@
 """Apply host timing, concurrency and URL limits before requests start."""
 
 import asyncio
+from collections.abc import Callable
 
 from openlinx.clock import Clock
 from openlinx.crawl.urls import NormalizedUrl, host_key
@@ -69,6 +70,8 @@ class RequestLimits:
         self._host_room = asyncio.Event()
         self._max_urls = max_urls
         self._started = started
+        self._reserved: set[NormalizedUrl] = set()
+        self._changed = asyncio.Event()
         self._refused: int | None = None
         self._refusal = asyncio.Event()
 
@@ -77,11 +80,49 @@ class RequestLimits:
         """The requests currently charged to the URL limit, including requests in flight."""
         return self._started
 
-    def start_request(self) -> bool:
-        """Counts a URL request as it starts, in flight from then on, or refuses it at the URL
-        limit; called with its host's slot and the global cap held, so the count is exact."""
-        if self.refuse_if_full():
+    def _has_room(self, url: NormalizedUrl) -> bool:
+        return (
+            self._max_urls is None
+            or url in self._reserved
+            or self._started + len(self._reserved) < self._max_urls
+        )
+
+    async def reserve_url(
+        self,
+        url: NormalizedUrl,
+        *,
+        already_requested: Callable[[NormalizedUrl], bool] | None = None,
+    ) -> bool:
+        """Hold room for a URL before fetching a new robots.txt.
+
+        A pending verdict can still skip the URL. Only actual starts can refuse another
+        request, so wait for a reservation to be spent or released before deciding.
+        """
+        if self._max_urls is None or url in self._reserved:
+            return True
+        while already_requested is None or not already_requested(url):
+            if self._has_room(url):
+                self._reserved.add(url)
+                return True
+            if self._started >= self._max_urls:
+                self._refused = self._max_urls
+                self._refusal.set()
+                return False
+            self._changed.clear()
+            await self._changed.wait()
+        # Another URL of this origin requested the verdict while we waited.
+        return True
+
+    def release_url(self, url: NormalizedUrl) -> None:
+        if url in self._reserved:
+            self._reserved.remove(url)
+            self._changed.set()
+
+    def start_request(self, url: NormalizedUrl) -> bool:
+        """Charge a URL with both slots held, or give them back to await room."""
+        if not self._has_room(url):
             return False
+        self.release_url(url)
         self._started += 1
         return True
 
@@ -91,18 +132,10 @@ class RequestLimits:
         re-queues. Room it frees takes back a refusal, so a URL refused at the limit is
         requested after all."""
         self._started -= 1
+        self._changed.set()
         if self._refused is not None and self._started < self._refused:
             self._refused = None
             self._refusal.clear()
-
-    def refuse_if_full(self) -> bool:
-        """Refuses a new request at the URL limit, which marks the limit reached and leaves
-        the request's URL queued."""
-        if self._max_urls is None or self._started < self._max_urls:
-            return False
-        self._refused = self._max_urls
-        self._refusal.set()
-        return True
 
     async def refused(self) -> None:
         """Returns once the URL limit has refused a request, a refusal taken back aside."""

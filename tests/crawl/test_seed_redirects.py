@@ -98,6 +98,44 @@ def test_a_www_seed_that_redirects_to_its_apex_keeps_the_apex_inside_the_scope(
     assert query(crawl_file, target) == [("fetched", 1, 1, 1)]
 
 
+def test_a_www_seed_redirect_after_a_robots_txt_outage_widens_the_scope(
+    temp_workspace: TempWorkspace,
+) -> None:
+    clock = FakeClock()
+    seed, apex = "http://www.site.test/", "http://site.test/"
+    pages = {
+        seed + "robots.txt": FakePage("", fails="dns_error", until=1),
+        seed: FakePage("", status=301, headers=(("Location", apex),)),
+        apex: FakePage('<a href="/a">A</a>'),
+        apex + "a": FakePage("<p>A</p>"),
+    }
+    fetcher = FakeFetcher(clock, pages)
+
+    result = crawl_result(seed, clock=clock, fetcher=fetcher, max_urls=3)
+
+    urls = query(
+        result.crawl_file,
+        "SELECT url, fetch_state, status_code, is_internal, in_scope FROM urls ORDER BY id",
+    )
+    assert _scope_hosts(result.crawl_file) == ["www.site.test", "site.test"], urls
+    # The probe precedes the second robots.txt request and does not spend a URL.
+    assert [url for url, _ in fetcher.starts] == [
+        seed + "robots.txt",
+        seed,
+        seed + "robots.txt",
+        seed,
+        apex + "robots.txt",
+        apex,
+        "http://site.test/a",
+    ]
+    assert urls == [
+        (seed, "fetched", 301, 1, 1),
+        (apex, "fetched", 200, 1, 1),
+        ("http://site.test/a", "fetched", 200, 1, 1),
+    ]
+    assert result.summary.state == "completed"
+
+
 def test_a_redirect_to_another_subdomain_stays_inside_the_scope(
     temp_workspace: TempWorkspace, fixture_named_hosts: StartNamedHosts
 ) -> None:

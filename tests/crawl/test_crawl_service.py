@@ -1,20 +1,24 @@
 """Verify the Crawl Service applies journal-mode selection and secret redaction."""
 
+import io
 import json
 import re
 import sys
 from collections.abc import Mapping
 from contextlib import nullcontext
 from dataclasses import replace
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 
 import pytest
+from sqlalchemy import Connection
 
 from openlinx.clock import SystemClock
+from openlinx.crawl.engine.hooks import Pass, PassContext
 from openlinx.output.diagnostics import OpenLinxError
-from openlinx.output.reporter import Collected
+from openlinx.output.reporter import CliReporter, Collected
+from openlinx.output.writer import Output
 from openlinx.services.crawling import CrawlRequest, plan_crawl, start_crawl
-from openlinx.services.hooks import default_hooks
+from openlinx.services.hooks import default_hooks, in_process_page_executor
 from openlinx.workspace.tables import SecretPolicy
 from tests.fixture_site.hosts import StartHosts
 from tests.fixture_site.plugin import StartSite
@@ -23,8 +27,9 @@ from tests.support.app import GROUPS_TABLE, example_app, tables_with_example
 from tests.support.cli import run_cli
 from tests.support.clock import FakeClock
 from tests.support.crawling import crawl_result
-from tests.support.crawls import crawl_row, query
+from tests.support.crawls import STARTED_AT, crawl_row, query
 from tests.support.fetcher import FakeFetcher, FakePage
+from tests.support.filesystem import windows_share
 from tests.support.settings import ExampleSettings
 from tests.support.workspace import TempWorkspace
 
@@ -49,6 +54,33 @@ def test_the_journal_mode_setting_reaches_the_crawl_file(
     result = start_crawl(plan_crawl(request), SystemClock(), Collected(), default_hooks())
 
     assert crawl_row(result.crawl_file)["journal_mode"] == "delete"
+
+
+@pytest.mark.parametrize(("journal", "mmap"), [("wal", 268435456), ("delete", 0)])
+def test_a_crawl_can_spill_temporary_tables_to_disk(
+    temp_workspace: TempWorkspace, fixture_site: StartSite, journal: str, mmap: int
+) -> None:
+    (temp_workspace.root / "openlinx.toml").write_text(
+        f'[store]\njournal_mode = "{journal}"\n', encoding="utf-8"
+    )
+    server = fixture_site(HOME_PAGE)
+    observed: list[tuple[object, ...]] = []
+
+    def settings(connection: Connection) -> tuple[object, ...]:
+        return tuple(
+            connection.exec_driver_sql(f"PRAGMA {name}").scalar_one()
+            for name in ("journal_mode", "temp_store", "cache_size", "mmap_size")
+        )
+
+    async def record_settings(context: PassContext) -> None:
+        observed.append(await context.writer.run_async(settings))
+
+    hooks = default_hooks()
+    hooks = replace(hooks, passes=(*hooks.passes, Pass("record-settings", record_settings)))
+    result = crawl_result(server.url("/"), hooks, pages=in_process_page_executor)
+
+    assert result.summary.state == "completed"
+    assert observed == [(journal, 1, -65536, mmap)]
 
 
 def test_the_dns_resolver_hook_reaches_the_crawl(
@@ -81,9 +113,7 @@ def test_a_journal_warning_reaches_the_result_and_the_crawl_file(
     temp_workspace: TempWorkspace, fixture_site: StartSite
 ) -> None:
     server = fixture_site(HOME_PAGE)
-    local = PureWindowsPath(temp_workspace.root)
-    # The machine's own administrative share: a real UNC path to the same folder.
-    share = PureWindowsPath(f"//localhost/{local.drive[0]}$/", *local.parts[1:])
+    share = windows_share(temp_workspace.root)
 
     result = run_cli("crawl", server.url("/"), "--workspace", str(share)).json()
     stored = json.loads(crawl_row(Path(result["crawl_file"]))["warnings"])
@@ -92,6 +122,38 @@ def test_a_journal_warning_reaches_the_result_and_the_crawl_file(
         [warning["code"] for warning in result["warnings"]],
         [warning["code"] for warning in stored],
     ) == (["store_wal_unavailable"], ["store_wal_unavailable"])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a // path would access a real share")
+def test_a_detached_crawl_logs_its_start_before_the_journal_warning(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    server = fixture_site(HOME_PAGE)
+    request = _given(temp_workspace, {}, seed=server.url("/"))
+    plan = plan_crawl(replace(request, workspace=temp_workspace.root))
+    workspace = plan.new_crawl.workspace
+    # A leading // on a local Workspace triggers UNC detection on POSIX. Changing
+    # only a named Workspace's data path would put it outside its managed root.
+    workspace = replace(workspace, data_dir=Path(f"/{workspace.data_dir}"))
+    clock, log = SystemClock(), io.BytesIO()
+
+    result = start_crawl(
+        replace(plan, new_crawl=replace(plan.new_crawl, workspace=workspace)),
+        clock,
+        CliReporter(Output(log, log), clock),
+        default_hooks(),
+        chosen_id="20260927-140312-bbbb",
+        reserved_at=STARTED_AT,
+        pages=in_process_page_executor,
+    )
+
+    lines = [json.loads(line) for line in log.getvalue().splitlines()]
+    assert (
+        result.summary.state,
+        lines[0].get("event"),
+        [line["code"] for line in lines if "code" in line],
+        [warning.code for warning in result.warnings],
+    ) == ("completed", "crawl_started", ["store_wal_unavailable"], ["store_wal_unavailable"])
 
 
 def test_a_reader_sees_a_page_a_second_after_it_was_recorded_while_another_page_loads(
@@ -183,6 +245,30 @@ def test_a_refused_given_value_is_reported_before_a_refused_file_value(
         "invalid_value",
         "crawl.concurrency",
     )
+
+
+@pytest.mark.parametrize("explicit_home", [True, False])
+def test_site_settings_take_precedence(
+    temp_workspace: TempWorkspace, *, explicit_home: bool
+) -> None:
+    data = temp_workspace.home / ".openlinx"
+    shop = data / "workspaces" / "shop.example.com"
+    shop.mkdir(parents=True)
+    global_file = data / "openlinx.toml"
+    global_file.write_text("[crawl]\nmax_urls = 17\nconcurrency = 2\n", encoding="utf-8")
+    site_file = shop / "openlinx.toml"
+    request = _given(temp_workspace, {}, seed="https://shop.example.com/")
+    if explicit_home:
+        request = replace(request, workspace=temp_workspace.home)
+    inherited = plan_crawl(request)
+    assert (inherited.settings.max_urls, inherited.new_crawl.settings_file) == (17, global_file)
+
+    site_file.write_text("[crawl]\nmax_urls = 23\n", encoding="utf-8")
+    configured = plan_crawl(request)
+    assert (configured.settings.max_urls, configured.settings.concurrency) == (23, 5)
+    assert configured.new_crawl.settings_file == site_file
+    assert configured.new_crawl.workspace.root == shop
+    assert not (shop / "crawls").exists()
 
 
 def test_a_table_that_is_not_registered_is_named(temp_workspace: TempWorkspace) -> None:

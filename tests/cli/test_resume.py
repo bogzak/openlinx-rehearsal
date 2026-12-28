@@ -24,7 +24,7 @@ from tests.support.cli import (
     start_cli_process,
 )
 from tests.support.crawl_barriers import await_end, await_pages, pass_barrier
-from tests.support.crawls import query, sha256_of
+from tests.support.crawls import crawl_row, query, sha256_of
 from tests.support.network import closed_port
 from tests.support.proxy import StartProxy
 from tests.support.workspace import TempWorkspace
@@ -247,7 +247,7 @@ def limited_crawl(temp_workspace: TempWorkspace, fixture_site: StartSite) -> tup
             }
         )
     )
-    started = run_cli("crawl", site.url("/"), "--max-urls", "1", "--concurrency", "2")
+    started = run_cli("crawl", site.url("/"), "--max-urls", "1", "--concurrency", "3")
     assert started.exit_code == 0, started.stderr
     result = started.json()
     assert (result["state"], result["stop_reason"]) == ("stopped", "max_urls")
@@ -449,8 +449,10 @@ def test_resume_at_a_limit_with_a_failed_request_obeys_the_recorded_outcome(
     assert query(file, "SELECT sum(ever_processed) FROM urls") == [(3,)]
 
 
-@pytest.mark.parametrize(("options", "concurrency"), [((), 2), (("--concurrency", "5"), 5)])
-def test_resume_keeps_or_overrides_recorded_politeness(
+@pytest.mark.parametrize(
+    ("options", "concurrency"), [((), 3), (("--concurrency", "2"), 2), (("--concurrency", "5"), 5)]
+)
+def test_a_politeness_override_is_recorded(
     limited_crawl: tuple[str, Path], options: tuple[str, ...], concurrency: int
 ) -> None:
     crawl_id, file = limited_crawl
@@ -618,7 +620,7 @@ def test_resume_validates_the_recorded_content_area(
         assert (error["code"], error["details"]["file"]) == ("crawl_file_invalid", str(file))
         assert query(file, "SELECT state FROM crawl") == [("stopped",)]
         assert query(file, "SELECT id FROM crawl_runs") == [(1,)]
-        assert not file.with_suffix(".log").exists()
+        assert not file.with_name(f"{crawl_row(file)['id']}.log").exists()
         assert "/a" not in {request.path for request in site.requests}
     else:
         assert resumed.exit_code == 0, resumed.stderr

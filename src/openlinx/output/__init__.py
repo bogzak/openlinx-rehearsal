@@ -13,8 +13,10 @@ SETTINGS_INVALID, SITE_UNREACHABLE, SKILL_CLEANUP_FAILED, SKILL_INSTALL_INCOMPLE
 SKILL_OUTDATED, SKILL_WRITE_FAILED, SQL_ERROR, SQL_NOT_ALLOWED, SQL_TIMEOUT, STORE_WAL_UNAVAILABLE,
 SUBFOLDER_IS_ROOT, UNKNOWN_COLUMN, UNKNOWN_TABLE, URL_NOT_FOUND, USAGE_ERROR, WORKSPACE_NESTED,
 WORKSPACE_NOT_FOUND, WORKSPACE_NOT_WRITABLE, warning_policy_for.
+crawl_hints: crawl_control_arguments.
 diagnostics: Diagnostic, OpenLinxError, Outcome, decode_recorded_warnings.
 events: timestamp_text.
+guide: GUIDE_COMMANDS, GuideStyle, render_guide.
 paging: CURSOR_VERSION, Fields, Page, cursor_payload, decode_cursor, encode_cursor,
 fingerprint, invalid_cursor, paginate, project, select_fields.
 reporter: CliReporter, Collected, Reporter.

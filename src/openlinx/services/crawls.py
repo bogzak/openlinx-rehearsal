@@ -8,9 +8,11 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from openlinx.clock import Clock
+from openlinx.output.diagnostics import Diagnostic
 from openlinx.output.reporter import Reporter
 from openlinx.store.ids import Choice, format_start_second, is_crawl_id, start_second
 from openlinx.store.records import CrawlFile, NewCrawl
+from openlinx.workspace.discovery import workspace_for_seed
 
 if TYPE_CHECKING:
     from openlinx.store.crawls import RunAdmission
@@ -25,7 +27,9 @@ def create_crawl(
     choice: Choice = secrets.choice,
 ) -> Iterator[CrawlFile]:
     """Create the Crawl metadata and retain the writer claim for the caller."""
-    with create_crawl_with_admission(request, clock, reporter, choice) as (crawl_file, _):
+    with create_crawl_with_admission(request, clock, choice) as (crawl_file, _, warning):
+        if warning is not None:
+            reporter.warn(warning)
         yield crawl_file
 
 
@@ -33,14 +37,13 @@ def create_crawl(
 def create_crawl_with_admission(
     request: NewCrawl,
     clock: Clock,
-    reporter: Reporter,
     choice: Choice = secrets.choice,
     *,
     seed: "Unit[int] | None" = None,
     chosen_id: str | None = None,
     reserved_at: datetime | None = None,
-) -> Iterator[tuple[CrawlFile, "RunAdmission"]]:
-    """Return the published run and its snapshot while retaining the writer claim."""
+) -> Iterator[tuple[CrawlFile, "RunAdmission", Diagnostic | None]]:
+    """Let the run report a journal warning after its first progress event."""
     # Imported here: sqlalchemy stays off the CLI startup path.
     from openlinx.store.crawls import create_crawl_file
     from openlinx.store.journal import choose_journal_mode
@@ -59,7 +62,12 @@ def create_crawl_with_admission(
 
     # Before anything is written: no part of the crawl file may hold a secret.
     redacted = redact(request.command_argv, request.config, request.secret_names)
-    request = replace(request, command_argv=redacted.command_argv, config=redacted.config)
+    request = replace(
+        request,
+        workspace=workspace_for_seed(request.workspace, request.seeds[0]),
+        command_argv=redacted.command_argv,
+        config=redacted.config,
+    )
     journal = choose_journal_mode(request.journal_setting, request.workspace.data_dir)
     # Use the same instant for both kinds of ids and the persisted start time.
     started_at = reserved_at if reserved_at is not None else clock.now()
@@ -70,6 +78,4 @@ def create_crawl_with_admission(
         confirmed,
         admission,
     ):
-        if confirmed.warning is not None:
-            reporter.warn(confirmed.warning)
-        yield crawl_file, admission
+        yield crawl_file, admission, confirmed.warning

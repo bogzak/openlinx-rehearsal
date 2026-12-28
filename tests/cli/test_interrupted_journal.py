@@ -1,5 +1,6 @@
 """Keep a hot rollback journal untouched during public Command selection."""
 
+import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -14,6 +15,8 @@ from tests.support.crawls import create_any_crawl, query, sha256_of
 from tests.support.sqlite_crash import leave_hot_journal
 from tests.support.workspace import TempWorkspace
 
+pytestmark = pytest.mark.slow
+
 
 def _assert_journal_diagnostic(result: CliResult, path: Path) -> None:
     assert result.exit_code == 6, result.stderr
@@ -21,8 +24,24 @@ def _assert_journal_diagnostic(result: CliResult, path: Path) -> None:
     [error] = result.errors()
     assert error["code"] == "crawl_file_invalid"
     assert error["details"]["file"] == str(path)
-    assert "rollback journal" in error["message"]
-    assert "copy" in error["hint"]
+    message = error["message"].replace(str(path), "").casefold()
+    reason = re.search(
+        r"\brollback journal (?:that )?(?:requires recovery|needs recovery|must be recovered)\b",
+        message,
+    )
+    assert reason, message
+    assert not re.search(r"\b(?:no|not|without)\b[^.;:]*$", message[: reason.start()]), message
+    hint = (error["hint"] or "").casefold()
+    instruction = r"(?:^|[.;] |and )"
+    keep = re.search(rf"{instruction}(?:keep|preserve) [^.;]*\b(?:together|intact|pair)\b", hint)
+    assert keep, hint
+    kept = set(keep.group().split())
+    names_both = "journal" in kept and not kept.isdisjoint({"file", "database"})
+    assert names_both or kept & {"pair", "both", "them"}, hint
+    destructive = r"(?<!not )(?<!never )(?<!n't )\b(?:delete|discard|remove)\b"
+    assert not re.search(destructive, hint), hint
+    recover_copy = rf"{instruction}(?:recover|restore) (?:only )?a (?:verified|trusted) copy\b"
+    assert re.search(recover_copy, hint), hint
 
 
 @pytest.mark.parametrize(
@@ -53,7 +72,7 @@ def test_a_renamed_hot_crawl_is_left_untouched_with_its_actual_claim_held(
     assert dirty_id.encode("ascii") in selected.path.read_bytes()
     target = selected.path.rename(selected.path.with_stem("20260928-140312-a1b2"))
     journal = journal.rename(target.with_name(target.name + "-journal"))
-    real = CrawlFile(selected.id, target)
+    real = CrawlFile(id=selected.id, path=target)
     before = (sha256_of(target), sha256_of(journal))
 
     with claim_writer(real):

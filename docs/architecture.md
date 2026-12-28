@@ -30,6 +30,10 @@ Crawl Store (one SQLite file per Crawl, with a public versioned schema)
   boundaries make these services reusable by the planned MCP server.
 - The tool never calls an LLM. [ADR-0004](adr/0004-tool-never-calls-an-llm.md)
 
+For the path from a fresh user profile to a verified CLI and Skill, see
+[Installer architecture](installer-architecture.md). It distinguishes
+the POSIX implementation from the planned Windows and release checks.
+
 ## Commands, services and output
 
 - **A Command is an adapter plus a service.** The adapter converts flags to a
@@ -48,6 +52,22 @@ Crawl Store (one SQLite file per Crawl, with a public versioned schema)
 - **The startup allowlist:** `linx --help` may load only the standard library, Typer and its own dependencies (not rich: Typer's rich help is off), orjson and `openlinx`; `linx commands` may load pydantic too, since it reads each secret setting from its table's model. A test checks it in a fresh process, so a new dependency must be allowed or imported lazily. rich and every settings table load only in the Commands that need them.
 - **Typer's vendored Click** (`typer._click`) is imported only in `openlinx.cli.click_compat`, and `typer` is pinned below the next minor version, so an upgrade touches one module and one pin.
 - **The names:** every name-derived string in `src/` comes from `openlinx.naming`: `COMMAND_NAME` (`linx`), `PACKAGE_NAME` (`openlinx`) and `PRODUCT_NAME` (`OpenLinx`), with the settings file and the data folder made from them.
+
+## Workspace selection
+
+Resolve the Workspace before loading any settings. A path or a name selects
+one explicitly. Otherwise, use the nearest local or named Workspace and fall back to
+the global Workspace. The home directory itself always means global. For a
+new global Crawl, derive the site directory from the first Seed. Doctor
+makes the same choice for an explicit URL. A named Workspace owns its
+settings as a whole. Only a missing file allows the global file to supply
+settings, so a site file never inherits individual credentials.
+
+Global reads search both the legacy folder and the named sites. A local or
+named read stays in its own folder. The same ID identifies a Crawl and its Resumes
+across these layouts. A detached child checks the path reserved
+by its parent before writing. See [Workspaces](workspace.md) and
+[Crawl selection](cli.md#selecting-a-crawl).
 
 ## Settings
 
@@ -84,7 +104,7 @@ Frontier ──► Engine ──► Requester ──► Fetcher ──► Page e
 
 - **Frontier:** the queue of URLs still to crawl lives in the crawl store, which makes it the single source of truth for resume, `status` and queries during a crawl ([ADR-0001](adr/0001-own-asyncio-engine-over-scrapy.md)).
 - **Engine:** reads the frontier depth by depth and decides each URL once, at dispatch: the Scope (URLs outside it are status-checked but not followed), robots.txt (Protego, through the robots.txt loader), the depth limit and the URL limit.
-- **Requester:** makes every request of a Crawl, a URL's own and robots.txt's: the host's slot (per-host concurrency, default 5), its turn under `--rate`, the global cap, the URL limit, retries, the watchdog and the network pause's gate and probes. Nothing else calls the Fetcher; a guard in `tests/test_code_style.py` names any request made elsewhere.
+- **Requester:** makes every request of a Crawl, a URL's own and robots.txt's: the host's slot (per-host concurrency, default 5), its turn under `--rate`, the global cap, the URL limit, retries, the watchdog and the network pause's gate and probes. Only the Requester calls `fetch()`. A guard in `tests/test_code_style.py` checks this boundary.
 - **Fetcher:** `AiohttpFetcher` implements the Fetcher Protocol one hop at a time.
   The Engine follows and records redirects. Ordinary requests use HTTP/1.1.
   `origins.http_version` records offered capability. A requested plain HTTP
@@ -103,20 +123,61 @@ Frontier ──► Engine ──► Requester ──► Fetcher ──► Page e
 - **Process model:**
   - `crawl` runs in the foreground by default.
   - `--detach` starts a separate background process (`CREATE_NO_WINDOW` on Windows and `start_new_session` on POSIX).
+  - When a Crawl finishes, the owner closes the workers’ sockets and joins
+    the processes. All workers share one shutdown deadline. The owner kills
+    any that exceed it. After an interrupt, it also kills a worker whose
+    Page the engine abandoned when the Stop grace period expired.
   - On Windows, the pool starts its guardian, workers and replacements with `CREATE_NO_WINDOW`. The foreground Crawl handles even a console-wide Ctrl+Break during bootstrap because parse children start outside its console. At process creation, each child joins a Job Object whose kill-on-close handle belongs to the Crawl owner. This covers abrupt owner exit before the child is ready. Worker startup and Stop can proceed while the guardian is still bootstrapping. Redirected file and pipe streams stay usable in the children.
   - On POSIX, the launcher creates a private process group for the guardian before its interpreter starts. The guardian watches the owner without running application startup hooks. It ends the group's workers if the owner exits during the launch handover.
   - `status` reads a run snapshot and can take the writer claim to record a lost
     owner's interruption. `stop` records a control request that the Crawl reads
     from the Store. [Crawl control](crawl-control.md)
-  - The detach launcher reserves an ID for a new Crawl, starts the child and confirms startup. The child owns the writer claim and runs the same Crawl Service as a foreground Command.
+  - The [detach launcher](../src/openlinx/services/detach.py) reserves an ID
+    for a new Crawl and waits up to ten seconds for a committed run. When a
+    Resume child reports that another writer holds the claim, the parent
+    returns `crawl_locked` immediately. Other quick exits still require
+    a Store check. If admission remains uncertain
+    at the deadline, the parent reports `detach_unconfirmed` with `state`
+    and `pid` set to `null`. Check Status before starting another Crawl.
+    [Process creation](../src/openlinx/services/detach_process.py) redirects
+    the child's stdout and stderr to the reported log file. The child enters
+    through [the module entry point](../src/openlinx/__main__.py), acquires
+    the writer claim and runs the same Crawl Service as a foreground Command.
   - The resume adapter resolves the Crawl and supplies per-run inputs. The lifecycle Service checks writer ownership, records a lost owner and decides whether Resume may admit a new run. The writer claim spans admission, the run, its passes and the final commit. A continued run uses the same `CrawlContext` and Engine as a first run. A separate Service starts detached processes and waits for their committed admission. The Engine owns frontier dispatch and requests. [Functional core and dependency boundaries](adr/0006-functional-core-frozen-records-protocols.md)
 - **Engine entry point:** the Crawl Service builds one `CrawlContext` (`openlinx.crawl.engine.context`) for a Crawl: its settings, the Scope, the clock, the warning log, the writer, the Fetcher, the page executor, the hooks and the stop flag. The engine takes it: `openlinx.crawl.engine.dispatch` runs the depths and builds the run's Requester and robots.txt loader; `openlinx.crawl.engine.units` decides each URL and requests it through the Requester; `openlinx.crawl.engine.outcomes` follows each unit to its outcome; `openlinx.crawl.engine.crawl_warnings` gives the warnings.
-  - **The Requester** (`openlinx.crawl.fetch.requester`): `request_url(url)` takes the host's slot, then its turn under `--rate`, then the global cap, then returns `NotStarted` once the Crawl is stopping or at `--max-urls`, or else counts the request toward `--max-urls`, sends it and returns its `Attempted` outcome after the retries; `request_robots_txt(url)` takes the same slots and is never counted. The engine and the robots.txt loader (`openlinx.crawl.robots.loader`) call it and hold no Fetcher.
+  - **The Requester** (`openlinx.crawl.fetch.requester`): `request_url(url)` takes the host's slot, then its turn under `--rate`, then the global cap, then returns `NotStarted` once the Crawl is stopping or at `--max-urls`, or else counts the request toward `--max-urls`, sends it and returns its `Attempted` outcome after the retries; `request_robots_txt(url)` takes the same slots and is never counted. The Engine and robots.txt loader use the Requester for HTTP requests.
+    [Dispatch](../src/openlinx/crawl/engine/dispatch.py) also reads the Fetcher
+    from `CrawlContext` to supply the optional TLS ALPN probe.
   - **The Fetcher Protocol** (`openlinx.crawl.fetch.fetcher`): `async def fetch(request: Request) -> FetchResult | FetchFailure`. It makes one hop and never follows a redirect. A `FetchResult` holds the status, the reason phrase as received, the headers in order and letter case with cookie values redacted, the body, decoded and read up to 20 MiB by `read_body` (`openlinx.crawl.fetch.body`), `body_truncated`, `transferred_bytes`, `fetched_at` and `response_time_ms`. A request without an HTTP response is returned as a `FetchFailure` (its `fetch_error` code, a message, `fetched_at`), never raised; only cancellation passes through. `AiohttpFetcher` implements that Protocol.
   - **Hooks** (`openlinx.crawl.engine.hooks`): a frozen `Hooks` of extractors, per-response handlers and post-crawl passes. `default_hooks()` in `openlinx.services.hooks`, the composition root, lists the built-in ones explicitly, with no plugin discovery, so the crawl core never imports its plugins; the Crawl Service takes the `Hooks` to use, so a test passes its own without leaking into another test.
     - **Extractors** (`openlinx.crawl.pages.preparation.Extractor`): a name and a pure, module-level function of the parsed tree and a frozen `PageInput` (the URL, status, headers, the decoded length, the Links, those of the `Link` and `Refresh` headers first, the robots directives, the settings snapshot) and its own config to a frozen `msgspec.Struct`, the type its return annotation declares: one that returns another is an extractor error, and a handler reads the output with that extractor's `output(result.outputs)`, typed. The config is a `msgspec.Struct` with frozen fields (a shallow check) or `None`, resolved where the hooks are built and carried with its extractor in the settings snapshot, so `PageSettings` has no field of any one extractor; extractors are built only with `extractor(name, extract, config)`, so mypy rejects a config of another type than its function's wherever the extractor is registered, inside `Hooks(...)` too. Module-level, so that `026`'s workers import it by name. Page preparation runs them over the one tree it parses; one that raises costs only its output.
     - **Link elements** (`openlinx.crawl.pages.links`): an extractor calls `locate_links(tree, page.links, expected_total=len(page.links))` with the original complete `PageInput.links`, including header Links. It returns HTML Link locations by ordinal as frozen `LocatedLink(element, placing)` records; header Links have no DOM location. Filter only after locating.
-    - **Handlers** (`Handler[R]`): a name, a pure function of a `UrlResult` (the URL's row values; for a fetched URL its `response`, a `UrlResponse` with the status, the reason phrase, the Content-Type, the headers, `fetched_at`, the response time, `body_truncated`, `content_encoding`, `size_bytes`, `transferred_bytes` and the robots directives, and its extractor outputs by name; for an in-Scope 2xx response the `links` the engine read, each with its `declared_in` and `requests_target`; for an errored URL its `failure`, a `UrlFailure` with the fetch error, its message and `fetched_at`) to rows of one type `R`, and `write`, the store function that writes them. One handler, one row type, one table: a handler that fills two tables is two handlers. Handlers are built only with `handler(name, handle, write)`, so mypy rejects a writer of another row type wherever the handler is registered, inside `Hooks(...)` too; a guard in `tests/test_code_style.py` names a `Handler(...)` built elsewhere. A handler's rows for a URL are written once per recorded outcome, with its final state, `fetched`, `error` or `skipped`, at dispatch, and a handler never writes to the store itself; a URL that a network pause re-queues is recorded again (see the crawling spec's Per-response hook). A URL that a shorter path queues again reaches its handlers again, and the rows of the earlier call are discarded, so a handler must have no side effects. A URL that only unfollowed Links reach (`nofollow`, `link_type_not_followed`) is recorded `skipped` when it is discovered, and no handler sees it, since a later followed Link may still queue it; nor does one skipped beyond `--max-depth`, which a shorter path may still re-queue.
+    - **Handlers** (`Handler[R]`). Register a name, a pure function from
+      `UrlResult` to rows of one type `R`, and the Store function that writes
+      them. Use one handler per table. The `handler(name, handle, write)` factory
+      lets mypy check the row type. A [style check](../tests/test_code_style.py)
+      detects direct construction elsewhere.
+      - For a fetched URL, [the Engine](../src/openlinx/crawl/engine/units.py)
+        builds the result after the response and any Page preparation.
+        `UrlResponse` carries status, reason, Content-Type, headers, fetch time,
+        duration, truncation, encoding, sizes and robots directives. Extractor
+        outputs are keyed by name. In-Scope 2xx responses include Links with
+        `declared_in` and `requests_target`. An errored URL carries a
+        `UrlFailure` with the fetch error, message and timestamp.
+      - The Writer commits each handler's rows with the recorded outcome
+        (`fetched`, `error` or `skipped`). A network pause or shorter path can
+        queue a URL again. A repeated call replaces the earlier rows, so a
+        handler must have no side effects.
+      - A URL discovered only through unfollowed Links (`nofollow` or
+        `link_type_not_followed`) or beyond `--max-depth` can still become
+        eligible later. Its initial skip bypasses handlers.
+    - **Following a handler failure.** The Engine keeps the other handlers'
+      rows. [Outcomes](../src/openlinx/crawl/engine/outcomes.py) follows
+      the Writer future, so counters reflect committed work. For a recorded
+      outcome, [WarningLog](../src/openlinx/crawl/engine/warning_log.py)
+      sends the first `handler_failed` warning through the Reporter to stderr
+      and counts subsequent occurrences in the result. For a detached run,
+      inspect the child log for that diagnostic and Status for progress.
     - **Store rows:** frozen dataclasses with slots, declared in a module of `openlinx.store` that loads no sqlalchemy. The store module that owns their table defines the function that writes a handler's rows for a URL, given as one sequence, with one `executemany` of a statement built at import; the handler names it; the URL's own writer unit writes each handler's rows with that handler's writer and its final state, so they commit together.
     - **The page executor** (`openlinx.crawl.pages.preparation.PageExecutor`).
       The Crawl calls `start(settings)` once after settling the Seed's Scope, then
@@ -173,7 +234,10 @@ Frontier ──► Engine ──► Requester ──► Fetcher ──► Page e
 
 ## Crawl store
 
-- **Files:** one SQLite file per Crawl, `<data folder>/crawls/<crawl-id>.sqlite` ([crawl-store.md](crawl-store.md)).
+- **Files.** New Crawls use `<data folder>/crawls/<label>-<id>.sqlite`.
+  Readers also recognise legacy `<id>.sqlite` files. The label is for people.
+  The Store checks the ID in the selected database and leaves existing files
+  in place. [Crawl store](crawl-store.md)
   - WAL lets agents read committed data while the writer works. At creation,
     `store.journal_mode = "auto"` chooses rollback journaling for a UNC path
     and warns with `store_wal_unavailable`. Choose `delete` for other
@@ -271,7 +335,11 @@ Crawl Store ──► ReportModel ──┬──► HTML renderer ──► rep
 
 - **Skill:** generated from the Command metadata, Rule catalogue and Store
   schema, stamped with the CLI version and installed by `linx skill install`.
-  The repository keeps the generated copy at `skills/openlinx/`.
+  The adapter supplies the Command metadata. The [installation service](../src/openlinx/services/skill.py)
+  renders once and reports each target separately so a failure at one
+  destination leaves a successful installation at another intact.
+  The release commit refreshes `skills/openlinx/`. During development
+  the installed CLI can generate a newer Skill than the repository copy.
   [Skill installation](skill.md#install-in-a-new-project)
 - **Self-description:** `linx commands --format json` exposes the Command
   metadata to callers. The Skill generator uses that same registry in process.
@@ -282,7 +350,7 @@ Crawl Store ──► ReportModel ──┬──► HTML renderer ──► rep
 ## Cross-platform rules
 
 - CI runs on Windows, macOS and Linux × Python 3.12–3.14. `requires-python` is `>=3.12,<3.15` until the dependencies ship Python 3.15 builds.
-- Output is written as UTF-8 bytes (Windows pipes default to the ANSI code page until Python 3.15), and `-o <file>` avoids shell encoding problems altogether.
+- The CLI writes UTF-8 bytes through [Output](cli.md). Consumers of piped output should decode it as UTF-8, including on Windows.
 - Use `pathlib` everywhere and `asyncio.run(..., loop_factory=...)`, not event-loop policies.
 - SSL certificates come from the OS trust store via truststore, falling back to certifi.
 - Detached processes use OS-specific creation flags, and control never relies on signals.
@@ -297,7 +365,7 @@ src/openlinx/
   services/     Workspace, Crawl and Query Services, hook composition and Doctor
   diagnostics/ Doctor checks for a standalone installation
   workspace/    Workspace discovery, settings (openlinx.toml)
-  output/       JSON/table/CSV serialisation, the Reporter, paging, diagnostic codes, exit codes
+  output/       JSON/JSONL/table serialisation, the Reporter, paging, diagnostic codes, exit codes
   store/        public schema, Writer, Query and Issue SQL, read-only access
   crawl/        engine, requester, fetcher, robots and its loader, scope, pages, hooks
   extract/      built-in Page data and Link extractors and handlers

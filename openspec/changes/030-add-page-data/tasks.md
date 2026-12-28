@@ -1,6 +1,11 @@
-Each task is one red → green slice and one commit (see docs/testing.md).
+Drive [one red → green slice](../../../docs/testing.md#the-loop) at a time.
 - **Red:** write the failing test for the named scenario at the named seam and watch it fail for the right reason.
-- **Green:** write only the code that makes it pass, then run the [quick checks](../../../CONTRIBUTING.md#checks) and the affected tests.
+- **Green:** write only the code that makes it pass, then run the [checks due for this change](../../../CONTRIBUTING.md#checks) and the affected tests.
+
+Follow the [shared check schedule](../../../CONTRIBUTING.md#checks) for group reviews,
+full checks and CI. During installer development, the focused rule applies.
+Related tasks may share a [commit for one outcome](../../../CONTRIBUTING.md#commits-and-pull-requests).
+Keep the Standards and Spec review for every group.
 
 Seams: 1 CLI, 2 services and store API, 4 pure-logic modules (including the Page extractor), 6 store contract. "Seam 3+6" means crawl the fixture site, then read the documented tables read-only.
 
@@ -11,6 +16,14 @@ There are no schema-first slices. A table or column is added in the slice whose 
 Rows and units follow `020` D9 and D14: one handler per table (`pages`, `links` and `cookies`), each a pure function of the URL's result that returns frozen row values declared in `openlinx.store.page_records`, which loads no sqlalchemy, all or none, and names the store function that writes them. The tables are declared in `openlinx.store.schema`, and `openlinx.store.pages` and `openlinx.store.links` hold the writers, with statements built once (`017` D9). The Page extractor (`openlinx.extract.page_data`, which imports only `openlinx.crawl.pages.preparation` and the pure text helpers of `openlinx.extract`, so `026`'s workers never load sqlalchemy), the three handlers and the inlink pass are listed in `openlinx.services.hooks.default_hooks()`, `020`'s composition root. Each new writer, and the inlink pass, gets a seam-2 test that forces a replay with `replay_now(writer)` (`017` D7).
 
 A seam-4 slice of the Page extractor runs `020`'s `prepare_page` over the HTML as bytes, with the Page extractor in its `PageSettings`, then the Page handler over the resulting `UrlResult`, and asserts the Page row: one pure test covers the decoding, the extractor and the handler's mapping to the column.
+
+**v0.1 qualification**
+
+[CI run 52042882507](https://github.com/openlinx/openlinx/actions/runs/52042882507)
+used workflow `81328396` to test source `ea85c11e`. All nine full
+suites passed on Windows, macOS and Linux with Python 3.12–3.14. The results
+and the Standards and Spec reviews for 4.15 and 11.8 cover only that source.
+Later candidates need their own checks.
 
 ## 1. Page rows end to end (slice)
 
@@ -164,7 +177,9 @@ Group 7 needs nothing from `022` or group 4b: step 2 reads only the status code,
 - [x] 11.7 Add `links.followed` at seam 4, after `rel_sponsored`, `NOT NULL`: `020`'s `DiscoveredLink.requests_target`, whose description says it is 1 when the Crawl requests the target through the Link, a Resource included (design D18). Its test, named after the column's row of the spec's Link table and listed in design Risks, has a nofollow hyperlink not followed and an image followed, red first. It changes the Link row, the `links` table, the `links` handler and `docs/schema.md` for this column only.
 - [x] 11.5 Docs: add the link count definitions, the self-link rule, `linking_pages_pct`, that Crawl Depth is the crawl engine's, that a URL skipped at `--max-depth` is the target of `links` rows but has no `pages` row, and that the post-crawl passes run after the last URL is recorded, before `completed` or `stopped` is written, and again after a continue, to `docs/page-data.md`.
 - [x] 11.6 Review: run the code-review skill on group 11's commits, then refactor with the whole suite green.
-- [ ] 11.8 Drive "Readers see one complete inlink result after resume" at seam 2 (D6). On a Store with two real ranges, verify old and new reader snapshots, Writer replay, process exit before commit, a concurrent Stop in WAL, and a failed publication followed by a successful repeat. Verify that Issues runs only after a successful publication and run the full gate on the integrated tree.
+- [x] 11.8 Drive "Readers see one complete inlink result after resume" at seam 2 (D6). On a Store with two real ranges, verify old and new reader snapshots, Writer replay, process exit before commit, a concurrent Stop in WAL, and a failed publication followed by a successful repeat. Verify that Issues runs only after a successful publication and run the full gate on the integrated tree.
+  - The two-range rollback and repeat, fresh Crawl and Resume cases in `048667d8` passed on Linux. Removing staging cleanup breaks retry. Dropping the Issues Pass leaves the old Affected URL count.
+  - On `ea85c11e`, all 72 checks passed across the nine jobs. The review confirmed that the Issues Pass starts only after the Writer commits all Inlink counts.
 
 ## 12. Later columns, the empty HTML table and cross-platform
 
@@ -183,11 +198,12 @@ Task 12.4 moved to group 4 as task 4.0.
 - [x] 4.7 Drive "Uncompressed Page sizes" at seam 3+6.
 - [x] 4.10 Drive "HTTP redirect with an HTML body" at seam 3+6: `redirect_type` `http_redirect`, and `redirect_url` from `022`'s `urls.redirect_url_id`.
 - [x] 4.14 Docs: add the size and HTTP redirect concepts to `docs/page-data.md`.
-- [ ] 4.15 Review group 4b and the whole v0.1 change against the spec and coding standards, and run the full gate on the final integrated tree.
+- [x] 4.15 Review group 4b and the whole v0.1 change against the spec and coding standards, and run the full gate on the final integrated tree.
   - Spec review on `4ab2a06b` passed 23 targeted checks for response sizes, redirects and the Page schema. It verified that gzip stores 10,000 decoded bytes and 46 transferred bytes, plain stores 1,234 for both and NULL for `content_encoding`, and a 3xx Page uses the Crawl's recorded target.
   - The width guards `test_unlisted_combining_marks_add_no_width` and `test_meta_description_pixel_width_rounds_halves_up` pin 14 px for `か` followed by U+3099 and 25 px for `iW+` at the Page extraction seam.
-  - Finish the Standards review, verify 11.8 on the final integrated tree and record the full gate receipt here.
-- [ ] 4.17 Before archiving, check the full guard list under Risks against the final tests. Give each guard its test name and the failure class it covers.
+  - All 117 Page field and encoding checks passed on `ea85c11e` across the nine jobs.
+- [x] 4.17 Before archiving, check the full guard list under Risks against the final tests. Give each guard its test name and the failure class it covers.
+  - All 87 entries in [Risks](design.md#guard-tests-without-scenarios) identify one test each and name the failure it catches. All 107 parametrized cases passed in each of the nine jobs on `ea85c11e`. Reconcile any additions before archiving.
 
 ## 13. SERP pixel widths
 
@@ -199,7 +215,7 @@ Task 13.4 ships in v0.1. The remaining tasks follow in v0.2.
 - [x] 13.4 (v0.1, before the snippet Rule in `040`) Drive "Meta description pixel width" at seam 3+6 and "Unlisted combining marks add no width" and "Meta description pixel width rounds halves up" at seam 4. Generate the bundled Liberation Sans advance table and Unicode fallback data with their notices. Fill `meta_description_1_width_px` and document the method in `docs/page-data.md` and the measured column in `docs/schema.md`.
 - [ ] 13.5 (v0.2) Drive "Widths of second elements" at seam 4, and fill `title_2_width_px` and `meta_description_2_width_px`.
 - [ ] 13.6 (v0.2) Docs: extend `docs/page-data.md` with the remaining measured widths. Drop the `Filled from v0.2. ` prefix from the descriptions of both title width columns and the second meta description width column, and take them out of the list of later columns in the spec.
-- [ ] 13.7 (v0.2) Review: run the code-review skill on group 13's commits, then refactor with the whole suite green.
+- [ ] 13.7 (v0.2) Review: run the code-review skill on group 13's commits, then refactor with affected checks green.
 
 ## 14. (v0.2) Syllables, readability and language detection
 
@@ -215,11 +231,11 @@ Task 13.4 ships in v0.1. The remaining tasks follow in v0.2.
 - [ ] 14.10 (v0.2) Drive "Language detection is off by default" at seam 3+6, a guard that passes once the setting exists: detection runs only when it is on.
 - [ ] 14.11 (v0.2) Drive "Detected language is not used for readability" at seam 3+6.
 - [ ] 14.12 (v0.2) Docs: add the syllable rules, the readability table and bands, and the detected language column to `docs/page-data.md`. Drop the `Filled from v0.2. ` prefix from the descriptions of the columns this group fills, and take them out of the list of later columns in the spec.
-- [ ] 14.13 (v0.2) Review: run the code-review skill on group 14's commits, then refactor with the whole suite green.
+- [ ] 14.13 (v0.2) Review: run the code-review skill on group 14's commits, then refactor with affected checks green.
 
 ## 15. (v0.2) HTTP version and raw HTML storage
 
-- [ ] 15.1 (v0.2) Drive "HTTP version is copied from the origin" at seam 3+6, after `022-add-fetch-policy`'s v0.2 tasks fill `origins.http_version`, and fill `http_version`.
+- [ ] 15.1 (v0.2) Drive "HTTP version is copied from the origin" at seam 3+6. Copy the capability already recorded in `origins.http_version` into `pages.http_version`. Keep NULL when the capability is unknown.
 - [ ] 15.2 (v0.2) Drive "The storage decision follows the flags" at seam 4, with the decision function (flags and setting → on or off).
 - [ ] 15.3 (v0.2) Drive "The flag stores every Page's HTML" at seam 3+6. Add `--store-html`, store zstd frames with `zstandard`, and record the decision as `store_html`. Extend the test of "Cookie values are not stored in Page data" to decompress `page_sources.html`, since it scans only text values.
 - [ ] 15.4 (v0.2) Drive "Stored HTML is byte-identical" at seam 3+6.
@@ -227,4 +243,4 @@ Task 13.4 ships in v0.1. The remaining tasks follow in v0.2.
 - [ ] 15.6 (v0.2) Drive "Flag overrides openlinx.toml" at seam 1 plus a store-contract read, and add `[crawl] store_html`.
 - [ ] 15.7 (v0.2) Drive "Encoding of stored HTML" at seam 3+6.
 - [ ] 15.8 (v0.2) Docs: add the storage decision, what `resume` keeps, and how to decompress a stored frame to `docs/page-data.md`. Drop the `Filled from v0.2. ` prefix from the descriptions of `page_sources` and `pages.http_version`, and take `http_version` out of the list of later columns in the spec.
-- [ ] 15.9 (v0.2) Review: run the code-review skill on group 15's commits, then refactor with the whole suite green.
+- [ ] 15.9 (v0.2) Review: run the code-review skill on group 15's commits, then refactor with affected checks green.

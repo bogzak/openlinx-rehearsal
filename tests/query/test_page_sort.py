@@ -22,7 +22,7 @@ from tests.fixture_site.server import ServerHandle
 from tests.support.clock import FakeClock
 from tests.support.crawl_store import crawl_store, store_queued_response
 from tests.support.crawling import crawl_result
-from tests.support.crawls import STARTED_AT, create_any_crawl, create_crawl_at
+from tests.support.crawls import STARTED_AT, crawl_row, create_any_crawl, create_crawl_at
 from tests.support.page_data import page_row
 from tests.support.query_diagnostics import assert_cursor_restart_hint
 from tests.support.workspace import TempWorkspace
@@ -145,7 +145,9 @@ def test_paging_is_stable_while_the_crawl_writes(temp_workspace: TempWorkspace) 
         completed=False,
         deferred=(f"{root}/c", f"{root}/i"),
     )
-    request = QueryRequest(cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl.stem)
+    request = QueryRequest(
+        cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl_row(crawl)["id"]
+    )
     where = "crawl_depth = 1"
     sort = (SortKey("crawl_depth"),)
     first = pages(request, fields="address", where=where, sort=sort, limit=3)
@@ -184,7 +186,9 @@ def test_cursor_resumes_sorting_by_an_unprojected_real_column(
         temp_workspace,
         pages={"https://example.com/a": "<p>Hello world</p>", "https://example.com/b": "<p>a</p>"},
     )
-    request = QueryRequest(cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl.stem)
+    request = QueryRequest(
+        cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl_row(crawl)["id"]
+    )
     where = "crawl_depth = 1"
     sort = (SortKey("text_ratio_pct", descending=descending),)
 
@@ -442,7 +446,7 @@ def wide_sort_crawl(temp_workspace: TempWorkspace) -> QueryRequest:
                     )
                 )
             )
-    return QueryRequest(cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl.path.stem)
+    return QueryRequest(cwd=temp_workspace.root, home=temp_workspace.home, crawl=crawl.id)
 
 
 _WIDE_SORT_PREFIX = tuple(

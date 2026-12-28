@@ -46,6 +46,7 @@ def _run_with_byte_args(*args: bytes) -> CliResult:
     return CliResult(result.returncode, result.stdout, result.stderr)
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(os.name != "posix", reason="POSIX byte arguments")
 @pytest.mark.parametrize(
     ("args", "code"),
@@ -74,6 +75,7 @@ def test_non_utf8_text_argv_keeps_the_public_diagnostic(
     assert b"Usage:" in help_result.stdout
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(os.name != "posix", reason="POSIX byte arguments")
 @pytest.mark.parametrize(
     ("command", "field"),
@@ -104,6 +106,7 @@ def test_non_utf8_where_argv_reports_its_position_without_revealing_the_literal(
         assert "Traceback" not in diagnostic
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(os.name != "posix", reason="POSIX byte arguments and paths")
 @pytest.mark.parametrize("output_format", [b"json", b"table"], ids=["json", "table"])
 def test_init_uses_the_original_workspace_path_with_non_utf8_bytes(
@@ -155,6 +158,7 @@ def test_non_ascii_characters_are_not_escaped(temp_workspace: TempWorkspace) -> 
     assert (CHECK_IN_UTF8 in stdout, b"\\u" in stdout) == (True, False)
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(sys.platform != "win32", reason="the Windows console code page")
 def test_piped_output_on_windows(temp_workspace: TempWorkspace) -> None:
     folder = temp_workspace.root / "Проверка"
@@ -164,6 +168,7 @@ def test_piped_output_on_windows(temp_workspace: TempWorkspace) -> None:
     assert CHECK_IN_UTF8 in stdout
 
 
+@pytest.mark.slow
 def test_pythonioencoding_does_not_change_the_output(temp_workspace: TempWorkspace) -> None:
     folder = temp_workspace.root / "Проверка"
 
@@ -174,6 +179,7 @@ def test_pythonioencoding_does_not_change_the_output(temp_workspace: TempWorkspa
     assert CHECK_IN_UTF8 in stdout
 
 
+@pytest.mark.slow
 def test_utf8_on_stderr(temp_workspace: TempWorkspace) -> None:
     (temp_workspace.root / "Проверка.txt").write_bytes(b"")
     site = temp_workspace.root / "Проверка.txt" / "site"
@@ -183,6 +189,7 @@ def test_utf8_on_stderr(temp_workspace: TempWorkspace) -> None:
     assert CHECK_IN_UTF8 in stderr
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(sys.platform != "win32", reason="text streams add CR only on Windows")
 def test_no_carriage_returns_on_windows() -> None:
     stdout = run_cli_process("commands").stdout
@@ -190,6 +197,7 @@ def test_no_carriage_returns_on_windows() -> None:
     assert (stdout.endswith(b"}\n"), b"\r" in stdout) == (True, False)
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(sys.platform != "win32", reason="the Windows console code page")
 def test_events_are_utf_8_on_windows(
     temp_workspace: TempWorkspace, fixture_site: StartSite
@@ -210,6 +218,7 @@ def test_events_are_utf_8_on_windows(
     assert ["Ünits" in crawl_file for crawl_file in crawl_files] == [True]
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(sys.platform != "win32", reason="the Windows console code page")
 def test_non_ascii_title_on_a_windows_console(
     temp_workspace: TempWorkspace, fixture_site: StartSite
@@ -262,6 +271,7 @@ def _run_in_cp1251_console(*args: str, timeout: float) -> CliResult:
         return CliResult(exit_code, stdout.read(), stderr.read())
 
 
+@pytest.mark.slow
 def test_non_ascii_where_literal_passes_through_the_command_line(
     temp_workspace: TempWorkspace,
 ) -> None:
@@ -285,6 +295,7 @@ def test_non_ascii_where_literal_passes_through_the_command_line(
     }
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows console process trees")
 def test_a_console_timeout_ends_the_controlled_process_tree() -> None:
     identities: list[psutil.Process] = []

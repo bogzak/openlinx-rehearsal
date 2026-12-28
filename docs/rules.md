@@ -7,6 +7,10 @@ the URLs it affects. Each of those URLs is an Affected URL. [Glossary](../CONTEX
 `linx rules list` and `linx rules show` describe the built-in catalogue with the thresholds
 and enabled state configured in the current Workspace. They work without a Crawl. Reading the
 catalogue does not run the Rules or tell you which URLs are affected.
+For example, `linx rules show title-missing` explains the Rule.
+After the [first Quick start Crawl](quickstart.md#run-the-crawl),
+`linx issues title-missing` returns the Rule recorded in that Crawl and
+one Affected URL, `http://127.0.0.1:8000/sale.html`.
 
 See the [planned v0.1 Rules](../ROADMAP.md#the-v01-rules) for release scope.
 
@@ -46,9 +50,9 @@ values until its next Issues Pass recalculates them.
 Stored Health is unavailable in files from the original 18-Rule preview. Continuing one of
 those files leaves its schema unchanged and updates its Issues using the recorded thresholds.
 
-For Segment Health, the planned query Commands (`050`) and HTML Report (`070`) share the Store
-function `openlinx.store.health.health_for_pages`. They pass a query selecting the Segment's URL ids
-as `page_ids`. The function restricts both counts to the Internal Pages in that selection.
+Segments and the HTML Report are [planned for v0.2](../ROADMAP.md#what-each-change-owns).
+The Store function `openlinx.store.health.health_for_pages` already accepts a query
+selecting URL ids as `page_ids`. It restricts both counts to the Internal Pages in that selection.
 In the same read snapshot as the Issues reader, the default source is the materialised
 `affected_urls`. When the reader evaluates Issues live, the caller passes its live SQL
 source as `affected`, with columns `url_id` and `rule_id`. An empty Segment has zero counts
@@ -89,7 +93,7 @@ The response-code Rules belong to `response_codes`, and the `http-url` Rule belo
 | `canonicalised` | `warning` | `medium` | An analysed Page has the stored Indexability Status `canonicalised`. | JSON object with the absolute `canonical_url` |
 | `canonical-to-non-indexable` | `issue` | `high` | An analysed Page declares a different URL as canonical and that target is Non-Indexable. | JSON object with `canonical_url` and `target_reason` |
 | `canonical-conflicting` | `issue` | `high` | At least two canonical declarations disagree, leaving the preferred URL unresolved. | JSON object with `canonical_link_element_1`, `canonical_link_element_2` and `http_canonical`. A missing source is JSON `null`. |
-| `canonical-relative` | `warning` | `low` | An analysed Page contains a relative canonical declaration. | SQL `NULL` |
+| `canonical-relative` | `warning` | `low` | A canonical element in the analysed Page's `<head>` uses a relative `href`. A `Link` response header alone cannot trigger the Rule. | SQL `NULL` |
 | `noindex` | `warning` | `high` | An analysed Page has `pages.meta_robots_noindex = 1` or `pages.x_robots_tag_noindex = 1`. | JSON object with `sources`, the applicable directive sources |
 | `nofollow` | `warning` | `medium` | An analysed Page has a nofollow directive in meta robots or `X-Robots-Tag`. | JSON object with `sources`, in the same order as for `noindex` |
 | `meta-refresh` | `warning` | `low` | An analysed Page has an HTML meta refresh declaration. | JSON object with `meta_refresh` and the absolute `redirect_url`, or JSON `null` for the URL when no target was recorded |
@@ -239,7 +243,7 @@ This example replaces the returned cursor with a placeholder.
 }
 ```
 
-`total` counts all 42 Rules evaluated in v0.1. `items` contains the current page in
+`total` counts all 42 built-in Rules, including disabled ones. `items` contains the current page in
 catalogue order, grouped by category. To see the next page in the same Workspace,
 pass the returned `next_cursor` to `--cursor` and continue until it is `null`.
 Treat the cursor as an opaque value.
@@ -286,7 +290,9 @@ image Resources.
 `enabled` is `true` by default. Set `enabled = false` in the Rule's table in the Workspace
 settings to turn it off. Both Commands still show the Rule, with `"enabled": false`.
 
-For example, to disable `title-missing`, add this table to the Workspace's `openlinx.toml`.
+For example, to disable `title-missing` for new Crawls, set `enabled = false` under
+`[rules.title-missing]` in the Workspace's `openlinx.toml`. `linx init` already writes
+the Rule table headers. Edit the setting under the existing header to avoid a duplicate table.
 
 ```toml
 [rules.title-missing]
@@ -304,7 +310,7 @@ code 4 with `rule_not_found` on stderr and a hint to run `linx rules list`.
 
 ## Override a threshold
 
-In the Workspace's `openlinx.toml`, name the Rule by its id and set its threshold to a
+In the Workspace's `openlinx.toml`, find the Rule's table by id and set its threshold to a
 non-negative integer of at most 4300 decimal digits. The limit applies to the numeric value,
 regardless of TOML notation or digit separators. A larger value raises `settings_invalid`
 (exit code 3) when a Command reads the Workspace, with the settings file and full threshold key.
@@ -391,16 +397,18 @@ show stored rows. A resumed Crawl can still have rows from its previous pass.
 ## Reproducing queries
 
 Both Rules Commands include `reproduce_sql`, a read-only SELECT that returns `url_id`
-and `detail` from a crawl file. Run this example from the Crawl's Workspace and replace
-`<crawl-id>` with its id. `jq` decodes the SQL from the Command's JSON output for the
-SQLite CLI.
+and `detail` from a crawl file. If you saved the JSON result of `linx crawl`
+as `crawl.json`, use its `crawl_file` directly. Run this example from the
+Crawl's Workspace. It uses `jq` and the SQLite CLI.
 
 ```sh
-crawl_file='.openlinx/crawls/<crawl-id>.sqlite'
-query=$(linx rules show title-missing | jq -er '.reproduce_sql') &&
+crawl_file=$(jq -er '.crawl_file' crawl.json) &&
+  query=$(linx rules show title-missing | jq -er '.reproduce_sql') &&
   sqlite3 -readonly -header -column "$crawl_file" "$query"
 ```
 
 To compare this query with the definition recorded at Crawl creation, inspect
 `rules.reproduce_sql` in the crawl file. The recorded `enabled` value shows whether
-the Rule was enabled for that Crawl.
+the Rule was enabled for that Crawl. The SQL can return matches for a disabled
+Rule. Issues includes only enabled Rules. To reproduce the recorded result,
+use the saved query for a Rule with `enabled = 1`.

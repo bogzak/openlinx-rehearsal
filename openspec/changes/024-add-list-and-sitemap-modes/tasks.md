@@ -1,10 +1,14 @@
 > **Draft** — re-grounded against the code with `/opsx:update` before this change starts; `Green:` names are hints, not requirements.
 
-Each task below is one vertical TDD slice and one commit. It is done when:
-1. the test for the named scenario, written first at the named seam, fails for the right reason
-2. only enough code is written to make it pass
-3. the [quick checks](../../../CONTRIBUTING.md#checks) and the affected tests pass
-4. the commit message names the scenario
+Each task is one vertical TDD slice.
+1. Write the test first at the named seam. Verify the reason for the failure.
+2. Write only enough code to make it pass.
+3. Run the affected tests and any other checks due for this change.
+
+Follow the [shared check schedule](../../../CONTRIBUTING.md#checks) for group reviews,
+full checks and CI. During installer development, the focused rule applies.
+Related tasks may share a [commit for one outcome](../../../CONTRIBUTING.md#commits-and-pull-requests).
+Keep the Standards and Spec review for every group.
 
 A slice that adds an enumeration value updates `docs/schema.md` in the same commit.
 
@@ -22,7 +26,7 @@ Seams (docs/testing.md):
 - [ ] 1.3 [Pure] Drive "A UTF-8 byte order mark is ignored".
 - [ ] 1.4 [Pure] Drive "A UTF-16 list written by Windows PowerShell is read (Windows)".
 - [ ] 1.5 Docs: document the list format and its encodings in the List mode part of `docs/crawling.md`.
-- [ ] 1.6 Review: run the code-review skill on group 1's commits, then refactor with the whole suite green.
+- [ ] 1.6 Review: run the code-review skill on group 1's commits, then refactor with affected checks green.
 
 ## 2. List mode
 
@@ -35,7 +39,7 @@ Seams (docs/testing.md):
 - [ ] 2.7 [3+6] Drive "A List mode depth can be raised".
 - [ ] 2.8 [CLI] Drive "A subfolder Scope needs Follow links mode".
 - [ ] 2.9 Docs: document List mode (standard input, the default depth, the Windows PowerShell advice) in `docs/crawling.md`.
-- [ ] 2.10 Review: run the code-review skill on group 2's commits, then refactor with the whole suite green.
+- [ ] 2.10 Review: run the code-review skill on group 2's commits, then refactor with affected checks green.
 
 ## 3. The sitemap reader and Sitemap mode
 
@@ -49,10 +53,10 @@ Seams (docs/testing.md):
 - [ ] 3.8 [CLI] Drive "An oversized compressed sitemap is not expanded".
 - [ ] 3.9 [3+6] Drive "Sitemap mode requests only the listed URLs by default".
 - [ ] 3.10 Docs: document Sitemap mode (formats, index files, limits, failures) in `docs/crawling.md`.
-- [ ] 3.11 Review: run the code-review skill on group 3's commits, then refactor with the whole suite green.
+- [ ] 3.11 Review: run the code-review skill on group 3's commits, then refactor with affected checks green.
 
 ## 4. Change check
 
 - [ ] 4.1 Verify that every `#### Scenario:` in `specs/crawl-modes/spec.md` has exactly one test named after it.
 - [ ] 4.2 Verify that the whole suite passes in CI on Windows, macOS and Linux × Python 3.12–3.14 with the coverage gate.
-- [ ] 4.3 Review: run the code-review skill on the whole change against `specs/crawl-modes/spec.md`, then refactor with the whole suite green.
+- [ ] 4.3 Review: run the code-review skill on the whole change against `specs/crawl-modes/spec.md`, then refactor with affected checks green.

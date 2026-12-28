@@ -190,7 +190,7 @@ def test_resumed_crawl_keeps_the_recorded_configuration(
     hooks = default_hooks()
     probe = Pass("observe-previous-health", observe_previous_health)
     resumed = continue_crawl(
-        CrawlFile(result["crawl_id"], file),
+        CrawlFile(id=result["crawl_id"], path=file),
         CrawlOverrides(max_urls=3),
         SystemClock(),
         Collected(),

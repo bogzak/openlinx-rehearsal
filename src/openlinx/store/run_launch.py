@@ -14,11 +14,12 @@ from openlinx.output.codes import CRAWL_NOT_WRITABLE
 from openlinx.output.diagnostics import OpenLinxError
 from openlinx.store.identity import check_crawl_id
 from openlinx.store.ids import Choice, crawl_log_path, crawl_path, new_crawl_id
+from openlinx.store.locations import has_crawl, reserve_id
 from openlinx.store.reading import reading
-from openlinx.store.records import CrawlFile
+from openlinx.store.records import CrawlFile, NewCrawl
 from openlinx.store.schema import crawl, crawl_runs
 from openlinx.workspace.creation import as_workspace_not_writable, create_data_folder
-from openlinx.workspace.discovery import Workspace
+from openlinx.workspace.discovery import workspace_for_seed
 
 _ADMITTED = (
     select(crawl_runs.c.id, crawl_runs.c.pid)
@@ -34,27 +35,31 @@ _ADMITTED = (
 
 @contextmanager
 def reserve_crawl_log(
-    workspace: Workspace, at: datetime, choice: Choice
+    request: NewCrawl, at: datetime, choice: Choice
 ) -> Iterator[tuple[CrawlFile, Path, BinaryIO]]:
+    workspace = workspace_for_seed(request.workspace, request.seeds[0])
+    label = request.file_label
     create_data_folder(workspace)
     while True:
         crawl_id = new_crawl_id(at, choice)
-        file = crawl_path(workspace.crawls_dir, crawl_id)
+        file = crawl_path(workspace.crawls_dir, crawl_id, label)
         log = crawl_log_path(file, crawl_id)
-        claim = file.with_suffix(".lock")
+        claim = file.with_name(f"{crawl_id}.lock")
         with ExitStack() as opened:
             with as_workspace_not_writable(workspace):
-                if file.exists() or claim.exists():
+                if not reserve_id(workspace, crawl_id):
                     continue
                 try:
-                    stream = opened.enter_context(create_file_no_follow(log))
+                    stream = opened.enter_context(
+                        create_file_no_follow(log, managed_root=workspace.managed_root)
+                    )
                 except FileExistsError:
                     continue
-                if file.exists() or claim.exists():
+                if claim.exists() or has_crawl(workspace, crawl_id):
                     opened.close()
                     log.unlink()
                     continue
-            yield CrawlFile(crawl_id, file), log, stream
+            yield CrawlFile(id=crawl_id, path=file), log, stream
         return
 
 

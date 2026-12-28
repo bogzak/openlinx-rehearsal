@@ -13,8 +13,10 @@ from openlinx.cli.options import (
     FormatOpt,
     LimitOpt,
     SortOpt,
+    WorkspaceNameOpt,
     WorkspaceOpt,
     sort_keys,
+    workspace_path,
 )
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.codes import INVALID_VALUE
@@ -60,6 +62,7 @@ CategoryOpt = Annotated[
     formats=[Format.JSON, Format.JSONL, Format.TABLE],
     fields=ISSUE_FIELDS,
     fields_by_argument={"rule_id": AFFECTED_URL_FIELDS},
+    table_header="rule",
     examples=[
         Example(
             f"{COMMAND_NAME} {ISSUES} --type issue,warning --priority high",
@@ -73,6 +76,7 @@ def issues(
     priorities: PriorityOpt = None,
     categories: CategoryOpt = None,
     workspace_dir: WorkspaceOpt = None,
+    workspace_name: WorkspaceNameOpt = None,
     crawl: CrawlOpt = LATEST,
     output_format: FormatOpt = Format.JSON,
     limit: LimitOpt = 50,
@@ -87,7 +91,12 @@ def issues(
     ] = None,
 ) -> Page:
     """List the Issues of a Crawl or show the Affected URLs of one Rule."""
-    request = QueryRequest(cwd=Path.cwd(), home=Path.home(), workspace=workspace_dir, crawl=crawl)
+    request = QueryRequest(
+        cwd=Path.cwd(),
+        home=Path.home(),
+        workspace=workspace_path(workspace_dir, workspace_name),
+        crawl=crawl,
+    )
     if rule_id is not None:
         for flag, values in (
             ("--type", issue_types),

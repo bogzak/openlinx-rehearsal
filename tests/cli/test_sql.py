@@ -74,6 +74,7 @@ def test_sql_result_keeps_column_positions_and_reports_blob_lengths(sql_crawl: P
     }
 
 
+@pytest.mark.slow
 def test_infinite_real_values_preserve_sign_and_type(sql_crawl: Path) -> None:
     result = run_cli_process(
         "sql",
@@ -116,13 +117,28 @@ def test_sql_row_limits(sql_crawl: Path, limit_args: tuple[str, ...], limit: int
     }
 
 
-def test_sql_timeout_uses_the_declared_budget(sql_crawl: Path) -> None:
+def test_sql_zero_timeout_preserves_earlier_query_errors(sql_crawl: Path) -> None:
     result = run_cli("sql", "SELECT 1", "--crawl", str(sql_crawl), "--timeout", "0")
 
     assert (result.exit_code, result.stdout) == (1, b"")
     (error,) = result.errors()
     assert error["code"] == "sql_timeout"
     assert re.search(r"\b(?:increase|raise)\b.*--timeout", error["hint"] or "", re.I)
+
+    rejected = run_cli(
+        "sql",
+        "SELECT no_such_result_column FROM crawl",
+        "--crawl",
+        str(sql_crawl),
+        "--timeout",
+        "0",
+    )
+
+    assert (rejected.exit_code, rejected.stdout) == (2, b"")
+    (error,) = rejected.errors()
+    assert error["code"] == "sql_error"
+    assert "no such column: no_such_result_column" in error["message"]
+    assert "linx schema" in error["hint"]
 
 
 def test_sql_interrupted_during_workspace_lookup_can_be_retried(
@@ -307,7 +323,17 @@ def test_sql_is_discoverable_as_a_document() -> None:
     )
     assert [(arg["name"], arg["required"]) for arg in entry["arguments"]] == [("query", False)]
     options = {option["name"]: option for option in entry["options"]}
-    assert set(options) == {"--crawl", "--workspace", "--format", "--limit", "--timeout", "--file"}
+    assert set(options) == {
+        "--crawl",
+        "--workspace",
+        "--workspace-name",
+        "--format",
+        "--limit",
+        "--timeout",
+        "--file",
+    }
+    named = options["--workspace-name"]
+    assert (named["global"], named["default"]) == (True, None)
     assert [options["--limit"][key] for key in ("default", "min", "max")] == [1000, 1, 100000]
     assert options["--timeout"]["default"] == 30
     assert {"sql_error", "sql_not_allowed", "sql_timeout"} <= {
@@ -395,6 +421,7 @@ def test_sql_reports_query_file_errors(tmp_path: Path, kind: str) -> None:
     assert re.search(pattern, error["hint"] or "", re.I), error
 
 
+@pytest.mark.slow
 def test_query_file_with_a_byte_order_mark_on_windows(sql_crawl: Path, tmp_path: Path) -> None:
     file = tmp_path / "отчёт q.sql"
     file.write_bytes(BOM_UTF8 + "SELECT 'Привет' AS t\r\n".encode())

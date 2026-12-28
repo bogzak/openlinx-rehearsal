@@ -1,8 +1,13 @@
 # Benchmarks
 
 Measured capacity, and the machine each number was measured on. Benchmarks run by
-hand, outside the regular CI gate and `scripts/check.py`. The TLS measurement also
-uses the one-off throwaway workflow required by 022 task 6.4.
+hand, outside the regular CI gate and `scripts/check.py`. The hosted TLS measurement
+used a one-off workflow for 022 task 6.4.
+
+In the Writer and SQLite trials, a Page is a synthetic write unit.
+`atomicity.pages_stored` counts rows in `urls` with `fetch_state = 'fetched'`.
+These trials write Links and URL outcomes without inserting `pages` rows.
+The [HTTP runs](#http-crawl-with-10000-seeded-page-urls) check actual Page rows.
 
 ## Links layout
 
@@ -35,8 +40,8 @@ The reader waits one second between live inlink queries. It cycles through
 220 hyperlink targets in the first of four templates. The first 80 are
 repeated in the template footer. Each query fetches up to 50 Links in source
 and ordinal order. The p95 is the nearest rank among successful reads with
-rows, including connection and query time. Reader errors and busy results
-are counted separately. Every 997th Page unit attempts a duplicate Link
+rows, including connection and query time. The reader counts busy results
+separately. Other errors fail the reader process. Every 997th Page unit attempts a duplicate Link
 primary key after inserting its Links. Each full trial verifies exactly 20
 such failures, zero partial rows, 19,980 stored Pages and 9,310,680 Links. It
 also checks SQLite integrity, foreign keys, and a sampled Link's target,
@@ -58,9 +63,10 @@ for layout in A B C D; do
     --pages 105 --layout "$layout" --work-dir "$scratch" \
     > "$scratch/smoke-$layout.json" || exit
 done
-jq -es 'length == 4 and all(.[]; .atomicity.ok and .atomicity.link_rows == 48930)
+jq -es 'length == 4 and all(.[]; .atomicity.ok and .atomicity.pages_stored == 105
+  and .atomicity.link_rows == 48930)
   and ([.[].atomicity.payload_sha256] | unique | length) == 1' \
-  "$scratch"/smoke-{A,B,C,D}.json
+  "$scratch"/smoke-{A,B,C,D}.json || exit
 
 probe=0
 for layout in A B C D D C B A; do
@@ -147,7 +153,8 @@ states, the most linked targets, and a Page's outlinks. The write timer stops
 after the final flush. Wall time includes preparation, teardown and checks.
 
 Run the check on a quiet machine. It emits JSON and exits nonzero on a failure.
-`--pages` sets a shorter smoke run. [Crawl Store](crawl-store.md)
+`--pages` defaults to 20,000. It must exceed 104 and must not be a multiple
+of 191, the stride between Internal targets. [Crawl Store](crawl-store.md)
 
 ```bash
 scratch=${OPENLINX_BENCH_DIR:-.cache/writer-capacity}
@@ -158,7 +165,11 @@ uv run --locked python scripts/writer_throughput.py --pages 20000 \
 
 The floor is 12 Pages/s at 20,000 attempted Pages, a WAL peak of at most
 300 MiB and a harness process RSS peak of at most 400 MiB. The concurrent
-reader and atomicity checks must also pass.
+reader and atomicity checks must also pass. For 20,000 attempts the reader
+must finish successfully with at least one nonempty Inlink sample. For other
+sizes any successful read suffices if the reader exits successfully. The
+script also checks the three capacity limits on shorter runs with the default
+layout and reader settings. Only the 20,000-attempt run qualifies the Writer.
 
 ### Capacity fixture equivalence, 2026-12-10
 
@@ -448,18 +459,27 @@ uv run --locked python "$scratch/measure_dictionary.py" > "$scratch/zstd.json"
 
 ## HTTP Crawl with 10,000 seeded Page URLs
 
-`python -m scripts.crawl_500k` uses `linx crawl --in-process` and measures
-Page preparation CPU time in the Crawl process. The `scripts.crawl_pool_cli`
-harness runs ordinary `linx crawl` and samples RSS and CPU time of the
-observed child processes.
+`python -m scripts.crawl_500k --pages 10000` uses `linx crawl --in-process` and
+measures Page preparation CPU time in the Crawl process. Omitting `--pages`
+selects 500,000 Page URLs. `python -m scripts.crawl_pool_cli --result <directory>`
+defaults to 10,000 Page URLs, runs ordinary `linx crawl` and samples RSS and CPU
+time of the observed child processes. The result directory must exist and
+have no `workspace`, `init.json`, `cli.json` or `cli-events.jsonl` entries.
+
+In both HTTP reports, `pages_requested` is the configured number of Page URLs.
+`site.pages_requested` counts distinct Page URLs requested at the fixture.
+`stored_urls.pages` counts those URLs in `urls`, while `pages_stored` counts
+their matching `pages` rows. `urls_per_second` divides `stored_urls.total`,
+including skipped URLs, by `crawl_seconds`.
 
 The 026 release fixture uses seed 42, fanout 50 and zero added latency, with
 no concurrent Store reader. The `nested_divs` and `ends_worker` faults are
 disabled. The fixture discovers 10,000 Page URLs including the Seed, 1,872
 HTTP 200 resources, 100 distinct HTTP 404 URLs and 203 URLs skipped by Link
 type. Both Crawls account for all 12,175 URLs and 11,992 HTTP attempts excluding
-robots.txt. The 10 Page URLs returning HTTP 500 each take three attempts and
-produce no Page row. The other 9,990 Page URLs return HTTP 200 and are parsed.
+robots.txt. The 10 Page URLs returning HTTP 500 each take three attempts.
+Their responses have empty bodies and no HTML Content-Type, so they produce
+no Page row. The other 9,990 Page URLs return HTTP 200 and are parsed.
 
 The host was an AMD Ryzen 5 5500U with six physical cores, 12 logical CPUs,
 16 GB RAM, Btrfs, Python 3.14.10 and SQLite 3.54.1. The in-process Crawl ran
@@ -609,7 +629,7 @@ These read timings are reported separately from the acceptance limits.
 `scripts/tls_handshake_speed.py` compares the two trust store paths of the crawler's TLS setup ([crawling.md](crawling.md#tls)): truststore, which asks the operating system, and certifi's bundle.
 
 - **What it does:** for each of five public hosts (www.python.org, github.com, www.wikipedia.org, www.cloudflare.com, pypi.org) it connects once to find an address that answers, then times 20 fresh TLS handshakes per trust store, alternating them, certificate verification included. A host that does not answer is named and skipped.
-- **Running it:** `uv run python scripts/tls_handshake_speed.py`. `--rounds` and a list of host names change the run. It prints the median and 90th percentile handshake per host and over all hosts.
+- **Running it:** `uv run python scripts/tls_handshake_speed.py`. `--rounds` takes an integer of at least 2. A list of host names replaces the defaults. It prints the median and 90th percentile handshake per host and over all hosts.
 - **The result:** the hosted measurements below show extra handshake time with truststore. The accepted policy retains the operating-system trust store as the default and certifi only when truststore cannot be loaded. Task 6.4's measurement and policy acceptance criteria are met under revised D5, with the observed overhead accepted.
 
 ### Runs, 2026-10-27

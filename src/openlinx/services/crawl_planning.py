@@ -15,7 +15,7 @@ from openlinx.crawl.fetch.fetcher import (
     FetchPolicy,
 )
 from openlinx.crawl.fetch.proxy import SECRET_KEYS, ProxyVariables
-from openlinx.crawl.scope import ScopeDecision, ScopeRules, scope_rules
+from openlinx.crawl.scope import MAX_URL_LENGTH, ScopeDecision, ScopeRules, scope_rules
 from openlinx.crawl.setting_rules import as_headers
 from openlinx.crawl.settings import CrawlSettings
 from openlinx.crawl.urls import (
@@ -55,7 +55,12 @@ from openlinx.store.records import (
 from openlinx.store.redaction import SecretValues, redact, secret_values
 from openlinx.store.settings import StoreSettings
 from openlinx.store.transitions import check_transition
-from openlinx.workspace.discovery import resolve_workspace
+from openlinx.workspace.discovery import (
+    requested_workspace,
+    resolve_workspace,
+    workspace_for_seed,
+)
+from openlinx.workspace.names import supplied_name
 from openlinx.workspace.settings import Settings, load_settings, refused_given_value
 from openlinx.workspace.tables import SecretPolicy, SettingsTables
 
@@ -82,6 +87,8 @@ class CrawlRequest:
     option_arities: Mapping[str, int] = field(default_factory=dict)
     # --subdomains: the same as the scope "subdomains", which conflicts with another one.
     subdomains: bool = False
+    crawl_name: str | None = None
+    workspace_name: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -92,6 +99,7 @@ class CrawlPlan:
     strip_params: re.Pattern[str] | None
     fetch_policy: FetchPolicy
     new_crawl: NewCrawl
+    workspace_explicit: bool
     # Every table as loaded, from which default_hooks takes the built-in hook configs.
     loaded: Settings
 
@@ -146,9 +154,16 @@ def plan_crawl(request: CrawlRequest, tables: SettingsTables | None = None) -> C
     are the built-in ones unless given."""
     # The call's own input first: the Seed, stripped once the settings are read, and the
     # flags that conflict.
-    _seed(request.seed, None)
+    initial_seed = _seed(request.seed, None)
+    if request.crawl_name is not None:
+        supplied_name(request.crawl_name, "--crawl-name")
     flags = _with_subdomains(request.flags) if request.subdomains else request.flags
-    workspace = resolve_workspace(cwd=request.cwd, flag=request.workspace, home=request.home)
+    workspace = (
+        requested_workspace(request.home, request.workspace, request.workspace_name)
+        if request.workspace_name is not None
+        else resolve_workspace(cwd=request.cwd, flag=request.workspace, home=request.home)
+    )
+    workspace = workspace_for_seed(workspace, initial_seed)
     if tables is None:
         tables = default_tables()
     settings = load_settings(workspace, tables, flags)
@@ -172,13 +187,13 @@ def plan_crawl(request: CrawlRequest, tables: SettingsTables | None = None) -> C
     decision = scope.decide(seed)
     if not decision.in_scope:
         raise _seed_out_of_scope(seed, decision)
-    settings_file = workspace.settings_file if workspace.settings_file.is_file() else None
     proxies = ProxyVariables.of(os.environ)
     new_crawl = NewCrawl(
         workspace=workspace,
         crawl_mode="links",
         # As given: the urls row holds the normalised Seed.
         seeds=[request.seed],
+        crawl_name=request.crawl_name,
         command_argv=request.command_argv,
         cwd=request.cwd,
         # Every registered table, resolved.
@@ -195,7 +210,7 @@ def plan_crawl(request: CrawlRequest, tables: SettingsTables | None = None) -> C
         ),
         journal_setting=settings.table(StoreSettings).journal_mode,
         rules=rule_rows(settings.table(RulesSettings).model_dump()),
-        settings_file=settings_file,
+        settings_file=settings.source_file,
         section_crawl=scope.section_crawl,
     )
     return CrawlPlan(
@@ -205,6 +220,7 @@ def plan_crawl(request: CrawlRequest, tables: SettingsTables | None = None) -> C
         strip_params=strip_params,
         fetch_policy=_fetch_policy(crawl_settings, proxies, custom_user_agent=custom_user_agent),
         new_crawl=new_crawl,
+        workspace_explicit=request.workspace is not None or request.workspace_name is not None,
         loaded=settings,
     )
 
@@ -380,7 +396,13 @@ def _with_subdomains(flags: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[s
 
 
 def _seed_out_of_scope(seed: NormalizedUrl, decision: ScopeDecision) -> OpenLinxError:
-    # A Seed is always internal and inside its own folder: only the patterns leave it out.
+    if decision.skip_reason == "url_too_long":
+        return OpenLinxError(
+            SEED_OUT_OF_SCOPE,
+            f"The normalised Seed exceeds the {MAX_URL_LENGTH:,}-character URL limit.",
+            hint="Use a shorter Seed.",
+            details={"seed": seed},
+        )
     why = (
         "it matches an --exclude pattern"
         if decision.skip_reason == "excluded"

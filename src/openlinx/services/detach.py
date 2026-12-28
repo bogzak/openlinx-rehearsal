@@ -4,7 +4,9 @@ import asyncio
 import json
 import os
 import secrets
+import stat
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, BinaryIO, Literal, Protocol
@@ -13,20 +15,24 @@ import msgspec
 
 from openlinx.aio import loop_factory
 from openlinx.clock import Clock
+from openlinx.file_open import open_file_no_follow
 from openlinx.naming import COMMAND_NAME, PACKAGE_NAME
 from openlinx.output.codes import CRAWL_BUSY, DETACH_FAILED, DETACH_UNCONFIRMED, JOB_MAY_END_CRAWL
+from openlinx.output.crawl_hints import crawl_control_arguments
 from openlinx.output.diagnostics import Diagnostic, OpenLinxError
-from openlinx.services.control import crawl_control_arguments
 from openlinx.services.detach_process import spawn_detached
-from openlinx.store.ids import is_crawl_id
-from openlinx.store.records import CrawlFile
+from openlinx.store.claim import writer_claim_held
+from openlinx.store.ids import crawl_path, is_crawl_id
+from openlinx.store.records import CrawlFile, NewCrawl
 from openlinx.store.run_launch import read_admitted_run, reserve_crawl_log
-from openlinx.workspace.discovery import Workspace
 
 _HANDOVER = "OPENLINX_BACKGROUND_HANDOVER"
 _PRIVATE_FLAG = "--_run-detached"
 _POLL_SECONDS = 0.1
 _START_WINDOW = 10.0
+# Private child status. Public exit 5 also covers SQLite contention. The shared
+# append-only log cannot identify which concurrent Resume emitted a diagnostic.
+RESUME_LOCKED_EXIT = 75
 
 type DetachedLeaf = Literal["crawl", "resume"]
 
@@ -35,7 +41,7 @@ class DetachedChild(msgspec.Struct, frozen=True, kw_only=True):
     crawl_id: str
     leaf: DetachedLeaf
     command_argv: tuple[str, ...]
-    selected_path: str | None = None
+    selected_path: str
     selected_identity: tuple[int, int] | None = None
     reserved_at: Annotated[datetime, msgspec.Meta(tz=True)] | None = None
 
@@ -77,7 +83,7 @@ def read_handover(args: Sequence[str]) -> DetachedChild | None:
         or child.command_argv[0] not in (COMMAND_NAME, PACKAGE_NAME)
         or not is_crawl_id(child.crawl_id)
         or child.crawl_id != args[2]
-        or ((args[0] == "resume") != (child.selected_path is not None))
+        or not Path(child.selected_path).is_absolute()
         or ((args[0] == "resume") != (child.selected_identity is not None))
         or ((args[0] == "crawl") != (child.reserved_at is not None))
     ):
@@ -85,28 +91,40 @@ def read_handover(args: Sequence[str]) -> DetachedChild | None:
     return child
 
 
+def verify_reservation(request: NewCrawl, child: DetachedChild) -> None:
+    # Recompute the destination from the validated arguments. A handover can
+    # veto a changed Workspace, but never direct a write to an arbitrary path.
+    expected = crawl_path(request.workspace.crawls_dir, child.crawl_id, request.file_label)
+    if expected.resolve() != Path(child.selected_path):
+        raise OpenLinxError(
+            DETACH_FAILED,
+            f"The Workspace changed while starting Crawl {child.crawl_id}.",
+            hint="Choose the intended Workspace explicitly and start a new Crawl.",
+        )
+
+
 def detach_new_crawl(
-    workspace: Workspace,
-    command_argv: tuple[str, ...],
-    cwd: Path,
+    request: NewCrawl,
     clock: Clock,
     *,
     workspace_explicit: bool = False,
     spawn: Spawn = spawn_detached,
 ) -> DetachedResult:
+    deadline = clock.monotonic() + _START_WINDOW
     reserved_at = clock.now()
-    with reserve_crawl_log(workspace, reserved_at, secrets.choice) as (selected, log, stream):
-        control_args = crawl_control_arguments(
-            selected, selected.id, workspace_root=workspace.root if workspace_explicit else None
-        )
+    with reserve_crawl_log(request, reserved_at, secrets.choice) as (selected, log, stream):
+        if workspace_explicit:
+            selected = replace(selected, workspace_root=request.workspace.root)
+        control_args = crawl_control_arguments(selected)
         return _launch(
             selected,
             log,
             stream,
-            command_argv,
-            cwd,
+            tuple(request.command_argv),
+            request.cwd,
             clock,
             spawn,
+            deadline=deadline,
             leaf="crawl",
             previous_run=0,
             control_args=control_args,
@@ -121,17 +139,12 @@ def detach_resume(
     cwd: Path,
     clock: Clock,
     *,
-    reference: str,
-    workspace_root: Path | None,
     spawn: Spawn = spawn_detached,
 ) -> DetachedResult:
-    control_args = crawl_control_arguments(selected, reference, workspace_root=workspace_root)
+    deadline = clock.monotonic() + _START_WINDOW
+    control_args = crawl_control_arguments(selected)
     log = selected.log_path
-    try:
-        stream = log.open("ab")
-    except OSError as error:
-        raise _detach_failed(selected, log) from error
-    with stream:
+    with _resume_log(selected, log) as stream:
         return _launch(
             selected,
             log,
@@ -140,10 +153,54 @@ def detach_resume(
             cwd,
             clock,
             spawn,
+            deadline=deadline,
             leaf="resume",
             previous_run=previous_run,
             control_args=control_args,
         )
+
+
+def _resume_log(selected: CrawlFile, log: Path) -> BinaryIO:
+    # A path selection may itself be named <id>.log. Never give the child a
+    # descriptor for that database, a redirected log or a different hard link.
+    try:
+        database = selected.path.stat()
+        flags = os.O_WRONLY | os.O_APPEND
+        try:
+            previous = log.lstat()
+        except FileNotFoundError:
+            previous = None
+            flags |= os.O_CREAT | os.O_EXCL
+        if previous is not None and (
+            not stat.S_ISREG(previous.st_mode) or os.path.samestat(database, previous)
+        ):
+            raise _unsafe_log(selected, log)
+
+        fd = open_file_no_follow(log, flags)
+        try:
+            opened = os.fstat(fd)
+            if (
+                not stat.S_ISREG(opened.st_mode)
+                or opened.st_nlink != 1
+                or os.path.samestat(opened, database)
+                or not os.path.samestat(opened, log.lstat())
+                or (previous is not None and not os.path.samestat(opened, previous))
+            ):
+                raise _unsafe_log(selected, log)
+            return os.fdopen(fd, "ab")
+        except BaseException:
+            os.close(fd)
+            raise
+    except OSError as error:
+        raise _unsafe_log(selected, log) from error
+
+
+def _unsafe_log(selected: CrawlFile, log: Path) -> OpenLinxError:
+    return OpenLinxError(
+        DETACH_FAILED,
+        f"Cannot safely append to the log {log} for Crawl {selected.id}.",
+        hint="Use a separate, writable log file without links or resume in the foreground.",
+    )
 
 
 def _launch(
@@ -155,6 +212,7 @@ def _launch(
     clock: Clock,
     spawn: Spawn,
     *,
+    deadline: float,
     leaf: DetachedLeaf,
     previous_run: int,
     control_args: str,
@@ -165,19 +223,20 @@ def _launch(
         crawl_id=selected.id,
         leaf=leaf,
         command_argv=command_argv,
-        selected_path=str(identity.path) if identity is not None else None,
+        selected_path=str(identity.path if identity is not None else selected.path.resolve()),
         selected_identity=(identity.device, identity.inode) if identity is not None else None,
         reserved_at=reserved_at,
     )
     environment = {**os.environ, _HANDOVER: json.dumps(msgspec.to_builtins(handover))}
     try:
         process, job_may_end = spawn(
-            ["-m", PACKAGE_NAME, leaf, _PRIVATE_FLAG, selected.id], environment, cwd, stream
+            ["-P", "-m", PACKAGE_NAME, leaf, _PRIVATE_FLAG, selected.id], environment, cwd, stream
         )
     except OSError as error:
         raise _detach_failed(selected, log) from error
     admitted = asyncio.run(
-        _await_admission(selected, previous_run, process, clock, log), loop_factory=loop_factory
+        _await_admission(selected, previous_run, process, clock, log, deadline),
+        loop_factory=loop_factory,
     )
     warnings = []
     if admitted is None:
@@ -212,13 +271,25 @@ def _launch(
 
 
 async def _await_admission(
-    selected: CrawlFile, previous_run: int, process: Process, clock: Clock, log: Path
+    selected: CrawlFile,
+    previous_run: int,
+    process: Process,
+    clock: Clock,
+    log: Path,
+    deadline: float,
 ) -> tuple[int, int] | None:
-    deadline = clock.monotonic() + _START_WINDOW
+    if clock.monotonic() > deadline:
+        return None
     while True:
         # Observe exit before opening the snapshot. A child that commits and immediately
         # exits must still be confirmed by its persisted run.
-        exited = process.poll() is not None
+        exit_code = process.poll()
+        if previous_run and exit_code == RESUME_LOCKED_EXIT:
+            raise writer_claim_held(selected)
+        # A child may die during the last sleep. Check for a missing run even
+        # if the parent woke late, but never confirm a run past the deadline.
+        if exit_code is None and clock.monotonic() > deadline:
+            return None
         try:
             row = read_admitted_run(selected, pid=process.pid, previous_run=previous_run)
         except OpenLinxError as error:
@@ -227,8 +298,8 @@ async def _await_admission(
                 raise
         else:
             if row is not None:
-                return row
-            if exited:
+                return row if clock.monotonic() <= deadline else None
+            if exit_code is not None:
                 raise _detach_failed(selected, log)
         remaining = deadline - clock.monotonic()
         if remaining <= 0:
