@@ -31,7 +31,14 @@ def test_a_command_in_a_group_is_listed_by_its_full_path() -> None:
     (entry,) = [entry for entry in entries if entry["name"] == "rules list"]
     options = {option["name"]: option for option in entry["options"]}
     assert (entry["output"], entry["formats"]) == ("list", ["json", "jsonl", "table"])
-    assert set(options) == {"--format", "--limit", "--cursor", "--fields", "--workspace"}
+    assert set(options) == {
+        "--format",
+        "--limit",
+        "--cursor",
+        "--fields",
+        "--workspace",
+        "--workspace-name",
+    }
     assert [options["--limit"][key] for key in ("default", "min", "max")] == [50, 0, 1000]
 
 
@@ -43,7 +50,11 @@ def test_rules_show_is_described_as_a_document_command() -> None:
         ["json", "table"],
         None,
     )
-    assert [option["name"] for option in entry["options"]] == ["--format", "--workspace"]
+    assert [option["name"] for option in entry["options"]] == [
+        "--format",
+        "--workspace",
+        "--workspace-name",
+    ]
 
 
 def test_tool_version() -> None:
@@ -68,6 +79,17 @@ def test_the_exit_code_table_is_self_described() -> None:
         (70, "internal"),
         (130, "interrupted"),
     ]
+
+
+def test_named_workspace_is_a_global_flag() -> None:
+    entries = run_cli("commands").json()["commands"]
+    for entry in entries:
+        flags = {option["name"]: option["global"] for option in entry["options"]}
+        if "--workspace" in flags:
+            assert flags["--workspace-name"] is True, entry["name"]
+        else:
+            assert "--workspace-name" not in flags
+        assert ("--crawl-name" in flags) == (entry["name"] == "crawl")
 
 
 def test_global_flags_of_init() -> None:

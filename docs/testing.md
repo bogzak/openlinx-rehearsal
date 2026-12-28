@@ -121,6 +121,12 @@ scripts on a POSIX terminal. The [Windows test](../tests/cli/test_help_windows.p
 reads the rendered lines from a private 40-column console. Both installers
 share the [final message assertions](../tests/install/first_run.py).
 
+The [named Workspace tests](../tests/workspace/test_named.py) cover discovery,
+settings and creation. [Crawl names](../tests/cli/test_crawl_names.py) covers
+the public options. [File selection](../tests/store/test_selection.py) and
+[creation](../tests/store/test_crawl_files.py) cover legacy paths, duplicate
+IDs, shared reservations and replacement of a managed folder.
+
 The [request completion tests](../tests/crawl/test_request_completion.py)
 hold the Writer busy through a Stop or an interleaved set of HTTP responses.
 They check which URLs Resume requests and when the Crawl warns of blocking.

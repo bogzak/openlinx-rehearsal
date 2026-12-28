@@ -6,7 +6,14 @@ from typing import Annotated, Any
 import typer
 
 from openlinx.cli.meta import Example, command_meta
-from openlinx.cli.options import CrawlOpt, FormatOpt, OptionMeta, WorkspaceOpt
+from openlinx.cli.options import (
+    CrawlOpt,
+    FormatOpt,
+    OptionMeta,
+    WorkspaceNameOpt,
+    WorkspaceOpt,
+    workspace_path,
+)
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.table import TitledTables
 from openlinx.output.writer import Format
@@ -27,6 +34,7 @@ from openlinx.store.records import LATEST
 )
 def summary(
     workspace_dir: WorkspaceOpt = None,
+    workspace_name: WorkspaceNameOpt = None,
     crawl: CrawlOpt = LATEST,
     output_format: FormatOpt = Format.JSON,
     top: Annotated[
@@ -40,6 +48,11 @@ def summary(
 
     from openlinx.output.summary import summary_tables
 
-    request = QueryRequest(cwd=Path.cwd(), home=Path.home(), workspace=workspace_dir, crawl=crawl)
+    request = QueryRequest(
+        cwd=Path.cwd(),
+        home=Path.home(),
+        workspace=workspace_path(workspace_dir, workspace_name),
+        crawl=crawl,
+    )
     document: dict[str, Any] = to_builtins(read_summary(request, top=top))
     return summary_tables(document) if output_format is Format.TABLE else document

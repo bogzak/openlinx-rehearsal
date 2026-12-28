@@ -13,8 +13,10 @@ from openlinx.cli.options import (
     FormatOpt,
     LimitOpt,
     SortOpt,
+    WorkspaceNameOpt,
     WorkspaceOpt,
     sort_keys,
+    workspace_path,
 )
 from openlinx.naming import COMMAND_NAME
 from openlinx.output.paging import Page
@@ -39,6 +41,7 @@ from openlinx.store.records import LATEST
 )
 def pages(
     workspace_dir: WorkspaceOpt = None,
+    workspace_name: WorkspaceNameOpt = None,
     crawl: CrawlOpt = LATEST,
     output_format: FormatOpt = Format.JSON,
     limit: LimitOpt = 50,
@@ -48,7 +51,12 @@ def pages(
     sort: SortOpt = None,
 ) -> Page:
     """List the Pages of a Crawl."""
-    request = QueryRequest(cwd=Path.cwd(), home=Path.home(), workspace=workspace_dir, crawl=crawl)
+    request = QueryRequest(
+        cwd=Path.cwd(),
+        home=Path.home(),
+        workspace=workspace_path(workspace_dir, workspace_name),
+        crawl=crawl,
+    )
     return query_pages(
         request, limit=limit, cursor=cursor, fields=fields, where=where, sort=sort_keys(sort)
     )

@@ -12,6 +12,7 @@ from openlinx.output.diagnostics import Diagnostic
 from openlinx.store.ids import crawl_log_path
 from openlinx.store.rows import HandlerRows
 from openlinx.workspace.discovery import Workspace
+from openlinx.workspace.names import seed_label, supplied_name
 from openlinx.workspace.tables import SecretPolicy, SecretSettings
 
 type CrawlMode = Literal["links", "list", "sitemap"]
@@ -261,6 +262,13 @@ class NewCrawl:
     rules: Sequence[RuleRow]
     section_crawl: bool
     settings_file: Path | None = None
+    crawl_name: str | None = None
+
+    @property
+    def file_label(self) -> str:
+        if self.crawl_name is not None:
+            return supplied_name(self.crawl_name, "--crawl-name")
+        return seed_label(self.seeds[0])
 
 
 @dataclass(frozen=True)

@@ -1,10 +1,27 @@
 # Querying a Crawl
 
+## Choose a Crawl
+
+`linx summary`, `linx pages`, `linx page`, `linx issues` and `linx sql` all
+default to `--crawl latest`. In the global Workspace that can select a Crawl
+from another site. Use `--workspace-name NAME` or `--workspace PATH` to
+choose a [Workspace](workspace.md#finding-the-workspace).
+
+```sh
+linx summary --workspace-name shop
+linx pages --workspace-name shop --crawl 20260927-140312-k3f9
+linx issues --crawl ./backup.sqlite
+```
+
+To query the same Crawl again, use the `crawl_id` from its result in the
+same Workspace or pass its `crawl_file` to `--crawl` from any folder. Keep
+that selection when paging. See [Selecting a Crawl](crawl-store.md#selecting-a-crawl)
+for older databases, renamed copies and duplicate ids.
+
 ## Inspect a Page
 
-`linx page <url> [--headers]` reads a Page from the latest Crawl. Use `--crawl`
-to select another Crawl and `--workspace` to select a Workspace. The URL is
-normalised using the selected Crawl's recorded settings. Pass an absolute URL.
+`linx page <url> [--headers]` reads a Page from the selected Crawl.
+Pass an absolute URL. OpenLinx normalises it using the Crawl's recorded settings.
 For example, if that Crawl used `--strip-params "utm_*"`, both
 `https://example.com/p?id=7&utm_source=mail` and `https://example.com/p?id=7`
 open the Page recorded at the latter URL. Other query parameters keep
@@ -14,12 +31,12 @@ the lookup. The default output is JSON. Use `--format table` for a table.
 | JSON member | Value |
 |---|---|
 | `url` | The Page's recorded display address. |
-| `segment` | Always `null` until Segments arrive. |
+| `segment` | Always `null` in this version. |
 | `columns` | Every column listed by `linx schema pages`. |
 | `issues` | Issue records containing `rule_id`, `category`, `issue_type`, `priority`, `description` and `detail`, in the order used by `linx issues`. |
 | `redirect_chain` | The redirect hops and destination, each with its URL and status code. Empty for a URL without a redirect. |
 | `link_counts` | `inlinks`, `unique_inlinks`, `outlinks`, `unique_outlinks`, `external_outlinks` and the `partial` flag for a Section Crawl. |
-| `html_stored` | Always `false` until raw HTML storage arrives. |
+| `html_stored` | Always `false` in this version. |
 | `headers` | Present with `--headers`. The list preserves the order, spelling and repeated entries of the recorded response headers. Cookie values are redacted. |
 
 `url_not_found` (exit 4) includes up to five suggested Page addresses in
@@ -109,9 +126,8 @@ Use `--type`, `--priority` and `--category` to filter the list. Values are
 case-insensitive. Repeat a flag or separate its values with commas to match
 any of them. When several different flags are given, an Issue must match
 each flag. Use `--fields` to select fields, `--limit` to set the window size
-and `--cursor` to continue with the same filters and Crawl. `--crawl`
-and `--workspace` select the Crawl. The default format is JSON, with
-`--format jsonl` and `--format table` also available.
+and `--cursor` to continue with the same filters and Crawl. The default format
+is JSON, with `--format jsonl` and `--format table` also available.
 
 Completed or stopped Crawls read the recorded Issues. Running, failed and
 interrupted Crawls evaluate Issues against the committed rows on each call.
@@ -171,8 +187,7 @@ The [pinned archive](../README.md#install) also prints only the items in table
 format. In this checkout, `--format table` shows the recorded Rule first, even
 when no URL matches the filter. With `--limit 0`, both `jsonl` and `table`
 leave stdout empty and report the count on [stderr](cli.md#cursors).
-Use `--crawl` and
-`--workspace` to select the Crawl. The `--type`, `--priority` and `--category`
+The `--type`, `--priority` and `--category`
 filters apply to [`linx issues` without a Rule ID](#list-issues).
 
 ## Read-only SQL
@@ -196,8 +211,6 @@ linx sql --file report.sql --crawl 20260927-140312-k3f9
 Supply exactly one query argument or `--file PATH`. Query files use UTF-8 and
 may start with a byte-order mark. The query keeps line endings inside SQL
 literals. A relative file path starts at the current folder.
-[Crawl selection](crawl-store.md#selecting-a-crawl) uses `--workspace`
-and `--crawl`. By default it selects the Crawl that started last.
 
 The Store opens the Crawl read-only. It accepts one read-only `SELECT` or
 `WITH` statement. It refuses the following to protect the crawl file and keep

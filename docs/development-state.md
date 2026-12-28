@@ -2,53 +2,78 @@
 
 ## Release checkpoint
 
-**v0.1.0rc1 is unpublished.** [Install the CLI](../README.md#install)
-from the [GitHub archive at `4e319a93`](https://github.com/openlinx/openlinx/commit/4e319a93ecf6a53b10bc1899c9293a25faddfb01)
-or [build from this checkout](../README.md#build-and-install-a-local-wheel)
-on Linux and macOS. The archive stays fixed while development continues.
-For the current check schedule, see the [installer rule](../CONTRIBUTING.md#checks).
+**27 December 2026 · v0.1.0rc1 is unpublished.** The
+[archive installation](../README.md#install) uses
+[main at 4e319a93](https://github.com/openlinx/openlinx/commit/4e319a93ecf6a53b10bc1899c9293a25faddfb01).
+The archive, the tested candidate and newer checkouts all report `0.1.0rc1`.
+Use the commit and tree to identify which one you tested.
 
-### Checks on 14 December 2026
+The review branches build on each other in this order.
 
-The verified source was
-`bd084559` (tree `2cc47c08934e3e130f7b71ba7aa43dbb901679a2`). The CI-only
-commit `e21526d` supplied the workflow that checked out and tested that
-source. [Source commit](https://github.com/openlinx/openlinx/commit/bd084559a5f3ce02dd54fcdd5a71dbfa5794d6e6) ·
-[CI commit](https://github.com/openlinx/openlinx/commit/e21526d57bc40f3fadcaebdc296c5eed6e6bcf99)
+| Branch | Scope |
+|---|---|
+| `rc1/01-archive` | Install the pinned archive before publication and [switch to PyPI](installation.md#switch-from-the-github-archive) afterwards. |
+| `rc1/02-installers` | Install a local wheel with [sh or PowerShell](installation.md) and check the result with Doctor. |
+| `rc1/03-release` | Verify [all five release files](releasing.md) and keep Skill downloads tied to the package version. |
+| `rc1/04-first-run` | Show a [first Crawl guide](cli.md#find-a-command) in a terminal and keep complete help in pipes. |
+| `rc1/05-crawl` | Preserve Crawl data, control and query results during Stop, Resume and recovery. |
+| `rc1/06-names` | Add [named Workspaces](workspace.md#named-workspaces), [recognisable filenames](crawl-store.md#crawl-files) and the [review fixes](../CHANGELOG.md#fixed). |
 
-All 15 jobs passed, including the nine Linux, macOS and Windows combinations
-with Python 3.12–3.14 and the installed-wheel checks on all three systems.
-The full project check reported 4,238 passed, 42 skipped and 93.49% coverage.
-The hosted wheel and sdist matched two independent builds byte for byte.
-[Run 49034419794, attempt 1](https://github.com/openlinx/openlinx/actions/runs/49034419794/attempts/1) ·
-[Full project check](https://github.com/openlinx/openlinx/actions/runs/49034419794/job/150825768193)
-
-The run verified when to reject or keep an Issue cursor (050.1.16) and
-programmatic Ctrl+Break during Windows bootstrap and shutdown
-(026.4.2a and 026.4.2c). Their task entries remain open in this snapshot.
-Later changes require evidence for their own revision.
-[Query tasks](../openspec/changes/050-add-query-and-segments/tasks.md) ·
-[Page preparation tasks](../openspec/changes/026-add-parse-pool/tasks.md)
+The [naming tasks](../openspec/changes/106-name-crawl-files/tasks.md)
+are complete. The last review tightened link checks when entering a named
+Workspace and clarified Doctor's behaviour for missing paths. These changes
+postdate the native results below. Keep the generated
+[repository Skill](../skills/openlinx/SKILL.md) for the release commit,
+as required by [080 D7](../openspec/changes/080-add-agent-skill/design.md#d7-the-repository-copy-changes-only-in-release-commits).
 
 ### Work remaining for v0.1
 
-- Deliver one-command installation for Linux, macOS and Windows (100).
-  Test both scripts with the release wheel in fresh profiles and verify
-  the generated Skill's install instructions before publication.
-  [Installer tasks](../openspec/changes/100-add-installers/tasks.md)
-- Exercise Ctrl+C and Ctrl+Break on a physical Windows keyboard during
-  worker bootstrap and Page preparation (026.4.2b).
-  [Page preparation tasks](../openspec/changes/026-add-parse-pool/tasks.md)
-- Run the installed Skill's Quick check in an authorized Claude Code client
-  and repeat the Codex walkthrough with the final Skill (080.12.1a).
-  [Skill tasks](../openspec/changes/080-add-agent-skill/tasks.md)
-- Qualify the final revision and verify tag protection, trusted publishing
-  and prerelease settings with the release owner.
-  [Release tasks](../openspec/changes/085-add-release/tasks.md) ·
-  [Release checklist](releasing.md)
+1. Review and integrate the branches. Use the [check schedule](../CONTRIBUTING.md#checks)
+   for each PR. Finish the [physical Windows keyboard check](../openspec/changes/026-add-parse-pool/tasks.md)
+   for Ctrl+C and Ctrl+Break during bootstrap and Page preparation (4.2b).
+   Complete the [installed Skill walkthrough](../openspec/changes/080-add-agent-skill/tasks.md)
+   in Claude Code and retain sanitised evidence from both clients (12.1a).
+2. [Prepare the release commit](releasing.md#prepare-the-release-commit).
+   Regenerate the Skill, verify the committed copy and pin the source and tree.
+   Check the final candidate on all supported platforms. Compare two clean
+   builds of all five files. Use the same wheel digest in three direct installs
+   and four fresh installer profiles.
+3. Complete the [isolated TestPyPI rehearsal](releasing.md#rehearse-on-testpypi-in-a-fork)
+   with separate approval. Confirm the production tag ruleset, the `pypi`
+   environment, trusted publisher and prerelease settings with the owner.
+   Obtain approval for the exact candidate before pushing a release tag.
+4. After publication, compare both PyPI files and all five GitHub assets with
+   the build outputs, resolve the tag back to the approved commit and
+   [check the public commands](releasing.md#confirm-the-public-commands).
+   Finish [100.7](../openspec/changes/100-add-installers/tasks.md) and
+   [085.5.4–5.5](../openspec/changes/085-add-release/tasks.md).
 
-The D6 comparison (026.5.1) is deferred. The 500,000-URL runs are scoped
-to after v0.1. [Benchmark results by revision](benchmarks.md)
+### Evidence to reconcile on the candidate
+
+[CI run 52042882507](https://github.com/openlinx/openlinx/actions/runs/52042882507)
+used workflow commit `81328396` to test
+[source ea85c11e](https://github.com/openlinx/openlinx/commit/ea85c11e818290559744efb93b2e3d02020178bc),
+tree `5c30d73098e50d8b14f2a164aea4cba290761b9f`. Nineteen jobs passed
+on the first attempt. Two macOS jobs had no runner and passed on the
+[second attempt](https://github.com/openlinx/openlinx/actions/runs/52042882507/attempts/2).
+All nine OS and Python combinations passed with 93.58–94.50% coverage.
+The [full check on Linux](https://github.com/openlinx/openlinx/actions/runs/52042882507/job/160915521423)
+reported 4,858 passed and 239 skipped. The [build](https://github.com/openlinx/openlinx/actions/runs/52042882507/job/160915521167)
+and seven installation checks used wheel SHA-256
+`cc670b8ba80a201eaec7a8b7c791a7de37e780889c2affad3f282c606d1821e4`.
+
+| Area | Evidence and limits |
+|---|---|
+| [026 Page preparation](../openspec/changes/026-add-parse-pool/tasks.md) | Programmatic Windows interrupts passed. The [10k HTTP results](benchmarks.md#v01-full-pipeline-http-qualification) identify the earlier trees used for measurement. |
+| [030 Page data](../openspec/changes/030-add-page-data/tasks.md) | Checks covered Page extraction, atomic Inlink publication, recovery and the order of the Issues Pass. |
+| [050 queries](../openspec/changes/050-add-query-and-segments/tasks.md) | All three operating systems covered the fixture Crawl and Summary. Windows covered non-ASCII input, console output and SQL files with a byte-order mark. |
+| [060 Crawl control](../openspec/changes/060-add-crawl-control/tasks.md) | All 495 required checks for groups 0–6 passed. The Windows runners allowed only partial breakaway, so a separate case outside every Job remained unobserved. |
+| [080 Skill and Doctor](../openspec/changes/080-add-agent-skill/tasks.md) | Native checks covered Skill preservation, path handling and Doctor. Codex completed the Quick check. |
+| [100 installers](../openspec/changes/100-add-installers/tasks.md) and [105 first run](../openspec/changes/105-add-first-run/tasks.md) | Linux, macOS and both Windows PowerShell hosts checked the wheel, Doctor and six installed Skill files. The Windows console and the first-run examples passed. |
+
+The D6 comparison, both 500,000-URL runs and tuning follow publication.
+MCP is scoped to v0.1.1. List and Sitemap modes, Segments and HTML Reports
+belong to v0.2. See the [Roadmap](../ROADMAP.md#v01-first-public-pre-release).
 
 ### Crawl file trust in v0.1
 
@@ -73,6 +98,30 @@ separate checkout. Start with the [repository instructions](../AGENTS.md),
 [release notes](releases/v0.1.0rc1.md) and [Roadmap](../ROADMAP.md).
 
 ## Historical checkpoints
+
+### Qualification on 14 December 2026
+
+**14 December 2026 · v0.1.0rc1 is unpublished.** The verified source is
+`bd084559` (tree `2cc47c08934e3e130f7b71ba7aa43dbb901679a2`). The CI-only
+commit `e21526d` supplied the workflow that checked out and tested that
+source. [Source commit](https://github.com/openlinx/openlinx/commit/bd084559a5f3ce02dd54fcdd5a71dbfa5794d6e6) ·
+[CI commit](https://github.com/openlinx/openlinx/commit/e21526d57bc40f3fadcaebdc296c5eed6e6bcf99)
+
+All 15 jobs passed, including the nine Linux, macOS and Windows combinations
+with Python 3.12–3.14 and the installed-wheel checks on all three systems.
+The full project check reported 4,238 passed, 42 skipped and 93.49% coverage.
+The hosted wheel and sdist matched two independent builds byte for byte.
+[Run 49034419794, attempt 1](https://github.com/openlinx/openlinx/actions/runs/49034419794/attempts/1) ·
+[Full project check](https://github.com/openlinx/openlinx/actions/runs/49034419794/job/150825768193)
+
+The run verified when to reject or keep an Issue cursor (050.1.16) and
+programmatic Ctrl+Break during Windows bootstrap and shutdown
+(026.4.2a and 026.4.2c). Their task entries remain open in this snapshot.
+Later changes require evidence for their own revision.
+[Query tasks](../openspec/changes/050-add-query-and-segments/tasks.md) ·
+[Page preparation tasks](../openspec/changes/026-add-parse-pool/tasks.md)
+
+### Earlier work
 
 The 022 checkpoint was verified on 2026-11-18. Other stream checkpoints date
 from 2026-11-15. The records below describe those checkpoints.

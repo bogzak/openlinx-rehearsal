@@ -17,7 +17,7 @@ from tests.fixture_site.server import ServerHandle
 from tests.support.cli import run_cli
 from tests.support.crawl_store import crawl_store
 from tests.support.crawling import crawl_result, crawled
-from tests.support.crawls import sha256_of
+from tests.support.crawls import crawl_row, sha256_of
 from tests.support.workspace import TempWorkspace
 
 
@@ -64,8 +64,8 @@ def test_page_lookup_uses_the_selected_crawl_s_strip_params(
     original = site.url("/p?id=7&utm_source=mail")
     recorded = site.url("/p?id=7")
     assert run_cli("init").exit_code == 0
-    stripped = crawled(original, "--strip-params", "utm_*").stem
-    retained = crawled(original).stem
+    stripped = crawl_row(crawled(original, "--strip-params", "utm_*"))["id"]
+    retained = crawl_row(crawled(original))["id"]
     (temp_workspace.root / "openlinx.toml").write_text(
         '[crawl]\nstrip_params = ["id"]\n', encoding="utf-8"
     )

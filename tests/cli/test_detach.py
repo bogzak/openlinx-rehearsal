@@ -6,7 +6,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -27,7 +27,7 @@ from tests.support.cli import (
     run_cli_process,
 )
 from tests.support.crawl_barriers import await_end, await_pages, pass_barrier
-from tests.support.crawls import create_crawl_at, current_workspace, query
+from tests.support.crawls import create_crawl_at, current_workspace, new_crawl, query
 from tests.support.isolation import PROXY_VARIABLES
 from tests.support.workspace import TempWorkspace
 
@@ -82,9 +82,12 @@ def test_detach_keeps_the_reserved_start_across_a_second_boundary(
 
     try:
         result = detach_new_crawl(
-            current_workspace(temp_workspace),
-            ("linx", "crawl", site.url("/"), "--detach"),
-            temp_workspace.root,
+            replace(
+                new_crawl(current_workspace(temp_workspace)),
+                seeds=[site.url("/")],
+                command_argv=("linx", "crawl", site.url("/"), "--detach"),
+                cwd=temp_workspace.root,
+            ),
             ReservationClock(),
             spawn=spawn,
         )
@@ -192,6 +195,19 @@ def completed_background(detached_workspace: Path, module_fixture_site: StartSit
             events=_events(log),
             run=run,
         )
+
+
+def test_a_detached_crawl_uses_its_reserved_file(
+    completed_background: _Completed, detached_workspace: Path
+) -> None:
+    home = detached_workspace / "completed" / "home"
+    folder = home / ".openlinx" / "workspaces" / "127.0.0.1" / "crawls"
+    crawl_id = completed_background.admission["crawl_id"]
+    file = folder / f"127.0.0.1-{crawl_id}.sqlite"
+    assert Path(completed_background.admission["crawl_file"]) == file
+    assert Path(completed_background.admission["log_file"]) == folder / f"{crawl_id}.log"
+    assert completed_background.status["crawl_id"] == crawl_id
+    assert query(file, "SELECT id, state FROM crawl") == [(crawl_id, "completed")]
 
 
 def test_a_crawl_that_reaches_its_end_is_completed(completed_background: _Completed) -> None:
@@ -314,7 +330,7 @@ def test_detach_returns_while_the_crawl_runs(background_handover: _HandOff) -> N
     assert background_handover.admission_seconds < 10
     file, log = Path(result["crawl_file"]), Path(result["log_file"])
     assert file.is_absolute()
-    assert log == file.with_suffix(".log")
+    assert log == file.with_name(f"{result['crawl_id']}.log")
 
 
 def test_a_running_crawl_hints_how_to_stop_it(background_handover: _HandOff) -> None:

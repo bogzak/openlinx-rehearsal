@@ -1,7 +1,7 @@
 {
   "name": "init",
-  "summary": "Make the current folder, or the --workspace folder, a Workspace.",
-  "description": "Make the current folder, or the --workspace folder, a Workspace.\n\nCreates only what is missing: the data folder with its .gitignore and crawls folder, and a commented settings file. It never changes an existing file, and it checks an existing settings file first.",
+  "summary": "Initialise the current folder, a chosen folder or a named Workspace.",
+  "description": "Initialise the current folder, a chosen folder or a named Workspace.\n\nCreates only what is missing: the data folder with its .gitignore and crawls folder, and a commented settings file. It never changes an existing file, and it checks an existing settings file first.",
   "output": "document",
   "events": false,
   "formats": [
@@ -24,6 +24,21 @@
       "setting": null,
       "secret": false,
       "description": "Folder to initialise as a Workspace. Defaults to the current folder."
+    },
+    {
+      "name": "--workspace-name",
+      "short": null,
+      "type": "string",
+      "choices": null,
+      "default": null,
+      "min": null,
+      "max": null,
+      "required": false,
+      "multiple": false,
+      "global": true,
+      "setting": null,
+      "secret": false,
+      "description": "Select a named Workspace under ~/.openlinx/workspaces/ instead of using --workspace."
     },
     {
       "name": "--format",

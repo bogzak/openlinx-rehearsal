@@ -1,5 +1,3 @@
-> Group 0 covers writer ownership in the existing Crawl Service. Groups 1–11 are Draft. `Green:` names are hints.
-
 Drive each scenario from red to green. Related tasks may share a [commit for one outcome](../../../CONTRIBUTING.md#commits-and-pull-requests).
 1. Write the test first at the named seam for one scenario or a trivial pair. Verify the reason for the failure.
 2. Write only enough code to make it pass.
@@ -13,7 +11,23 @@ A slice that needs a new table or column adds it through `018`'s `public_table()
 
 **Releases:** groups 0–6 are 060-min and `resume`, in v0.1 (ROADMAP). Group 7 is v0.1.1, and groups 8–11 are v0.2 except 8.4. The background command line check in 8.4 belongs with group 5 because new Crawls already accept secrets.
 
-**Order against `020`:** this change starts once `020`'s first pull request (its groups 1–6) is on main, and needs only `015` and `020` (`022` only for task 4.11). A task that needs a later part of `020` says "after `020` task N", and waits until that task is on main. The claim, the control table, dead-process detection and detaching a Crawl that completes need nothing later.
+**v0.1 qualification**
+
+[CI run 52042882507](https://github.com/openlinx/openlinx/actions/runs/52042882507)
+used workflow commit `81328396` to test
+[source `ea85c11e`](https://github.com/openlinx/openlinx/commit/ea85c11e818290559744efb93b2e3d02020178bc).
+All 21 jobs passed across two attempts. The nine full suites on Windows,
+macOS and Linux with Python 3.12–3.14 reported 93.58–94.50% coverage.
+All 495 required checks for groups 0–6 passed. Standards and Spec reviews
+covered the same source. Later candidates need their own results.
+
+Task 5.13 passed on all three Windows runners. Each allowed only partial
+breakaway from its Jobs, so none could verify that a Crawl outside all Jobs
+receives no warning. The 495 checks exclude that extra test.
+
+The writer claim, control table, dead-process detection and detached completion
+build on `015` and groups 1–6 of `020`. Tasks that need later parts of `020` name
+them below. Task 4.11 also needs `022`.
 
 Seams (docs/testing.md):
 - **[CLI]**: seam 1, `CliRunner`
@@ -31,23 +45,17 @@ Seams (docs/testing.md):
 - [x] 0.2 [Services + Subprocess] Drive "A completed Crawl releases its writer claim": keep the process that called the service alive after it returns, and prove another process can acquire the claim.
 - [x] 0.3 [Services + Subprocess] Drive "A failed Crawl releases its writer claim": the same live-owner proof after a failed Crawl, including the fallback failure writer. A run failure preserves the crawl file.
 - [x] 0.4 [Services + Subprocess] Drive "A failed creation releases its writer claim": a real filesystem or SQLite failure leaves no incomplete crawl file and releases the claim; the lock file may remain.
-- [x] 0.5 [Subprocess] Drive "A killed Crawl releases its writer claim" with SIGKILL on POSIX and TerminateProcess on Windows. Prove release through a different process; this does not yet implement interrupted recovery or resume.
+- [x] 0.5 [Subprocess] Drive "A killed Crawl releases its writer claim" with SIGKILL on POSIX and TerminateProcess on Windows. Prove release through a different process.
 - [x] 0.6 [Services] Drive "An id with a writer claim file is drawn again", preserving exclusive creation and the existing id collision scenarios. Reserved logs and chosen ids stay in group 5.
 - [x] 0.7 [Services + Subprocess] Drive "Creation holds its writer claim before writing the schema": observe a real SQLite initialization operation at the connection boundary and probe the OS claim before the schema becomes visible. No replacement of our own creation modules.
 - [x] 0.8 [Services + Subprocess] Drive "Post-crawl passes keep the writer claim": hold a registered pass with a bounded handshake and prove another process cannot acquire the claim.
 - [x] 0.9 [Services + Subprocess] Drive "Failure recording keeps the writer claim": trigger a real SQLite failure through the approved full-disk boundary and observe the fallback writer while a separate process probes the claim. Prove no ownership gap when writers change.
 - [x] 0.10 [Services + Subprocess] Drive "A continuing Crawl keeps its writer claim": the existing continue service acquires before reading recorded state and holds through return and writer closure. Use a Crawl created by this build. Include a file symlink, refusal of a replaced selection with the same Crawl id, and refusal of both names of a hard-linked crawl file.
-- [ ] 0.11 Review: Standards and Spec review of group 0, mutation proof for guards that were immediately green, then the full suite and Windows/macOS/Linux CI at the shared qualification step. Do not claim CLI resume complete: public admission, run history and interrupted recovery remain in groups 3–4.
-
-At `3a662efe`, focused Linux runs covered Stop, Status and interrupted Crawls
-(126 passed, two Windows cases skipped) and Resume (41 passed, one Windows
-case skipped). The CLI exercises the ETA examples. The pure tests in
-`tests/crawl/test_status_eta.py` cover the request budget and discovery
-flag. Keep Subprocess tasks open for their required platforms.
+- [x] 0.11 Review: Standards and Spec review of group 0, mutation proof for guards that were immediately green, then the full suite and Windows/macOS/Linux CI at the shared qualification step. Groups 3–4 cover public Resume admission, run history and interrupted recovery.
 
 ## 1. Stop requests through the crawl store
 
-- [ ] 1.1 [Subprocess] Drive "A foreground Crawl in another terminal is stopped", after `020`'s `stopped` end (task 9.7 or 13.1, whichever lands first) and post-crawl passes on a stop (task 9.16). It covers:
+- [x] 1.1 [Subprocess] Drive "A foreground Crawl in another terminal is stopped", after `020`'s `stopped` end (task 9.7 or 13.1, whichever lands first) and post-crawl passes on a stop (task 9.16). It covers:
   - the `stop` Command
   - the `control_requests` table (`id`, `kind`, `requested_at`, `requested_by_pid`) declared with `info={"control": True}`, and `write_control` in `openlinx.store.control` over the `control` connection role (design D12)
   - after `050`'s selected-Crawl reader, the crawl process checking committed requests every second through `reading_selected`, checking again at the next tick if the Store is busy, and entering the ordinary graceful-stop path (design D6). Exercise the independent read, the committed requests during post-crawl passes and before terminal commit, and unchanged writer replay in WAL and rollback-journal mode.
@@ -55,13 +63,13 @@ flag. Keep Subprocess tasks open for their required platforms.
 - [x] 1.3 [3+6] Drive "A stop request is recorded as handled": the `handled_at` column.
 - [x] 1.4 [3+6] Drive "A stop request names who wrote it and which run handled it": the `crawl_runs` table (`id`, `started_at`, `command_argv`, `detached`, `pid`), and `handled_by_run_id`.
 - [x] 1.5 [CLI] Drive "A stop request refers to its run".
-- [ ] 1.6 [Subprocess] Drive "Stop waits for the Crawl to stop": `--wait`, with a default of 60 seconds.
-- [ ] 1.7 [Subprocess] Drive "Stop can return at once": `--wait 0` and `stop_requested`.
-- [ ] 1.8 [Subprocess] Drive "A request that outlasts the grace period stays queued", after `020` task 13.5.
+- [x] 1.6 [Subprocess] Drive "Stop waits for the Crawl to stop": `--wait`, with a default of 60 seconds.
+- [x] 1.7 [Subprocess] Drive "Stop can return at once": `--wait 0` and `stop_requested`.
+- [x] 1.8 [Subprocess] Drive "A request that outlasts the grace period stays queued", after `020` task 13.5.
 - [x] 1.9 [CLI] Drive "Stopping a completed Crawl changes nothing".
-- [ ] 1.10 [Subprocess] Drive "A Crawl waiting for the network stops at once": a stop request ends `020`'s network pause without waiting for the next probe, after `020` task 12.17.
+- [x] 1.10 [Subprocess] Drive "A Crawl waiting for the network stops at once": a stop request ends `020`'s network pause without waiting for the next probe, after `020` task 12.17.
 - [x] 1.11 Docs: start `docs/crawl-control.md` with the Crawl State transitions, `stop_requested` and `linx stop`.
-- [ ] 1.12 Review: run the code-review skill on group 1's commits, then refactor with affected checks green.
+- [x] 1.12 Review: run the code-review skill on group 1's commits, then refactor with affected checks green.
 
 ## 2. Status, rate and ETA
 
@@ -74,34 +82,34 @@ flag. Keep Subprocess tasks open for their required platforms.
 - [x] 2.5 [Services + Fake clock] Drive "The average rate covers every run", "An interrupted run counts through its last heartbeat", "A resumed Crawl keeps its approximate timings", "A completed continuation keeps its approximate timings" and "An interruption before the first heartbeat contributes zero time" with recorded run rows. Give earlier heartbeats nonzero counts and verify that `status` uses the current run's `processed_count` while running and the stored URL flags in other states. Check both approximation flags.
 - [x] 2.6 [Pure] Drive "The URL limit caps the ETA".
 - [x] 2.7 [Pure] Drive "The ETA of a Crawl in Follow links mode is a lower bound" and "The ETA of a List-mode Crawl is not a lower bound".
-- [ ] 2.8 [Subprocess] Drive "A running Crawl hints how to stop it": the next-step hints per Crawl State.
+- [x] 2.8 [Subprocess] Drive "A running Crawl hints how to stop it": the next-step hints per Crawl State.
 - [x] 2.9 [CLI] Drive "A Crawl stopped by the URL limit hints at a higher limit", after `020` task 9.7.
-- [ ] 2.10 [Subprocess] Drive "A pending stop request is reported".
+- [x] 2.10 [Subprocess] Drive "A pending stop request is reported".
 - [x] 2.11 [CLI] Drive "Status of a failed Crawl shows its error": the `crawl_runs.error` column, after `020` task 12.7.
-- [ ] 2.12 [Subprocess] Drive "Status of a Crawl waiting for the network": the `crawl_runs.paused_since` column, written by the heartbeat during `020`'s network pause, and `paused_since` in `status`, after `020` task 12.17.
+- [x] 2.12 [Subprocess] Drive "Status of a Crawl waiting for the network": the `crawl_runs.paused_since` column, written by the heartbeat during `020`'s network pause, and `paused_since` in `status`, after `020` task 12.17.
 - [x] 2.13 Docs: document every `status` field, the source of its counts, the rate window, elapsed time across runs, the average rate's count of distinct URLs, both approximation flags and ETA in `docs/crawl-control.md`.
-- [ ] 2.14 Review: run the code-review skill on group 2's commits, then refactor with affected checks green.
+- [x] 2.14 Review: run the code-review skill on group 2's commits, then refactor with affected checks green.
 
 ## 3. Dead processes
 
-- [ ] 3.1 [Subprocess] Drive "A killed Crawl is reported as interrupted". Reuse group 0's writer claim and add `check_writer`, which records `interrupted` under the claim through `020`'s `set_state` with `running` → `interrupted` added to `TRANSITIONS` (design D12).
-- [ ] 3.2 [Subprocess, Windows in CI] Drive "A Crawl ended with TerminateProcess is reported as interrupted (Windows)".
+- [x] 3.1 [Subprocess] Drive "A killed Crawl is reported as interrupted". Reuse group 0's writer claim and add `check_writer`, which records `interrupted` under the claim through `020`'s `set_state` with `running` → `interrupted` added to `TRANSITIONS` (design D12).
+- [x] 3.2 [Subprocess, Windows in CI] Drive "A Crawl ended with TerminateProcess is reported as interrupted (Windows)".
 - [x] 3.3 [3+6] Drive "The interrupted state is recorded": verify `crawl_runs.end_state` = `interrupted` and `ended_at` remains NULL.
-- [ ] 3.3a [Subprocess] Drive "Selection leaves a hot DELETE journal untouched" and "SQLite can recover a verified copy without writing the original". Check exit 6, the recovery hint, both original hashes and Status by path on the recovered copy. Keep automatic interruption detection for Crawls that pass read-only selection.
+- [x] 3.3a [Subprocess] Drive "Selection leaves a hot DELETE journal untouched" and "SQLite can recover a verified copy without writing the original". Check exit 6, the recovery hint, both original hashes and Status by path on the recovered copy. Keep automatic interruption detection for Crawls that pass read-only selection.
 - [x] 3.4 [Services + Fake clock] Drive "A stale heartbeat is reported as a warning", with the test process holding the claim through `openlinx.store.claim`.
 - [x] 3.5 [Services] Drive "A Crawl being created is not the latest" (`crawl-store`): `_latest` skips a newest file whose `user_version` is 0 while its claim is held, with the test process holding the claim through `openlinx.store.claim`; `015`'s "A broken newest file is reported, not skipped" still passes (design D12).
 - [x] 3.6 Docs: document dead-process detection, `heartbeat_stale` and a Crawl being created in `docs/crawl-control.md`.
-- [ ] 3.7 Review: run the code-review skill on group 3's commits, then refactor with affected checks green.
+- [x] 3.7 Review: run the code-review skill on group 3's commits, then refactor with affected checks green.
 
 ## 4. Resume
 
-- [ ] 4.1 [Subprocess] Drive "A stopped Crawl is completed by resume", after `020` task 14.2: the `resume` Command on `020`'s continue operation, with a new run row and the `run` field, and `interrupted` → `running` added to `TRANSITIONS`.
+- [x] 4.1 [Subprocess] Drive "A stopped Crawl is completed by resume", after `020` task 14.2: the `resume` Command on `020`'s continue operation, with a new run row and the `run` field, and `interrupted` → `running` added to `TRANSITIONS`.
 - [x] 4.2 [HTTP] Drive "Fetched URLs are not requested again".
 - [x] 4.2a [HTTP + Services + Fake clock] Drive "The average rate counts URLs retried on resume once". Hold the resumed fixture's robots.txt response until `status` observes the requeue. Verify the fixture's requests per URL on each run, the Store states and the three status snapshots.
 - [x] 4.3 [HTTP] Drive "robots.txt is fetched again on resume", after `020` task 10.4.
-- [ ] 4.4 [Subprocess] Drive "A failed Crawl can be resumed", after `020` task 14.5.
+- [x] 4.4 [Subprocess] Drive "A failed Crawl can be resumed", after `020` task 14.5.
 - [x] 4.5 [CLI] Drive "A completed Crawl cannot be resumed": `crawl_completed` with the re-run hint.
-- [ ] 4.6 [Subprocess] Drive "A running Crawl cannot be resumed": `crawl_locked`, declared by this change.
+- [x] 4.6 [Subprocess] Drive "A running Crawl cannot be resumed": `crawl_locked`, declared by this change.
 - [x] 4.7 [CLI] Drive "Other settings cannot change on resume": `override_not_allowed`.
 - [x] 4.8 [CLI] Drive "A Crawl stopped by the URL limit needs a higher limit": `limit_reached`, after `020` task 9.7.
 - [x] 4.9 [HTTP] Drive "A higher URL limit continues the Crawl".
@@ -109,41 +117,41 @@ flag. Keep Subprocess tasks open for their required platforms.
 - [x] 4.11 [HTTP] Drive "Proxy variables are read again on resume", with `022`'s local test proxy, after `022` task 2.2, which honours the proxy variables; the rest of 060-min does not depend on `022`.
 - [x] 4.12 [3+6] Drive "Each run is recorded": the `ended_at` and `stop_reason` columns of `crawl_runs`.
 - [x] 4.13 [CLI] Drive "Runs share the stop reasons of the Crawl": `stop_reason` from `020`'s `StopReason`.
-- [ ] 4.14 [Subprocess] Drive "Two resumes at the same time": claim acquisition with a 2-second retry.
-- [ ] 4.15 [Subprocess, Windows in CI] Drive "A killed Crawl can be resumed at once (Windows)", including that no URL `fetched` before the kill is requested again.
-- [ ] 4.16 [Subprocess, POSIX in CI] Drive "A killed Crawl can be resumed at once (macOS and Linux)", with the same check.
+- [x] 4.14 [Subprocess] Drive "Two resumes at the same time": claim acquisition with a 2-second retry.
+- [x] 4.15 [Subprocess, Windows in CI] Drive "A killed Crawl can be resumed at once (Windows)", including that no URL `fetched` before the kill is requested again.
+- [x] 4.16 [Subprocess, POSIX in CI] Drive "A killed Crawl can be resumed at once (macOS and Linux)", with the same check.
 - [x] 4.17 Docs: document `linx resume` (the Crawl States it accepts, what may change, the URL limit, the proxy variables) in `docs/crawl-control.md`.
-- [ ] 4.18 Review: run the code-review skill on group 4's commits, then refactor with affected checks green.
+- [x] 4.18 Review: run the code-review skill on group 4's commits, then refactor with affected checks green.
 
 ## 5. Background Crawls
 
 - [x] 5.1 [Services] Drive "A reserved id is drawn again" (`crawl-store`): the id draw counts `<id>.lock` and `<id>.log` as taken.
 - [x] 5.2 [Services] Drive "A chosen id is created once" (`crawl-store`): `create_crawl` with a chosen id, and `crawl_id_taken` when the exclusive create finds `<id>.sqlite`.
 - [x] 5.3 [Services] Guard "Id from the start time", "A taken id is drawn again" and "Character set" (`crawl-store`, unchanged from `015`): `015`'s tests for them still pass after the id draw counts `<id>.lock` and `<id>.log`. No new test; run them and name them in the commit.
-- [ ] 5.4 [Subprocess] Drive "Detach returns while the Crawl runs": spawn the hidden `--_run-detached` entry point from the real interpreter (design D4), have the child create the Crawl with the id the parent chose through `020`'s Crawl Service, and wait for its run row, whose `pid` the parent prints.
-- [ ] 5.5 [Subprocess] Drive "The background Crawl runs to its end".
-- [ ] 5.6 [Subprocess] Drive "The log file holds the progress events": reserve the id by creating `<id>.log` exclusively, and send the child's stdout and stderr to it.
+- [x] 5.4 [Subprocess] Drive "Detach returns while the Crawl runs": spawn the hidden `--_run-detached` entry point from the real interpreter (design D4), have the child create the Crawl with the id the parent chose through `020`'s Crawl Service, and wait for its run row, whose `pid` the parent prints.
+- [x] 5.5 [Subprocess] Drive "The background Crawl runs to its end".
+- [x] 5.6 [Subprocess] Drive "The log file holds the progress events": reserve the id by creating `<id>.log` exclusively, and send the child's stdout and stderr to it.
 - [x] 5.7 [3+6] Drive "A detached run is marked".
-- [ ] 5.8 [Subprocess, Windows in CI] Drive "Detach prints absolute Windows paths (Windows)".
+- [x] 5.8 [Subprocess, Windows in CI] Drive "Detach prints absolute Windows paths (Windows)".
 - [x] 5.9 [CLI + Spawn double] Drive "A background process that dies at start is reported": `detach_failed`.
 - [x] 5.10 [CLI + Spawn double + Fake clock] Drive "A slow start is reported, not hidden". Include the OS call in the confirmation budget. Check `detach_unconfirmed` after 10 seconds for a 3-second spawn and immediately on return for an 11-second spawn.
-- [ ] 5.11 [Subprocess, Windows in CI] Drive "Closing the console does not end the Crawl (Windows)": `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP`.
-- [ ] 5.12 [Subprocess, Windows in CI] Drive "No console window appears (Windows)".
-- [ ] 5.13 [Subprocess, Windows in CI] Drive "A job that would end the Crawl is reported (Windows)": `CREATE_BREAKAWAY_FROM_JOB` with its fallback, and the job-object query.
-- [ ] 5.14 [Subprocess, POSIX in CI] Drive "Hanging up the terminal does not end the Crawl (macOS and Linux)": `start_new_session`, stdin from `/dev/null`.
+- [x] 5.11 [Subprocess, Windows in CI] Drive "Closing the console does not end the Crawl (Windows)": `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP`.
+- [x] 5.12 [Subprocess, Windows in CI] Drive "No console window appears (Windows)".
+- [x] 5.13 [Subprocess, Windows in CI] Drive "A job that would end the Crawl is reported (Windows)": `CREATE_BREAKAWAY_FROM_JOB` with its fallback, and the job-object query.
+- [x] 5.14 [Subprocess, POSIX in CI] Drive "Hanging up the terminal does not end the Crawl (macOS and Linux)": `start_new_session`, stdin from `/dev/null`.
 - [x] 5.15 [Subprocess] Drive "Resume can run in the background": `resume --detach`, after task 4.1.
-- [ ] 5.16 [Subprocess] Drive "A resumed Crawl is running again".
-- [ ] 5.17 [Subprocess] Drive "A Crawl that reaches its end is completed".
+- [x] 5.16 [Subprocess] Drive "A resumed Crawl is running again".
+- [x] 5.17 [Subprocess] Drive "A Crawl that reaches its end is completed".
 - [x] 5.18 Docs: document background Crawls, log files, agent sandboxes and Windows job objects, and a manual alternative pending Hand-off in `docs/crawl-control.md`.
-- [ ] 5.19 Review: run the code-review skill on group 5's commits, then refactor with affected checks green.
+- [x] 5.19 Review: run the code-review skill on group 5's commits, then refactor with affected checks green.
 
 ## 6. Change check (v0.1)
 
 - [x] 6.1 Verify that every `#### Scenario:` that groups 1–5 drive, in `specs/crawl-control/spec.md` and `specs/crawl-store/spec.md` (its three new ones included), has exactly one test named after it, with a small script over the test ids. The scenarios of groups 7–11 are checked when their release builds them.
-- [ ] 6.2 [Subprocess] The end-to-end CI test on Windows, macOS and Linux (ROADMAP, 060-min): `crawl --detach` → `status` → `issues`, with a `sql` query while the Crawl is still running, then `stop`, after `050`'s `issues` and `sql`.
-- [ ] 6.3 Verify that the whole suite, including the subprocess scenarios, passes in CI on Windows, macOS and Linux × Python 3.12–3.14 with the coverage gate.
+- [x] 6.2 [Subprocess] The end-to-end CI test on Windows, macOS and Linux (ROADMAP, 060-min): `crawl --detach` → `status` → `issues`, with a `sql` query while the Crawl is still running, then `stop`, after `050`'s `issues` and `sql`.
+- [x] 6.3 Verify that the whole suite, including the subprocess scenarios, passes in CI on Windows, macOS and Linux × Python 3.12–3.14 with the coverage gate.
 - [x] 6.4 **Guard:** every v0.1 code this change declares (design D14) is listed by `linx commands` with its level and exit code, at the CLI seam. The v0.2 codes join the guard in the slices that raise them.
-- [ ] 6.5 Review: run the code-review skill on groups 1–6 against `specs/crawl-control/spec.md`, then refactor with affected checks green.
+- [x] 6.5 Review: run the code-review skill on groups 1–6 against `specs/crawl-control/spec.md`, then refactor with affected checks green.
 
 ## 7. (v0.1.1) Crawls started without a command line
 

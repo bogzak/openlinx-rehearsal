@@ -74,8 +74,8 @@ def test_help_exits_cleanly_with_a_closed_pipe() -> None:
     assert (result.returncode, result.stderr) == (1, b"")
 
 
-def test_init_workspace_option_describes_its_target() -> None:
-    result = run_cli("init", "--help")
+def _workspace_help(command: str) -> str:
+    result = run_cli(command, "--help")
 
     assert result.exit_code == 0, result.stderr
     option = re.search(
@@ -84,7 +84,19 @@ def test_init_workspace_option_describes_its_target() -> None:
         flags=re.MULTILINE | re.DOTALL,
     )
     assert option is not None
-    description = option[1]
+    return " ".join(option[1].split())
+
+
+def test_workspace_discovery_help_includes_named_roots() -> None:
+    description = _workspace_help("status")
+    assert re.search(r"\b(?:nearest|closest) named (?:Workspace|root) or\b", description, re.I)
+    assert ".openlinx/" in description
+    assert "openlinx.toml" in description
+    assert "global Workspace" in description
+
+
+def test_init_workspace_option_describes_its_target() -> None:
+    description = _workspace_help("init")
     assert _describes_init_target(description), description
 
 

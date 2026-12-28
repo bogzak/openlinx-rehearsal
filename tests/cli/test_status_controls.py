@@ -29,7 +29,7 @@ from tests.support.cli import (
     start_cli_process,
 )
 from tests.support.crawl_barriers import await_end, pass_barrier
-from tests.support.crawls import create_any_crawl, query
+from tests.support.crawls import crawl_row, create_any_crawl, query
 from tests.support.network import closed_port
 from tests.support.sites import NINE_PAGES
 from tests.support.workspace import TempWorkspace
@@ -193,7 +193,7 @@ def test_detach_hints_target_the_selected_crawl(
             " stop_reason = NULL, detached = 0"
         )
 
-    with claim_writer(CrawlFile(id=decoy.stem, path=decoy)):
+    with claim_writer(CrawlFile(id=crawl_row(decoy)["id"], path=decoy)):
         if options is not None:
             started = run_cli_process("resume", *options, "--max-urls", "3", "--detach")
         try:
@@ -273,7 +273,7 @@ def test_status_uses_requested_count_from_the_heartbeat_for_eta(
     temp_workspace: TempWorkspace, limit: int | None, requested: int, eta: int
 ) -> None:
     crawl = create_any_crawl(temp_workspace)
-    log = crawl.path.with_suffix(".log")
+    log = crawl.log_path
     log.touch()
     with closing(sqlite3.connect(crawl.path)) as db, db:
         db.execute("UPDATE crawl SET config = json_set(config, '$.crawl.max_urls', ?)", (limit,))

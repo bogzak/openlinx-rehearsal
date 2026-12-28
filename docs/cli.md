@@ -12,12 +12,14 @@ with `value`, `default` and `unit`. A Rule without thresholds, such as `title-mi
 `"thresholds": {}`.
 Each threshold's `value` comes from the Workspace settings or falls back to the catalogue
 `default`, which is 60 characters for `title-too-long`'s `max_chars`. Both Commands accept
-`--workspace <dir>`. Each Rule has an `enabled` boolean, which defaults to `true`.
+`--workspace <dir>` or `--workspace-name <name>`. Each Rule has an `enabled` boolean, which defaults to `true`.
 Disabled Rules stay in the list. [Rule settings](rules.md#override-a-threshold)
 Both Commands include the Rule's read-only query as `reproduce_sql`. [Reproducing queries](rules.md#reproducing-queries)
 An unknown id returns `rule_not_found` and directs you to `linx rules list`.
 
-`linx doctor` checks the installation, Workspace and reachability of a Crawl target. See the [Doctor guide](doctor.md) for all check results and suggested fixes.
+`linx doctor` checks the installation, Workspace and network connectivity.
+The default target is `https://example.com/`. With the [local site](quickstart.md#start-a-local-site)
+running, try `linx doctor --url http://127.0.0.1:8000/`. See the [Doctor guide](doctor.md).
 
 ## Find a Command
 
@@ -43,7 +45,7 @@ another program. An individual Command always has full help, for example
 
 | Stream | Carries |
 |---|---|
-| stdout | the Command's result only: one compact JSON document followed by `\n`, or JSON Lines (see [Formats](#formats)) |
+| stdout | the Command's result in the selected [format](#formats) (JSON, JSON Lines or table), or help and version text |
 | stderr | JSON lines only: diagnostics, and progress events from Commands that report progress |
 
 - **UTF-8 bytes and `\n`** on every OS, whatever the console code page or `PYTHONIOENCODING`. Non-ASCII characters are written as themselves, never as `\u` escapes.
@@ -89,8 +91,8 @@ Use `linx commands` or the Command's `--help` to see which formats it offers. CS
   ```
 - **`table`** is for people. Its layout can change, so agents should never parse it.
   The table fits the terminal width and uses 120 columns when redirected.
-  When the selected fields cannot fit side by side, each item gets a key-value
-  table in field order.
+  In this checkout, when the selected fields cannot fit side by side, each
+  item gets a key-value table in field order.
 
 ## Lists: paging, fields and cursors
 
@@ -186,7 +188,7 @@ linx nosuchcommand
 A Command that reports progress writes each event to stderr as one JSON line, flushed at once:
 
 ```json
-{"event":"progress","ts":"2026-09-27T14:03:12.345Z","data":{"crawled":3}}
+{"event":"progress","ts":"2026-09-27T14:03:22.345Z","data":{"crawl_id":"20260927-140312-k3f9","elapsed_s":10.0,"urls":{"discovered":4,"fetched":3,"errors":0,"skipped":0,"queued":1},"rate":0.3,"paused":false}}
 ```
 
 - `event` names the event, `ts` is the UTC time with milliseconds, and `data` is an object.
@@ -196,14 +198,11 @@ A Command that reports progress writes each event to stderr as one JSON line, fl
 
 ## Partial results
 
-Some failures still have a result worth reading, such as a Crawl that stopped part way. Such a document Command:
-- prints its result on stdout
-- writes exactly one error, as its last line on stderr
-- exits with that error's exit code
-
-```json
-{"state":"failed"}
-```
+Some document Commands return a result even on failure. For example, a failed
+Crawl can print a result with `"state":"failed"` on stdout, write one error
+as the last line on stderr and exit with that error's exit code.
+A Crawl stopped by [the URL limit](crawling.md#the-url-limit) returns
+`"state":"stopped"` and `"stop_reason":"max_urls"` with exit code 0.
 
 Every other failing document or list Command leaves stdout empty, so for those an agent can rely on this: a non-zero exit code with a JSON result on stdout means a partial result, and the error on stderr says what went wrong. A rows Command is different: the rows written before a failure stay on stdout.
 
@@ -219,7 +218,11 @@ linx schema seeds --fields name
 {"schema_version":1,"total":1,"items":[{"name":"seeds"}],"next_cursor":null}
 ```
 
-`jsonl` and `table` print the items only, so an agent that needs `schema_version` reads the `json` result. Each item has `name`, `kind`, `description` and `columns`; each column has `name`, `description`, `type`, `nullable`, `primary_key`, `references`, `format` and `values`. Tables are listed in the order of the change that added them. An unknown TABLE fails with `unknown_table` (exit code 2), whose `details.tables` lists the tables. [schema.md](schema.md) documents the same tables for people.
+`jsonl` and `table` print the items only, so an agent that needs `schema_version` reads the `json` result.
+By default each item has `name`, `kind`, `description`, `columns` and `indexes`.
+Each column has `name`, `description`, `type`, `nullable`, `primary_key`, `references`, `format` and `values`.
+`indexes` lists declared secondary indexes in name order.
+Tables are listed in the order of the change that added them. An unknown TABLE fails with `unknown_table` (exit code 2), whose `details.tables` lists the tables. [schema.md](schema.md) documents the same tables for people.
 
 ## Audit command reference
 
@@ -232,8 +235,8 @@ linx schema seeds --fields name
 | `linx schema [TABLE]` | Look up tables and columns. |
 | `linx rules list` or `linx rules show <id>` | Look up installed Rules and their guidance. |
 
-The examples below use a Crawl with two HTML Pages, an image Resource and a
-plain-text 404. The fixture URLs show port 8000.
+The SQL, Summary and Pages examples use the first [Quick start Crawl](quickstart.md#run-the-crawl)
+on port 8000, before you add a title to `sale.html`.
 
 ## Read-only SQL
 
@@ -246,16 +249,33 @@ linx sql "SELECT status_code, count(*) AS urls FROM urls GROUP BY status_code OR
 ```
 
 ```json
-{"columns":["status_code","urls"],"rows":[[200,3],[404,1]],"row_count":2,"truncated":false,"limit":1000}
+{"columns":["status_code","urls"],"rows":[[200,2]],"row_count":1,"truncated":false,"limit":1000}
 ```
 
 Each row follows the order of `columns`. `--limit` accepts 1 to 100,000 rows
 and defaults to 1,000. `truncated` indicates that more rows were available.
 Use `urls` for URL outcomes and `links` for individual Links. [Crawl file schema](schema.md)
 
+## Selecting a Workspace
+
+Commands that use a Workspace accept `--workspace <dir>` or
+`--workspace-name <name>`. Supply only one. `linx init` and `linx crawl`
+can create a named Workspace. Other Commands require an existing name.
+With neither flag, the nearest local or named Workspace takes precedence.
+If neither is found, new global Crawls are grouped by Seed host. A global read includes
+the legacy folder and all named sites. [Workspace layout](workspace.md)
+
+Only `linx crawl` takes `--crawl-name <label>`. It replaces the host prefix
+of a new filename and leaves the Workspace and Crawl ID unchanged.
+Neither naming option is a setting in `openlinx.toml`.
+
 ## Selecting a Crawl
 
 Every Command that reads a Crawl takes the global flag `--crawl latest|<id>|<path>`, with the default `latest`. `linx commands` describes it with `"global":true` and `"default":"latest"`. What each value selects, and its errors (`no_crawls`, `crawl_not_found`, `crawl_file_invalid` and `invalid_value`), are in [crawl-store.md](crawl-store.md).
+
+Use the returned `crawl_id` to follow one Crawl or `crawl_file` for its
+absolute path. An ID shared by two files requires an explicit path. This
+also applies if `latest` would select that ID.
 
 If the file becomes unreadable during selection, the diagnostic is
 `crawl_file_invalid` (exit 6), with the selected path in `details.file`. A schema
@@ -309,8 +329,8 @@ linx pages --where 'status_code = 200' --sort crawl_depth,-word_count --fields a
 {
   "total": 2,
   "items": [
-    {"address":"http://127.0.0.1:8000/","status_code":200,"title_1":"Home"},
-    {"address":"http://127.0.0.1:8000/a","status_code":200,"title_1":null}
+    {"address":"http://127.0.0.1:8000/","status_code":200,"title_1":"Shop"},
+    {"address":"http://127.0.0.1:8000/sale.html","status_code":200,"title_1":null}
   ],
   "next_cursor": null
 }
@@ -355,15 +375,18 @@ Use `--where` and `--sort` with a Rule ID and select Page columns with
 Omit the Rule ID to use `--type`, `--priority` or `--category`. See
 [querying Affected URLs](querying.md#list-affected-urls-of-a-rule).
 
+This example uses the [Issue test site](../tests/cli/test_issue_crawl.py)
+with an empty HTTP 404 response at `/e2e/gone`. The port shown is illustrative.
+
 ```sh
 linx issues internal-4xx --where 'address is null' --fields url,status_code,detail --format jsonl
 ```
 
 ```json
-{"url":"http://127.0.0.1:8000/gone","status_code":null,"detail":{"status_code":404}}
+{"url":"http://127.0.0.1:8000/e2e/gone","status_code":null,"detail":{"status_code":404}}
 ```
 
-The plain-text 404 has no Page row, so its projected Page column
+The empty 404 has no Page row, so its projected Page column
 `status_code` is null. The Rule records the URL's response code in `detail`.
 JSON Lines emits each projected item. Use JSON for the Rule header and envelope.
 
@@ -433,11 +456,13 @@ Every error code maps to exactly one exit code:
 - `usage_error`, and every code that starts with `invalid_` or `unknown_`, map to 2.
 - Every code that ends with `_not_found`, and `no_crawls`, map to 4.
 
-An agent can branch on the exit code alone: 1 means the operation failed, 70 means the tool has a bug, and 130 means someone pressed Ctrl+C. An interrupt is never reported as a bug: it is `interrupted`, with exit code 130.
+An agent can branch on the exit code alone. Code 1 means the operation failed,
+70 means the tool has a bug, and 130 means an interrupt such as Ctrl+C.
 
 ### The diagnostic codes
 
-Every code is declared once, with its level, its exit code and a description, and `linx commands` lists them under `diagnostics`. A Command never reports a code that is not declared. The codes of this change:
+Every code is declared once, with its level, its exit code and a description.
+`linx commands` lists all codes under `diagnostics`. The table shows a selection.
 
 | Code | Level | Exit code | Meaning |
 |---|---|---|---|
@@ -451,13 +476,13 @@ Every code is declared once, with its level, its exit code and a description, an
 | `invalid_cursor` | error | 2 | a `--cursor` made by a different request, altered, or invalidated by a change to the [Issue list](#listing-issues) or [inlink sort keys](#sorting-pages) |
 | `doctor_checks_failed` | error | 1 | one or more Doctor checks failed. The report is still on stdout |
 | `settings_invalid` | error | 3 | `openlinx.toml` cannot be read or breaks the settings rules |
-| `workspace_not_found` | error | 4 | the `--workspace` folder does not exist |
+| `workspace_not_found` | error | 4 | the selected Workspace does not exist |
 | `rule_not_found` | error | 4 | no Rule has the requested id. Use `linx rules list` to find Rule ids |
 | `workspace_not_writable` | error | 7 | the Workspace folder or its data folder cannot be created or written |
 | `internal_error` | error | 70 | an unexpected failure, which is a bug |
 | `interrupted` | error | 130 | stopped by an interrupt: Ctrl+C, Ctrl+Break or a termination signal |
 | `workspace_nested` | warning | | the new Workspace is inside another Workspace |
-| `more_items` | info | | more items exist than were printed |
+| `more_items` | info | | in `jsonl` or `table`, a next page is available or `--limit 0` requested the count |
 | `skill_install_incomplete` | error | 1 | one or more Skill targets were skipped or failed |
 | `skill_write_failed` | error | 7 | one target could not be written. The install result carries this diagnostic in the target entry |
 | `skill_cleanup_failed` | warning | | the Skill was written. Review and remove the remaining staging folder in `details.path` |

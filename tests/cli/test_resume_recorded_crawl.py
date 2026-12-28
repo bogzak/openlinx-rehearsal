@@ -8,13 +8,15 @@ from pathlib import Path
 
 import pytest
 
+from openlinx.store.records import CrawlFile
 from tests.fixture_site.hosts import FixtureResolver
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Site
 from tests.fixture_site.server import ServerHandle
 from tests.support.cli import run_cli, run_cli_process
 from tests.support.crawl_barriers import await_end
-from tests.support.crawls import query
+from tests.support.crawls import crawl_row, create_any_crawl, query
+from tests.support.filesystem import file_symlink
 from tests.support.proxy import StartProxy
 from tests.support.rules import copy_rules_preview
 from tests.support.workspace import TempWorkspace
@@ -35,6 +37,7 @@ def stopped_crawl(
     return file, site
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("detached", [False, True], ids=["foreground", "background"])
 @pytest.mark.parametrize(
     ("edit", "params", "reason"),
@@ -125,10 +128,11 @@ def test_resume_refuses_invalid_crawl_metadata(
     assert error["details"]["file"] == str(file)
     assert query(file, "SELECT state FROM crawl") == [("stopped",)]
     assert query(file, "SELECT id FROM crawl_runs") == [(1,)]
-    assert not file.with_suffix(".log").exists()
+    assert not file.with_name(f"{crawl_row(file)['id']}.log").exists()
     assert [request.path for request in site.requests] == ["/robots.txt", "/"]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("detached", [False, True], ids=["foreground", "background"])
 @pytest.mark.parametrize(
     ("key", "value"),
@@ -175,7 +179,7 @@ def test_resume_requires_fresh_secrets_before_launch(
     assert file.read_bytes() == before
     assert query(file, "SELECT state FROM crawl") == [("stopped",)]
     assert query(file, "SELECT id FROM crawl_runs") == [(1,)]
-    assert not file.with_suffix(".log").exists()
+    assert not file.with_name(f"{crawl_row(file)['id']}.log").exists()
     assert [request.path for request in site.requests] == ["/robots.txt", "/"]
 
     proxy = (
@@ -220,7 +224,138 @@ def test_resume_requires_fresh_secrets_before_launch(
     assert file.read_bytes() == before
 
 
-def _assert_recovery_hint(message: str, hint: str, key: str, settings: Path) -> None:
+def _interrupted_crawl_with_auth(temp_workspace: TempWorkspace) -> CrawlFile:
+    source = create_any_crawl(
+        temp_workspace,
+        seeds=["http://127.0.0.1/"],
+        config={"crawl": {"auth": "***"}, "request_policy": {"custom_user_agent": False}},
+    )
+    assert run_cli("status", "--crawl", source.id).json()["state"] == "interrupted"
+    return source
+
+
+def test_resume_points_to_the_local_workspace_for_its_own_crawl(
+    temp_workspace: TempWorkspace,
+) -> None:
+    assert run_cli("init").exit_code == 0
+    source = _interrupted_crawl_with_auth(temp_workspace)
+
+    result = run_cli("resume", "--crawl", str(source.path))
+
+    [error] = result.errors()
+    assert (result.exit_code, error["code"]) == (2, "secrets_required")
+    _assert_recovery_hint(
+        error["message"], error["hint"], "auth", temp_workspace.root / "openlinx.toml"
+    )
+
+
+@pytest.mark.parametrize("selection", ["data", "symlink", "hardlink"])
+def test_resume_never_recommends_global_settings_as_a_local_workspace(
+    temp_workspace: TempWorkspace,
+    selection: str,
+) -> None:
+    source = _interrupted_crawl_with_auth(temp_workspace)
+    shared = temp_workspace.home / ".openlinx"
+    shared.mkdir(exist_ok=True)
+    target = shared / "openlinx.toml"
+    root = shared
+    if selection != "data":
+        target.touch()
+        root = temp_workspace.root
+        if selection == "symlink":
+            file_symlink(root / "openlinx.toml", str(target))
+        else:
+            (root / "openlinx.toml").hardlink_to(target)
+
+    result = run_cli("resume", "--crawl", str(source.path), "--workspace", str(root))
+
+    [error] = result.errors()
+    assert (result.exit_code, error["code"]) == (2, "secrets_required")
+    assert str(root / "openlinx.toml") not in error["hint"]
+    assert str(target) not in error["hint"]
+    _assert_recovery_hint(error["message"], error["hint"], "auth", None)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("detached", [False, True], ids=["foreground", "background"])
+@pytest.mark.parametrize("selection", ["local", "named", "symlink"])
+def test_resume_of_an_external_copy_avoids_the_discovered_workspace(
+    temp_workspace: TempWorkspace,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    selection: str,
+    *,
+    detached: bool,
+) -> None:
+    source = _interrupted_crawl_with_auth(temp_workspace)
+    file = tmp_path / "copy.sqlite"
+    with closing(sqlite3.connect(source.path)) as original, closing(sqlite3.connect(file)) as copy:
+        original.backup(copy)
+    options = ["--workspace-name", "unrelated"] if selection == "named" else []
+    other = run_cli("init", *options).json()
+    monkeypatch.chdir(other["workspace"])
+    reference = file
+    if selection == "symlink":
+        reference = Path(other["data_dir"]) / "crawls" / file.name
+        file_symlink(reference, str(file))
+    before = file.read_bytes()
+    flags = ["--detach"] if detached else []
+
+    result = run_cli_process("resume", "--crawl", str(reference), *flags)
+
+    assert result.exit_code == 2, result.stderr
+    assert result.stdout == b""
+    [error] = result.stderr_json_lines()
+    assert (error["level"], error["code"]) == ("error", "secrets_required")
+    assert error["details"] == {"key": "crawl.auth"}
+    assert file.read_bytes() == before
+    assert query(file, "SELECT id, end_state, requested_count FROM crawl_runs") == [
+        (1, "interrupted", 0)
+    ]
+    assert not file.with_name(f"{source.id}.log").exists()
+    assert other["settings_file"] not in error["hint"]
+    assert str(temp_workspace.home / ".openlinx" / "openlinx.toml") not in error["hint"]
+    _assert_recovery_hint(error["message"], error["hint"], "auth", None)
+
+
+def test_global_resume_points_to_the_site_settings(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    site = fixture_site(Site({"/": Page(body='<a href="/sale">Sale</a>')}))
+    assert run_cli("init", "--workspace-name", "shop").exit_code == 0
+    started = run_cli(
+        "crawl",
+        site.url("/"),
+        "--workspace-name",
+        "shop",
+        "--max-urls",
+        "1",
+        "--auth",
+        "alice:fixture",
+        "--in-process",
+    )
+    assert started.exit_code == 0, started.stderr
+    crawl_id = started.json()["crawl_id"]
+    result = run_cli("resume", "--crawl", crawl_id, "--max-urls", "2")
+    [error] = result.errors()
+    assert (result.exit_code, error["code"]) == (2, "secrets_required")
+    data = temp_workspace.home / ".openlinx"
+    settings = data / "workspaces" / "shop" / "openlinx.toml"
+    _assert_recovery_hint(error["message"], error["hint"], "auth", settings)
+    assert str(data / "openlinx.toml") not in error["hint"]
+
+    # A legacy file has no site directory. Do not send credentials to
+    # every site that inherits global settings.
+    legacy = data / "crawls" / f"{crawl_id}.sqlite"
+    Path(started.json()["crawl_file"]).rename(legacy)
+    retry = run_cli("resume", "--crawl", crawl_id, "--max-urls", "2")
+    [legacy_error] = retry.errors()
+    assert legacy_error["code"] == "secrets_required"
+    assert "linx init" in legacy_error["hint"]
+    assert str(data / "openlinx.toml") not in legacy_error["hint"]
+
+
+def _assert_recovery_hint(message: str, hint: str, key: str, settings: Path | None) -> None:
     credential = {
         "auth": r"Basic Auth(?: credentials)?",
         "header": r"sensitive header values",
@@ -236,7 +371,10 @@ def _assert_recovery_hint(message: str, hint: str, key: str, settings: Path) -> 
     assert re.search(sentence, message, re.IGNORECASE), message
     setting_names = re.findall(r"(?<![\w.-])crawl(?:\.[\w-]+)+", hint)
     assert f"crawl.{key}" in setting_names, hint
-    assert str(settings) in hint, hint
+    if settings is None:
+        assert "linx init" in hint, hint
+    else:
+        assert str(settings) in hint, hint
     assert re.search(r"\b(?:start|begin) (?:a new|another) Crawl\b", hint, re.IGNORECASE), hint
     assert re.search(r"\blinx crawl\b", hint), hint
     assert not re.search(r"\blinx resume\b|--(?:auth|header|proxy)\b", hint), hint
@@ -303,6 +441,7 @@ def test_resume_recovery_hint_rejects_an_incorrect_reason_or_setting(
         _assert_recovery_hint(message, hint, "auth", settings)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("detached", [False, True], ids=["foreground", "background"])
 def test_resume_checks_the_recorded_limit_and_applies_overrides(
     stopped_crawl: tuple[Path, ServerHandle], *, detached: bool
@@ -315,7 +454,7 @@ def test_resume_checks_the_recorded_limit_and_applies_overrides(
     assert refused.exit_code == 2, refused.stderr
     [error] = refused.stderr_json_lines()
     assert error["code"] == "limit_reached"
-    assert not file.with_suffix(".log").exists()
+    assert not file.with_name(f"{crawl_row(file)['id']}.log").exists()
     assert query(file, "SELECT id FROM crawl_runs") == [(1,)]
 
     resumed = run_cli_process(*args, "--max-urls", "3", "--concurrency", "2", "--rate", "50")
@@ -335,6 +474,7 @@ def test_resume_checks_the_recorded_limit_and_applies_overrides(
     ]
 
 
+@pytest.mark.slow
 def test_resume_reads_earlier_crawl_metadata(stopped_crawl: tuple[Path, ServerHandle]) -> None:
     file, site = stopped_crawl
     preview = file.with_name("preview.sqlite")
