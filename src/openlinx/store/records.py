@@ -272,11 +272,14 @@ class CrawlFileIdentity:
     inode: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class CrawlFile:
     id: str
     path: Path
-    identity: CrawlFileIdentity | None = field(default=None, compare=False, kw_only=True)
+    identity: CrawlFileIdentity | None = field(default=None, compare=False)
+    # A copy shares its id with the original. Follow-up Commands need the user's selection.
+    by_path: bool = field(default=False, compare=False)
+    workspace_root: Path | None = field(default=None, compare=False)
 
     @property
     def log_path(self) -> Path:

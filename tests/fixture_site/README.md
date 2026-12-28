@@ -21,9 +21,9 @@ SITE = Site(
 )
 ```
 
-- **A reusable site** is a folder `sites/<name>/` with an empty `__init__.py`, a `site.py` that defines `SITE`, and its page files. Everything under `sites/` is `-text` in `.gitattributes`, so the files keep their exact bytes, line endings included.
+- **A reusable site** is a folder `sites/<name>/` with an empty `__init__.py`, a `site.py` that defines `SITE`, and its page files. Under `sites/`, `.gitattributes` preserves exact bytes except for Python files, which use LF line endings.
 - **A one-off site** is built inline in the test: `Site(routes={...})`.
-- A site is checked when it is declared: a `Page` takes exactly one of `file=` and `body=`, and a site with `Page(file=...)` routes needs `root=`.
+- A `Page` takes exactly one of `file=` and `body=`. Supply `root=` for any `Page(file=...)`, including answers inside `Responses`. Only direct `Page` routes are checked for a missing root when the site is declared.
 - A declared route takes precedence for its path. For an undeclared path,
   `Site(resolve=...)` can supply a route. The optional synchronous callable receives
   the request path without its query string and returns a `Route` or `None`.
@@ -36,28 +36,30 @@ SITE = Site(
 | Route | Answers with |
 |---|---|
 | `Page(file=... \| body=..., template=False)` | 200 and the file's exact bytes, or the body as UTF-8. The content type comes from the file extension through a fixed table (never `mimetypes`); a `body` page is `text/html; charset=utf-8`. With `template=True`, every `{{base_url}}` becomes the server's base URL. |
-| `Status(code, body=None)` | That status and an empty body, or the body as UTF-8 with `text/html; charset=utf-8`, as an error page. |
+| `Status(code, body=None, reason=None)` | That status and an empty body, or the body as UTF-8 with `text/html; charset=utf-8`, as an error page. Use `reason` to override the status line's reason phrase. |
+| `Bytes(body)` | 200 and the supplied bytes with `application/octet-stream` by default. |
 | `Redirect(location, status=301)` | That status and `Location` exactly as declared, never made absolute. `redirect_chain(prefix, hops, to)` builds `<prefix>1` → … → `<prefix><hops>` → `to`. |
 | `Robots(text)` | 200, `text/plain; charset=utf-8` and the text. |
 | `Sitemap(paths)` | 200, `application/xml` and a `<urlset>` with one absolute `<loc>` per path. |
 | `SitemapIndex(paths)` | 200, `application/xml` and a `<sitemapindex>` with one absolute `<loc>` per path. |
 | `LargeFile(size)` | 200, `Content-Length: size` and a stream of the bytes 0–255 repeated. |
-| `Responses(answers)` | The answers in turn, one per request to the path, then the last one again: `Responses((Status(503), Page(body=...)))` is a page that fails once. Each path counts its own requests. |
+| `Responses(answers)` | A non-empty sequence of answers in turn, one per request to the path, then the last one again. `Responses((Status(503), Page(body=...)))` is a page that fails once. Each path counts its own requests. |
 
 A gzipped sitemap is an ordinary `Page(file="sitemap.xml.gz", content_type="application/gzip")`. The extension table knows only `.html`, `.txt` and `.xml`; any other extension is `application/octet-stream` unless `content_type` says otherwise.
 
 ## Options on every route
 
-Every route takes these as keyword arguments:
+Pass these keyword arguments to each answer. For `Responses`, set them on the
+individual answers in the sequence.
 
 - `headers=[(name, value), ...]`: added to the response in order. A name may repeat, such as two `Set-Cookie`. A `Content-Type` here is added next to the route's own, so use `content_type` to replace it.
 - `content_type="..."`: replaces the route's own `Content-Type`.
 - `delay=0.5`: seconds to wait before the response headers.
 - `hang=True`: never answer.
 - `reset_before_headers=True`: drop the connection after receiving the request, before sending any response bytes.
-- `reset_after=100`: send the headers, with the whole body's `Content-Length`, and that many bytes of the body, then reset the connection (TCP RST).
+- `reset_after=100`: send the headers, with the whole body's `Content-Length`, and up to that many bytes of the body, then reset the connection (TCP RST). Use a buffered body such as `Page` or `Bytes`. This requires a body and does not support `LargeFile`.
 - `stall_body=True`: send the headers, then never the body.
-- `trickle=True`: send the headers, then the body one byte every 100 ms, never ending, which no per-read timeout ever ends.
+- `trickle=True`: send the headers, then one space byte every 100 ms. Use a response without a fixed `Content-Length` for an endless body.
 - `after="/b"`: answer only once the site has received a request for `/b`, then after `delay`. It orders a test's events by what the Crawl requests instead of by time. A route that waits in vain for 10 s answers 503, and the server fails the test at its teardown, naming both paths. The awaited path must be one the Crawl requests without the held response, or the test fails.
 
 When the server stops, it cancels every handler still running (hanging, delayed, stalled or trickling) before aiohttp's cleanup, which would otherwise wait up to 60 s for them.
@@ -77,6 +79,7 @@ When the server stops, it cancels every handler still running (hanging, delayed,
 - **`fixture_proxy`** (function-scoped), for the proxy scenarios: `proxy = fixture_proxy(hosts.resolver)` starts a forward proxy (`tests/support/proxy.py`) at `proxy.url`. It relays each plain-http request it receives in absolute form, resolving the fixture's names with the DNS resolver hook it is given, since behind a proxy the crawler resolves only the proxy's address, and `proxy.requests` holds each relayed URL in order.
   - HTTPS uses a real CONNECT byte tunnel to the resolver's actual address and port; TLS remains between the client and the fixture origin. `proxy.connect_requests` separately records each CONNECT attempt's method, authority target and headers, including rejected attempts. `fixture_proxy(hosts.resolver, auth=("u", "pw"))` requires those Basic credentials for CONNECT and returns 407 before connecting upstream for missing or wrong credentials. The existing plain-HTTP relay remains unchanged.
   - `fixture_proxy(hosts.resolver, tls=proxy_context)` also serves the proxy connection over TLS. Tests can use `SniLog.record` as the proxy context's SNI callback to check its TLS name separately from the origin's.
+  - `strict_connect_host=True` rejects CONNECT with 400 unless there is exactly one `Host` header and its value matches the CONNECT authority.
   - `connect_replies=(ConnectReply(...), ...)` scripts raw CONNECT response bytes, repeating the last reply after the sequence ends. A reply can send multiple chunks and close without relaying using `relay=False`. A reply with relay enabled opens a real tunnel so a test can detect a client that incorrectly starts TLS after a rejected or malformed response.
   - One background loop/thread owns both the TCP listener and the aiohttp plain-HTTP relay. Teardown closes the listener, cancels and joins request/relay tasks, closes tunnel sockets, cleans up the HTTP server and joins the thread. An idle tunnel or partial CONNECT header cannot keep teardown waiting for client input.
 - **`ServerHandle`**:
@@ -108,4 +111,4 @@ Timing tests assert only lower bounds, such as "not before 0.5 s", and use gener
 
 - A new route kind or option starts with a failing test in `tests/fixture_site/`; then implement it.
 - New sites are new folders under `sites/`.
-- Never change what an existing route kind or option does. Later changes rely on it: `022-add-fetch-policy` adds TLS, named virtual hosts and gzip this way.
+- Never change what an existing route kind or option does. Tests for TLS, named virtual hosts and gzip rely on the existing behaviour.

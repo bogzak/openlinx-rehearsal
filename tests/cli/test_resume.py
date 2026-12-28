@@ -247,7 +247,7 @@ def limited_crawl(temp_workspace: TempWorkspace, fixture_site: StartSite) -> tup
             }
         )
     )
-    started = run_cli("crawl", site.url("/"), "--max-urls", "1", "--concurrency", "2")
+    started = run_cli("crawl", site.url("/"), "--max-urls", "1", "--concurrency", "3")
     assert started.exit_code == 0, started.stderr
     result = started.json()
     assert (result["state"], result["stop_reason"]) == ("stopped", "max_urls")
@@ -449,8 +449,10 @@ def test_resume_at_a_limit_with_a_failed_request_obeys_the_recorded_outcome(
     assert query(file, "SELECT sum(ever_processed) FROM urls") == [(3,)]
 
 
-@pytest.mark.parametrize(("options", "concurrency"), [((), 2), (("--concurrency", "5"), 5)])
-def test_resume_keeps_or_overrides_recorded_politeness(
+@pytest.mark.parametrize(
+    ("options", "concurrency"), [((), 3), (("--concurrency", "2"), 2), (("--concurrency", "5"), 5)]
+)
+def test_a_politeness_override_is_recorded(
     limited_crawl: tuple[str, Path], options: tuple[str, ...], concurrency: int
 ) -> None:
     crawl_id, file = limited_crawl

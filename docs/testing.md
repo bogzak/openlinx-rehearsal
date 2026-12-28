@@ -21,6 +21,11 @@ matrix, check the [block boundaries and existing results](../CONTRIBUTING.md#aft
 
 Work in **vertical slices**, one scenario at a time from test to code. Never write all the tests first and all the code afterwards.
 
+For a requirement without its own release, the coverage script uses the earliest
+release among tasks that quote the scenario title. In a mixed group, write a
+version immediately after the task number, as in `4.1 (v0.2) Drive "Hand-off threshold"`.
+The following task inherits the group's version unless it has its own marker.
+
 ### Release scenario evidence
 
 Run the scenario coverage command on the [085 release specification](../openspec/changes/085-add-release/specs/release/spec.md)
@@ -39,6 +44,13 @@ Store the native logs with the [candidate evidence](releasing.md#pin-and-rehears
 A `covered` row confirms that a matching test was collected. The workflow tests for
 tasks 3.1, 5.1 and 5.2 exercise local checks. Task 5.4 still requires evidence for the
 approved revision, including the native runs and the authorized release checks.
+
+For the [080 Skill specification](../openspec/changes/080-add-agent-skill/specs/agent-skill/spec.md),
+the same command with `--release 0.1` reports one external scenario as `missing`
+and exits 1. [Task 7.8](../openspec/changes/080-add-agent-skill/tasks.md)
+compares the committed Skill with the generator at the release tag. Keep the
+`verify-skill` result for that revision. The local release guard checks that a
+stale copy blocks a release. It cannot certify the tagged copy.
 
 ## Seams
 
@@ -65,6 +77,7 @@ These formula and blocking-response tests belong at the pure-logic seam:
 | Interface | Source | Existing test |
 |---|---|---|
 | `global_cap` | [fetch/politeness.py](../src/openlinx/crawl/fetch/politeness.py) | [test_politeness.py](../tests/crawl/test_politeness.py): `test_the_global_cap_is_four_times_the_concurrency_within_20_to_100` |
+| `eta_seconds`, `eta_is_lower_bound` | [services/status.py](../src/openlinx/services/status.py) | [test_status_eta.py](../tests/crawl/test_status_eta.py) checks the request budget, rate and possible discovery of more URLs. |
 | `worker_count` | [pages/parse_pool.py](../src/openlinx/crawl/pages/parse_pool.py) | [test_parse_pool.py](../tests/crawl/test_parse_pool.py): `test_worker_count_reserves_two_cores_with_platform_limits` |
 | `watchdog_seconds` | [fetch/requester.py](../src/openlinx/crawl/fetch/requester.py) | [test_watchdog.py](../tests/crawl/test_watchdog.py): `test_the_watchdog_is_120_seconds_or_30_more_than_the_request_deadline` |
 | `pause_after` | [engine/pause.py](../src/openlinx/crawl/engine/pause.py) | [test_network_pause.py](../tests/crawl/test_network_pause.py): `test_the_requests_in_a_row_that_pause_the_crawl` |
@@ -89,22 +102,28 @@ does not add it to the direct test seams.
 | `tests/cli/` | 1, CLI, including [Page and Summary diagnostics](../tests/cli/test_page_summary_diagnostics.py) and [read-only Query Commands](../tests/cli/test_query_contract.py) |
 | `tests/diagnostics/` | 4, Doctor's check decisions; 1 and 3, the public report and [loopback probes](../tests/cli/test_doctor_network.py) through the CLI |
 | `tests/workspace/`, `tests/store/` | 2, the Workspace and its service, and the crawl-store API (including Writer [connection](../tests/store/writer/test_connections.py), [unit result](../tests/store/writer/test_unit_results.py) and [loop commit deadline](../tests/store/writer/test_loop_deadline.py) tests); 4, the store's pure logic, such as crawl ids |
+| [`tests/skill/`](../tests/skill/test_install.py) | 2, the Skill installation service with independent target outcomes in real directories |
 | `tests/output/` | 4, the output layer's pure logic |
 | `tests/crawl/` | 4, the crawler's pure logic, such as URL normalisation; 3 and 3+6, Crawls of the fixture site; 2, the Crawl Service, and its reporter, the warning log (`test_warning_log.py`) |
 | `tests/rules/` | 2, Rule evaluation on real Crawl Stores, including [HTTP responses](../tests/rules/test_http_url.py); 3+6, Crawls of the fixture site read through the Rule tables, including stored and live [redirect loops](../tests/rules/test_redirect_loop.py) |
 | `tests/query/` | 2, the Query Service reading the [Issue list](../tests/query/test_issue_list.py), [Rule detail](../tests/query/test_issue_detail.py), [Page listing](../tests/query/test_page_list.py), [Page sorting and cursors](../tests/query/test_page_sort.py), [Page detail](../tests/query/test_page_detail.py) and [Crawl summary](../tests/query/test_summary.py) from a real Crawl Store; 1 and 3+6, CLI output from the same queries after a Crawl of the fixture site |
 | `tests/extract/` | 4, the Page extractor and the Page handler; 3+6, Crawls of the fixture site read through the Page data tables |
 | `tests/contract/` | 6, the store contract (`test_schema.py`, which reads `docs/schema.md` with `openlinx.services.schema_doc.parse_tables`), and the hand-written expected JSON of the CLI contract tests (`commands/`) |
-| [`tests/install/`](../tests/install/) | 8, installer scripts in isolated profiles, local wheels and examples in the [installation guide](installation.md) |
+| [`tests/install/`](../tests/install/) | 8, installer scripts in isolated profiles, local wheels, [Python versions in the scripts and wheel](../tests/install/test_python_pin.py) and examples in the [installation guide](installation.md) |
 | [`tests/test_release.py`](../tests/test_release.py) | 8, release verification in temporary Git repositories and offline wheel and sdist builds |
-| [`tests/test_release_workflow.py`](../tests/test_release_workflow.py) and [`tests/test_release_docs.py`](../tests/test_release_docs.py) | 8, the release job graph, package installation documentation and User-Agent link |
+| [`tests/test_smoke_installer.py`](../tests/test_smoke_installer.py) | 8, installer invocation, profile isolation, wheel digest before bootstrap and tagged public commands |
+| [`tests/test_release_workflow.py`](../tests/test_release_workflow.py) and [`tests/test_release_docs.py`](../tests/test_release_docs.py) | 8, the release job graph, isolated TestPyPI rehearsal, package installation documentation and User-Agent link |
 | `tests/js/` | 9, the Report script |
-| `tests/` | the repository's own guards: dependencies, naming, line endings, docs links, isolation |
+| `tests/` | the repository's own guards: dependencies, naming, line endings, [docs links and installer check boundaries](../tests/test_docs_links.py), isolation |
 
 The [first Crawl guide tests](../tests/cli/test_help_terminal.py) run both
 scripts on a POSIX terminal. The [Windows test](../tests/cli/test_help_windows.py)
 reads the rendered lines from a private 40-column console. Both installers
 share the [final message assertions](../tests/install/first_run.py).
+
+The [request completion tests](../tests/crawl/test_request_completion.py)
+hold the Writer busy through a Stop or an interleaved set of HTTP responses.
+They check which URLs Resume requests and when the Crawl warns of blocking.
 
 The [live Status tests](../tests/crawl/test_status.py) read a heartbeat during a
 Crawl with a fake clock. The [Status timing tests](../tests/crawl/test_status_timings.py)
@@ -278,6 +297,12 @@ session with the generated startup file and checks that `command -v linx`
 selects the installed executable and that it reports the wheel's version.
 uv uses the local wheelhouse with its index and Python downloads disabled.
 
+The [direct release smoke tests](../tests/install/test_direct_smoke.py)
+use the same wheelhouse. They run the release script in a subprocess, check
+the version, package and executable locations, Workspace and loopback Doctor
+result, and reject a real 0.0.1 installation for the candidate tag.
+The Ubuntu and macOS installer jobs require both cases to pass.
+
 The upgrade plan and upgrade report tests build OpenLinx 0.0.1 from a
 temporary source copy and verify that `linx --version` reports it after
 installation with uv.
@@ -308,8 +333,10 @@ older executable. The installer must name both versions and stop before
 writing a user or project Skill.
 
 A separate install checks for at least four progress lines starting with
-`==> ` on stdout. The POSIX job requires both the successful install and the
-progress test to run and pass exactly once in the pytest report.
+`==> ` on stdout. A third case truncates a copy of the same wheel. The
+installer must fail without printing the installed version or creating
+`linx`. The POSIX job requires all three results exactly once in the pytest
+report. The damaged copy stays in the test's temporary directory.
 
 On Linux, the real Doctor process connects through a loopback proxy to a TLS
 fixture for `example.com`. It trusts the fixture CA through a process-local
@@ -481,13 +508,23 @@ Shared test code lives in `tests/support/`. `tests/` is a package, so tests impo
 
 ### Skill
 
+The [generation tests](../tests/cli/test_skill_generation.py) check the installed
+tree, metadata, deterministic bytes and line endings across profiles. A Linux
+run exercises the same inputs as Windows. The Windows job supplies evidence
+for profile paths and line endings on that platform.
 [Installation and notices](../tests/cli/test_skill_install.py) exercise the
 public CLI with temporary home and project directories. A fault injected at
 `shutil.rmtree` exercises a filesystem refusal after the Skill is in place,
 including a partly deleted backup and an empty staging directory.
 [Installed content](../tests/cli/test_skill_content.py) checks Command
-examples, executes the SQL recipes against a fixture Crawl and checks budget
-recovery in the selected Workspace.
+examples and consent, executes the SQL recipes against a fixture Crawl and
+checks budget recovery in the selected Workspace.
+[SQL reference checks](../tests/cli/test_skill_references.py) compare the
+installed Joins with the schema and check the guidance on Issue freshness
+and the cost of paging.
+[Skill installation commands](../tests/install/test_skill_commands.py) compare
+the release URLs and options with the guide. A separate CLI process loads a
+different wheel to check that the package pin and both URLs follow its stamp.
 [Generation](../tests/test_generate_skill.py) compares independent runs and
 the developer script's tree against the installed Skill.
 

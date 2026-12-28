@@ -61,10 +61,19 @@ async def unit_of(run: Run, queued: QueuedUrl, decision: ScopeDecision) -> Recor
     so a URL found on several Pages is recorded once (020-add-crawl-core D1)."""
     # The Seed's Redirect Chain is depth 0: a redirect target keeps its source's depth.
     in_chain = run.seed_chain.holds(queued)
-    recorded = await _recorded(run, queued, decision, in_chain)
-    # The chain ended on a URL decided without a response: a failure or a skip. One with a
-    # response ended it in _fetched already.
-    if in_chain and recorded is not None and recorded.result.response is None:
+    try:
+        recorded = await _recorded(run, queued, decision, in_chain)
+    finally:
+        # A skip, failed robots.txt or Stop may leave a reservation unspent.
+        run.limits.release_url(queued.url)
+    # A pause can re-queue the Seed after its robots.txt error is recorded. Leave that
+    # decision to the end of depth 0. A terminal response closed the chain in _fetched.
+    if (
+        in_chain
+        and recorded is not None
+        and recorded.result.response is None
+        and not run.pause.paused
+    ):
         await end_seed_chain(run.context, run.seed_chain, responded=False)
     return recorded
 
@@ -81,25 +90,21 @@ async def _recorded(
     if skip_reason is None:
         # A verdict already requested decides the URL before the limit, which guards only a
         # new request.
-        if not robots.requested(queued.url) and run.limits.refuse_if_full():
-            return None
-        # Before the URL's own host slot, which the robots.txt request of its origin takes.
-        origin_robots = await robots.robots_of(queued.url)
-        while (
-            not isinstance(origin_robots, NotStarted)
-            and origin_robots.origin_error is not None
-            and run.pause.paused
-        ):
+        while True:
+            if not await run.limits.reserve_url(queued.url, already_requested=robots.requested):
+                return None
+            # Before the URL's own host slot, which the robots.txt request of its origin takes.
+            origin_robots = await robots.robots_of(queued.url)
+            if isinstance(origin_robots, NotStarted):
+                return None
+            if origin_robots.origin_error is None or not run.pause.paused:
+                break
             # Held with its task slot, as a request at the pause's gate is, so the pause's
             # count stays bounded; an outage drops the verdict, so it is read again then.
             await run.pause.ended()
             if context.stop.is_set:
                 # A stop ended the pause: the URL was never requested, so it stays queued.
                 return None
-            origin_robots = await robots.robots_of(queued.url)
-        if isinstance(origin_robots, NotStarted):
-            # A stop kept its origin's robots.txt request from starting: it stays queued.
-            return None
         origin_error = origin_robots.origin_error
         run.pause.update_from_robots_txt(queued, origin_error, internal=decision.is_internal)
         if origin_error is not None:

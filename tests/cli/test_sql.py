@@ -116,13 +116,28 @@ def test_sql_row_limits(sql_crawl: Path, limit_args: tuple[str, ...], limit: int
     }
 
 
-def test_sql_timeout_uses_the_declared_budget(sql_crawl: Path) -> None:
+def test_sql_zero_timeout_preserves_earlier_query_errors(sql_crawl: Path) -> None:
     result = run_cli("sql", "SELECT 1", "--crawl", str(sql_crawl), "--timeout", "0")
 
     assert (result.exit_code, result.stdout) == (1, b"")
     (error,) = result.errors()
     assert error["code"] == "sql_timeout"
     assert re.search(r"\b(?:increase|raise)\b.*--timeout", error["hint"] or "", re.I)
+
+    rejected = run_cli(
+        "sql",
+        "SELECT no_such_result_column FROM crawl",
+        "--crawl",
+        str(sql_crawl),
+        "--timeout",
+        "0",
+    )
+
+    assert (rejected.exit_code, rejected.stdout) == (2, b"")
+    (error,) = rejected.errors()
+    assert error["code"] == "sql_error"
+    assert "no such column: no_such_result_column" in error["message"]
+    assert "linx schema" in error["hint"]
 
 
 def test_sql_interrupted_during_workspace_lookup_can_be_retried(

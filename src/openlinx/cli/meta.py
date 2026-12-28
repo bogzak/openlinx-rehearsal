@@ -77,6 +77,7 @@ def command_meta[**P](
     examples: Sequence[Example] = (),
     fields_by_argument: Mapping[str, Fields] | None = None,
     table_rows: Callable[[Any], Sequence[Mapping[str, Any]]] | None = None,
+    table_header: str | None = None,
 ) -> Callable[[Callable[P, Any]], CommandWithMeta[P]]:
     def decorate(command: Callable[P, Any]) -> CommandWithMeta[P]:
         # The one name of the Command: registration, linx commands, cursors and MCP use it.
@@ -120,11 +121,16 @@ def command_meta[**P](
                 )
             if meta.output == "rows":
                 return Rows(result, output_format)
+            count_only = kwargs["limit"] == 0
+            header = None
+            if output_format is Format.TABLE and table_header is not None and not count_only:
+                header = result.header.get(table_header)
             return Document(
                 value=_envelope(result),
                 format=output_format,
                 kind="list",
-                notice=_more_items(result, output_format),
+                notice=_more_items(result, output_format, count_only=count_only),
+                table_header=header,
             )
 
         described = cast(CommandWithMeta[P], run)
@@ -229,10 +235,9 @@ def formats_hint(meta: CommandMeta) -> str:
     return f"Use --format with one of: {', '.join(meta.formats)}."
 
 
-def _more_items(page: Page, output_format: Format) -> Diagnostic | None:
+def _more_items(page: Page, output_format: Format, *, count_only: bool) -> Diagnostic | None:
     # Only json carries total and next_cursor in its envelope; jsonl and table would hide them.
     # With --limit 0 nothing is printed, so the notice is the only place the total appears.
-    count_only = not page.items and page.total > 0
     if output_format is Format.JSON or (page.next_cursor is None and not count_only):
         return None
     return Diagnostic.of(

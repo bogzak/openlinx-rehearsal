@@ -32,7 +32,7 @@ from openlinx.store.claim import claim_writer
 from openlinx.store.records import CrawlFile
 
 try:
-    with claim_writer(CrawlFile(sys.argv[1], Path(sys.argv[2]))):
+    with claim_writer(CrawlFile(id=sys.argv[1], path=Path(sys.argv[2]))):
         raise AssertionError("a second writer acquired the claim")
 except OpenLinxError as error:
     assert (error.code, error.exit_code) == ("crawl_locked", 5)
@@ -42,7 +42,7 @@ except OpenLinxError as error:
 
 @pytest.mark.parametrize("kind", ["symlink", "dangling-symlink", "hard-link"])
 def test_claim_refuses_a_link_without_touching_its_target(tmp_path: Path, kind: str) -> None:
-    crawl = CrawlFile(CRAWL_ID, tmp_path / f"{CRAWL_ID}.sqlite")
+    crawl = CrawlFile(id=CRAWL_ID, path=tmp_path / f"{CRAWL_ID}.sqlite")
     lock_path = crawl.path.with_suffix(".lock")
     other = tmp_path / "unrelated"
     if kind != "dangling-symlink":
@@ -71,7 +71,7 @@ def test_claim_refuses_a_link_without_touching_its_target(tmp_path: Path, kind: 
 
 @pytest.mark.parametrize("existing", [False, True], ids=["create", "reopen"])
 def test_claim_open_race_leaves_a_link_target_absent(tmp_path: Path, existing: bool) -> None:
-    crawl = CrawlFile(CRAWL_ID, tmp_path / f"{CRAWL_ID}.sqlite")
+    crawl = CrawlFile(id=CRAWL_ID, path=tmp_path / f"{CRAWL_ID}.sqlite")
     lock_path = crawl.path.with_suffix(".lock")
     displaced = lock_path.with_name("displaced")
     target = tmp_path / "unrelated"
@@ -110,7 +110,7 @@ def test_reopen_refuses_a_link_to_an_existing_file_at_the_open_boundary(tmp_path
 
 
 def test_claim_still_excludes_another_process_and_reuses_the_lock(tmp_path: Path) -> None:
-    crawl = CrawlFile(CRAWL_ID, tmp_path / f"{CRAWL_ID}.sqlite")
+    crawl = CrawlFile(id=CRAWL_ID, path=tmp_path / f"{CRAWL_ID}.sqlite")
     lock_path = crawl.path.with_suffix(".lock")
     command = python_command("-c", _REFUSE_CLAIM, crawl.id, str(crawl.path))
 
@@ -140,7 +140,7 @@ if sys.platform != "win32":
 
     @pytest.mark.timeout(6)
     def test_claim_refuses_a_named_pipe(tmp_path: Path) -> None:
-        crawl = CrawlFile(CRAWL_ID, tmp_path / f"{CRAWL_ID}.sqlite")
+        crawl = CrawlFile(id=CRAWL_ID, path=tmp_path / f"{CRAWL_ID}.sqlite")
         lock_path = crawl.path.with_suffix(".lock")
         os.mkfifo(lock_path)
         opened: list[int] = []
@@ -171,7 +171,7 @@ if sys.platform != "win32":
     def test_claim_does_not_yield_when_its_locked_file_no_longer_matches_the_path(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        crawl = CrawlFile(CRAWL_ID, tmp_path / f"{CRAWL_ID}.sqlite")
+        crawl = CrawlFile(id=CRAWL_ID, path=tmp_path / f"{CRAWL_ID}.sqlite")
         lock_path = crawl.path.with_suffix(".lock")
         lock_path.write_bytes(b"initial")
         displaced = lock_path.with_name("displaced")
@@ -196,7 +196,7 @@ if sys.platform == "win32":
     def test_claim_closes_its_handle_when_descriptor_conversion_fails(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        crawl = CrawlFile(CRAWL_ID, tmp_path / f"{CRAWL_ID}.sqlite")
+        crawl = CrawlFile(id=CRAWL_ID, path=tmp_path / f"{CRAWL_ID}.sqlite")
         lock_path = crawl.path.with_suffix(".lock")
 
         def fail_conversion(handle: int, flags: int) -> int:

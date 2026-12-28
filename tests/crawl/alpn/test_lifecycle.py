@@ -158,7 +158,7 @@ def test_stop_closes_an_admitted_capability_probe(
         before_writer_closes.append((task.done(), task.cancelled(), await _seen(peer_closed, 2)))
 
     result = continue_crawl(
-        CrawlFile(stopped.crawl_id, stopped.crawl_file),
+        CrawlFile(id=stopped.crawl_id, path=stopped.crawl_file),
         CrawlOverrides(max_urls=None),
         SystemClock(),
         Collected(),

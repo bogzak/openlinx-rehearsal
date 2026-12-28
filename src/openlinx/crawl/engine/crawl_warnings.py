@@ -22,18 +22,19 @@ from openlinx.output.codes import (
     SEED_BLOCKED_BY_ROBOTS_TXT,
     SEED_REDIRECTED_OUT_OF_SCOPE,
 )
+from openlinx.output.crawl_hints import crawl_control_arguments
 from openlinx.output.diagnostics import Diagnostic
-from openlinx.store.records import FetchError
+from openlinx.store.records import CrawlFile, FetchError
 from openlinx.store.redaction import SecretValues
 
 
-def url_limit_reached(crawl_id: str, limit: int) -> Diagnostic:
+def url_limit_reached(crawl_file: CrawlFile, limit: int) -> Diagnostic:
     return Diagnostic.of(
         MAX_URLS_REACHED,
         f"The Crawl reached its limit of {limit} URL requests, so it stopped with URLs left "
         "queued.",
         # The command itself, as an agent runs it: twice the limit is one higher value.
-        hint=f"{COMMAND_NAME} resume --crawl {crawl_id} --max-urls {2 * limit}",
+        hint=f"{COMMAND_NAME} resume {crawl_control_arguments(crawl_file, max_urls=2 * limit)}",
         details={"max_urls": limit},
     )
 

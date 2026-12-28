@@ -5,9 +5,9 @@
 See proposal.md (Why) for the motivation. The approach is shaped by these constraints:
 
 - **`015-add-crawl-store`,** as built and archived:
-  - one crawl file per Crawl in `.openlinx/crawls/`
+  - one crawl file per Crawl in the Workspace’s `crawls/` folder
   - the Crawl State values `running`, `stopped`, `completed`, `failed` and `interrupted`
-  - crawl ids, taken when `<id>.sqlite` exists, and crawl files created exclusively
+  - crawl ids, taken when a file for the id exists, and crawl files created exclusively
   - the `CrawlWriter`, which is the only writer while no Crawl can be resumed or detached
   - redaction of whole and partial secrets, and `--crawl`
   - It does not build the writer claim, `crawl_locked`, control writes by other processes, recording a dead Crawl as `interrupted`, or reserved and chosen ids. They moved to this change on 2026-10-05 (ROADMAP.md), and D12 defines them.
@@ -27,7 +27,7 @@ See proposal.md (Why) for the motivation. The approach is shaped by these constr
 - **`015`'s code that this change builds on:** `create_crawl(request, clock, reporter, choice=secrets.choice)` in `openlinx.services.crawls` draws the id with `new_crawl_id(started_at, choice)` and claims it by creating `<id>.sqlite` exclusively (`_claim_new_file` in `openlinx.store.crawls`), drawing again when that file exists; `opening(path, *, role, busy_seconds=None)` in `openlinx.store.connections` opens a connection with a `ConnectionRole` (`create`, `write` or `read`, `017` D8); and `--crawl` (`CrawlOpt` in `openlinx.cli.options`, with `latest`) resolves through `resolve_crawl(reference, workspace=..., cwd=...)` in `openlinx.store.selection`.
 - **`024-add-list-and-sitemap-modes`:** the list and sitemap readers.
 - **Consumers:**
-  - `090-add-mcp-server` (v0.1.1) starts long Crawls detached, needs the detach JSON within 10 seconds, and relies on breakaway from Windows job objects.
+  - `090-add-mcp-server` (v0.1.1) starts long Crawls detached, uses the 10-second confirmation budget (D3), and relies on breakaway from Windows job objects.
   - `080-add-agent-skill`'s dry-run guardrail (deferred to v0.2) runs `--dry-run` before every Crawl and treats a null estimate as large.
   - `070-add-html-report`'s end-to-end test polls `status` until the Crawl State is `completed`.
 
@@ -50,6 +50,13 @@ See proposal.md (Why) for the motivation. The approach is shaped by these constr
 - *Alternative:* adding `starting` and `stopping` to `crawl.state`. That changes `015`'s public enumeration, and every consumer would have to handle two more transient values. Rejected.
 
 ### D2. Liveness comes from the writer claim; the heartbeat is diagnostic
+Read-only selection must establish which Crawl owns the claim before a Command
+can record an interruption. If that read requires rollback, applying the journal
+could change the wrong database before its identity is known. Selection returns
+`crawl_file_invalid` (exit 6) and preserves both files. For a trusted pair,
+recover a separate copy, check its integrity and Crawl ID, then select that copy.
+If the pair's provenance is unknown, use a known-good backup or start a new Crawl.
+
 The OS releases the claim when a process dies, so "`running` and nobody holds the claim" means the process is dead.
 - **When a Command finds this:** it calls `check_writer` (D12), which records `interrupted` when no process holds the claim, and in the same transaction sets the run's `end_state`.
 - **The heartbeat:** `crawl_runs.heartbeat_at` and the progress counters (D7), submitted to the Writer every 5 seconds. A rollback-journal reader holds a shared lock that can delay commit. The pending write publishes as soon as SQLite grants the lock within the Writer's 30-second wait. If that wait expires, the Writer reports `crawl_busy` as specified by the crawl store. For liveness it only feeds `heartbeat_age_s` and the `heartbeat_stale` warning, for a live process that is suspended, for example a sleeping laptop.
@@ -60,13 +67,14 @@ The OS releases the claim when a process dies, so "`running` and nobody holds th
 1. **The parent checks** the arguments with `020`'s `plan_crawl` (validation and config resolution, in `openlinx.services.crawling`).
 2. **The parent reserves an id** by creating `<id>.log` exclusively (D12). If creation finds the id taken, it draws another. If the child's create still meets `crawl_id_taken`, the child exits and the parent reports `detach_failed`.
 3. **In List mode, the parent stores the Seeds first.** It also reads the list, from a file or from standard input, with `024`'s reader. It reports list errors such as `empty_list` itself, and stores the Seeds in the hand-over file `<id>.seeds.json` before spawning, because a detached child cannot read the parent's standard input.
-4. **The parent spawns the child** with `sys.executable -m openlinx crawl --_run-detached <id>`. The child's stdout and stderr go to the log file, and stdin comes from the null device.
+4. **The parent spawns the child** with `sys.executable -P -m openlinx crawl --_run-detached <id>`. Both Crawl and Resume use `-P` so Python does not prepend the working directory to the module search path before reading the hand-over. The child's stdout and stderr go to the log file, and stdin comes from the null device.
 5. **The parent passes the rest through the environment:** the original argv (for `crawl.command_argv`) and the secret values, in a single JSON variable that the child removes from its own environment after reading it. This is an internal hand-over, not a settings source.
 6. **The child creates the Crawl with the reserved id,** holding the writer claim from the first moment, through `020`'s Crawl Service: `plan_crawl` again from the handed-over argv, then the start operation with the chosen id, so a detached Crawl builds its `CrawlContext` in the same place as a foreground one (`020` D15), and its `StopSignal` is the one the control check sets (D6). It writes `seeds` from the hand-over file (v0.2, List mode) and deletes that file, then writes its `crawl_runs` row, whose `pid` is its own `os.getpid()`.
-7. **The parent polls** every 100 ms, for up to 10 seconds, for that row, and prints the `pid` the row records, never the one `Popen` returned (D4). Then:
-   - a row appears: `state: "running"`
-   - the child exits first: `detach_failed`
-   - 10 seconds pass: `state: null` with `detach_unconfirmed`
+7. **The parent polls** every 100 ms for that row with the time left in the 10-second launch window, and prints the `pid` the row records, never the one `Popen` returned (D4). Crawl and Resume start the monotonic deadline before spawning. The synchronous OS call can return a child after the deadline. In that case the parent reports `detach_unconfirmed` immediately, without polling or starting a second child. Otherwise:
+   - a row is confirmed by the deadline: `state: "running"`
+   - a Resume child reports that another writer holds the claim: `crawl_locked`
+   - the child exits and a readable snapshot confirms no run: `detach_failed`
+   - the window expires without confirmation, including when the Store stays busy: `state: null` with `detach_unconfirmed`
 
 No moment exists in which a Crawl exists without a live writer, so a concurrent `status` can never mark a starting Crawl `interrupted`.
 - *Alternative:* the parent creates the Crawl and hands the claim over. The claim cannot be passed between processes: Windows releases locks when the locking process exits. Releasing and re-acquiring opens a window in which the Crawl looks dead. Rejected.
@@ -107,8 +115,8 @@ No moment exists in which a Crawl exists without a live writer, so a concurrent 
 
 ### D8. What resume may change, and secrets
 Everything that decides which URLs belong to the Crawl stays fixed: the Crawl Mode, the Seeds, the Scope, include/exclude, the depth limit, stripped parameters, robots.txt handling and Link following.
-- **What may change:** the URL limit, which can only be raised; politeness (`--concurrency`, `--rate`); and credentials (`--auth`, `--header`, `--proxy`).
-- **Where secrets came from** is read from the recorded command:
+- **v0.1:** the URL limit can only be raised. Politeness (`--concurrency`, `--rate`) can change. Resume reads proxy environment variables afresh. A stored configuration that needs a fresh secret fails with `secrets_required`. Rereading a changed settings file would silently change how the Crawl authenticates.
+- **v0.2:** add explicit credential overrides (`--auth`, `--header`, `--proxy`). Use the recorded command to identify where the secrets came from.
   - A secret in `crawl.command_argv` came from a flag and must be given again.
   - A redacted value in `crawl.config` with no flag in the argv came from `openlinx.toml` and is read again from it.
   - The proxy variables (the `environment` table) are simply read again from the resuming process's environment.
@@ -129,7 +137,7 @@ Everything that decides which URLs belong to the Crawl stays fixed: the Crawl Mo
 - **Synthesised commands:** the Crawl Service uses the same renderer to synthesise `crawl.command_argv` for callers without a command line, which is the MCP server's case.
 
 ### D11. Listing and removing
-- **Listing:** `crawls list` goes through `.openlinx/crawls/*.sqlite`, opens each file read-only through `015`, and probes the claim only for Crawls stored as `running`. An unreadable file becomes an item with a full `crawl_file_invalid` diagnostic.
+- **Listing:** `crawls list` uses the same folders and filename parser as selection by id, opens each file read-only through `015`, and probes the claim only for Crawls stored as `running`. An unreadable file becomes an item with a full `crawl_file_invalid` diagnostic.
 - **Removing:** `crawls rm` acquires the claim, which rules out a writer, and then renames the crawl file to a temporary name.
   - On Windows the rename fails when another process has the file open, and the Command reports `file_in_use` before anything is deleted.
   - Otherwise it deletes, and lists in `paths`:
@@ -155,7 +163,7 @@ Everything that decides which URLs belong to the Crawl stays fixed: the Crawl Mo
 - **Control writes** (`write_control`, in `openlinx.store.control`): a read-write connection without the claim, opened with `opening(path, role="control", busy_seconds=5)`, a new `ConnectionRole` whose connect listener installs a SQLite authorizer that refuses every write to a table not marked `info={"control": True}`. The connection refuses files with multiple hard links before opening SQLite for writing.
 - **Recording `interrupted`** (`check_writer`, in the same module): it tries the claim without waiting. When it gets it and the state is `running`, one transaction records `interrupted` through `020`'s `set_state`, whose `TRANSITIONS` this change extends with `running` → `interrupted` and `interrupted` → `running`, and sets the last run's `end_state`. Then it releases the claim.
 - **Reserved and chosen ids** (`crawl-store`'s "Crawl ids", modified): the id draw (`new_crawl_id` and `_claim_new_file`) also counts `<id>.lock` and `<id>.log` as taken. The detaching parent reserves an id by creating `<id>.log` exclusively, and `create_crawl` accepts a chosen id, failing with `crawl_id_taken` when the exclusive create of `<id>.sqlite` finds the file.
-- **A Crawl being created is not latest** (ROADMAP's checklist, ruled 2026-10-14): `_claim_new_file` creates `<id>.sqlite` empty, and `_set_journal_mode` sets its journal mode outside any transaction, before `_write_new_file` writes the schema, `PRAGMA user_version`, the `crawl` row and the Seeds in one transaction. So a reader sees either no schema or all of it, and `user_version` = `SCHEMA_VERSION` marks a complete file. `latest` (`_latest` in `openlinx.store.selection`) skips a newest file whose `user_version` is 0 while its writer claim is held, and picks the newest of the others; the claim is taken before `<id>.sqlite` exists (above), so a file being created always has a live claim. A file without a complete schema whose claim is free is broken, and `015`'s "A broken newest file is reported, not skipped" still reports it as `crawl_file_invalid`. The probe takes the claim without waiting and releases it at once, the same probe as D2's.
+- **A Crawl being created is not latest** (ROADMAP's checklist, ruled 2026-10-14): `_claim_new_file` creates the selected crawl file empty, and `_set_journal_mode` sets its journal mode outside any transaction, before `_write_new_file` writes the schema, `PRAGMA user_version`, the `crawl` row and the Seeds in one transaction. So a reader sees either no schema or all of it, and `user_version` = `SCHEMA_VERSION` marks a complete file. `latest` (`_latest` in `openlinx.store.selection`) skips a newest file whose `user_version` is 0 while its writer claim is held, and picks the newest of the others; the claim is taken before `<id>.sqlite` exists (above), so a file being created always has a live claim. A file without a complete schema whose claim is free is broken, and `015`'s "A broken newest file is reported, not skipped" still reports it as `crawl_file_invalid`. The probe takes the claim without waiting and releases it at once, the same probe as D2's.
   - *Alternative:* create the file as `<id>.sqlite.tmp`, counted as taken, and rename it once its schema is written. It adds a second taken name, and the rename needs every handle closed and the `-wal` and `-shm` companions gone; on Windows an antivirus or indexer that holds the file makes the rename the flaky step. Rejected.
   - *Alternative:* skip every file without a complete schema. It hides a broken file that `015` decided to report. Rejected.
 - *Alternative:* `filelock`, as `015`'s first draft planned. It is a new dependency for about 30 lines of standard-library code. Rejected, unless the two platform locks prove awkward when they are built.
@@ -179,11 +187,11 @@ Both tables go through `018`'s `public_table()`, so they are `STRICT`, with CHEC
 Declared as `DiagnosticCode` constants in `openlinx.output.codes`, as `020` D17 does, each by the slice that first raises it. Exit codes follow `010`'s classes and naming rule; every warning has the level `warning` and no exit code.
 - **v0.1:**
   - errors, exit 1: `crawl_completed` (`resume` of a `completed` Crawl), `detach_failed` (the background process ended before it created the Crawl)
-  - errors, exit 2: `override_not_allowed`, `limit_reached` (`resume` arguments)
-  - errors, exit 5: `crawl_locked` (another process holds the writer claim), `crawl_id_taken` (a chosen id whose `<id>.sqlite` another process already made; the detaching parent reports it as `detach_failed`)
+  - errors, exit 2: `override_not_allowed`, `limit_reached`, `secrets_required` (`resume` arguments or missing credentials)
+  - errors, exit 5: `crawl_locked` (another process holds the writer claim), `crawl_id_taken` (a chosen id whose database another process already made; the detaching parent reports it as `detach_failed`)
   - warnings: `detach_unconfirmed`, `heartbeat_stale`, `job_may_end_crawl`
 - **v0.2:**
-  - errors, exit 2: `secrets_required` (`resume` credentials), `explicit_id_required` (`crawls rm latest`)
+  - errors, exit 2: `explicit_id_required` (`crawls rm latest`)
   - error, exit 5: `file_in_use` (`crawls rm` on Windows)
   - warnings: `estimate_unavailable`, `estimate_exceeds_max_urls`, `secrets_redacted`, `list_from_stdin`, `settings_not_in_command`
 

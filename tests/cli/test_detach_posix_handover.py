@@ -7,12 +7,13 @@ import signal
 import subprocess
 import sys
 from pathlib import Path
+from time import monotonic
 
 import pytest
 
 from tests.fixture_site.plugin import StartSite
 from tests.fixture_site.routes import Page, Site
-from tests.support.cli import CLI_PROCESS_TIMEOUT
+from tests.support.cli import CLI_PROCESS_TIMEOUT, run_cli_process
 from tests.support.crawl_barriers import await_end, pass_barrier
 from tests.support.crawls import query
 from tests.support.processes import python_command
@@ -40,6 +41,7 @@ def _open_terminal() -> tuple[int, int]:
         raise RuntimeError("POSIX is required to open a controlling terminal")
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(sys.platform == "win32", reason="a POSIX controlling terminal is required")
 def test_hanging_up_the_terminal_does_not_end_the_crawl(
     temp_workspace: TempWorkspace, fixture_site: StartSite
@@ -76,6 +78,7 @@ def test_hanging_up_the_terminal_does_not_end_the_crawl(
             assert reply["state"] == "running"
             file = Path(reply["crawl_file"])
             pass_barrier(site, "/ready")
+            deadline = monotonic() + 120
             os.close(master)
             master = -1
             assert _HANGUP is not None
@@ -90,4 +93,9 @@ def test_hanging_up_the_terminal_does_not_end_the_crawl(
         pass_barrier(site, "/release")
 
     await_end(file, "completed")
+    status = run_cli_process("status", "--crawl", reply["crawl_id"])
+    assert status.exit_code == 0, status.stderr
+    result = status.json()
+    assert (result["crawl_id"], result["state"]) == (reply["crawl_id"], "completed")
+    assert monotonic() <= deadline
     assert query(file, "SELECT url, status_code FROM urls") == [(site.url("/"), 200)]

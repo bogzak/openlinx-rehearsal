@@ -458,6 +458,25 @@ def test_issue_fields_match_discovery(
     assert error["details"] == {"field": unknown, "available": fields["available"]}
 
 
+@pytest.mark.parametrize("with_matches", [True, False])
+def test_issue_table_shows_the_recorded_rule_before_affected_urls(
+    issue_detail_crawl: Path, with_matches: bool
+) -> None:
+    args = ("issues", "title-missing", "--crawl", str(issue_detail_crawl), "--format", "table")
+    where = () if with_matches else ("--where", "address = 'https://example.com/other'")
+    result = run_cli(*args, *where)
+
+    assert result.exit_code == 0, result.stderr
+    table = result.stdout.decode()
+    assert "Recorded guidance for title-missing." in table
+    assert "Use the literal Issue order." in table
+    first_url = "https://example.com/title-missing/0"
+    if with_matches:
+        assert table.index("how_to_fix") < table.index(first_url)
+    else:
+        assert first_url not in table
+
+
 def test_issue_detail_preserves_a_wide_recorded_threshold(temp_workspace: TempWorkspace) -> None:
     max_hops = 10**700 + 7
     recorded = RuleRow(

@@ -2,7 +2,7 @@
 
 import asyncio
 from collections import Counter
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -40,13 +40,14 @@ _FIRST_PROBES = (5, 10, 20, 40)
 _PROBE_INTERVAL = 60
 
 
-def probe_times(network_wait: int) -> tuple[int, ...]:
-    """When the probes of a pause start, each before the wait ends: one at the wait would hold
-    the Crawl past it (020-add-crawl-core D16)."""
-    times = [t for t in _FIRST_PROBES if t < network_wait]
+def probe_times(network_wait: int) -> Iterator[int]:
+    """Yield probe times on demand. A probe at the deadline would hold the Crawl past it."""
+    for at in _FIRST_PROBES:
+        if at >= network_wait:
+            return
+        yield at
     later = _FIRST_PROBES[-1] + _PROBE_INTERVAL
-    times += range(later, network_wait, _PROBE_INTERVAL)
-    return tuple(times)
+    yield from range(later, network_wait, _PROBE_INTERVAL)
 
 
 type _Reason = Literal["seed_unreachable", "site_unreachable"]
@@ -347,14 +348,13 @@ class NetworkPause:
         Crawl stopped, and every probe still in flight is cancelled then. The first probe's
         answer means a dead section, a later one's an outage."""
         probes: list[asyncio.Task[ProbeResult | None]] = []
-        times = probe_times(self._network_wait)
         # A first probe that hangs in its connection may answer only after the network came
         # back, so its answer means a dead section only within the gap to the second probe,
         # counted from when it was sent: one that waited out its host's Retry-After first
         # cannot have hung (022-add-fetch-policy D4).
-        window = (times[1] if len(times) > 1 else self._network_wait) - (times or (0,))[0]
+        window = min(_FIRST_PROBES[1], self._network_wait) - _FIRST_PROBES[0]
         try:
-            for at in times:
+            for at in probe_times(self._network_wait):
                 if await self._answer_before(probes, began + at):
                     return _pause_end(probes, window)
                 if self._stop.under_way.is_set:

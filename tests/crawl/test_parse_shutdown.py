@@ -20,6 +20,8 @@ from openlinx.crawl.pages.preparation import PageInput, PageSettings, extractor
 from openlinx.crawl.scope import scope_rules
 from openlinx.crawl.urls import NormalizedUrl
 
+pytestmark = pytest.mark.slow
+
 _URL = NormalizedUrl("http://127.0.0.1/")
 _RESPONSE = FetchResult(
     status_code=200,

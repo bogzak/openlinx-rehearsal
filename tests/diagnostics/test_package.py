@@ -1,5 +1,7 @@
 """Verify the package check's decisions over measured import outcomes."""
 
+import re
+
 import pytest
 
 from openlinx.diagnostics.package import package_check
@@ -11,6 +13,7 @@ def test_missing_compiled_dependency() -> None:
         location="/opt/tool/site-packages/openlinx",
         python_version=(3, 14),
         sqlite_version="3.37.0",
+        sqlite_json=True,
         import_errors={
             "selectolax.lexbor": "DLL load failed",
             "msgspec": "No module named 'msgspec'",
@@ -37,6 +40,7 @@ def test_working_zstd_provider_for_the_running_python(
         location="/opt/tool/site-packages/openlinx",
         python_version=python_version,
         sqlite_version="3.37.0",
+        sqlite_json=True,
         import_errors={failed_provider: "No module", "zstandard": "No module"},
     )
 
@@ -55,6 +59,7 @@ def test_missing_zstd_provider_names_the_selected_module(
         location="/opt/tool/site-packages/openlinx",
         python_version=python_version,
         sqlite_version="3.37.0",
+        sqlite_json=True,
         import_errors={selected_provider: "No module"},
     )
 
@@ -73,6 +78,7 @@ def test_sqlite_older_than_3_37(sqlite_version: str, expected_status: str) -> No
         location="/opt/tool/site-packages/openlinx",
         python_version=(3, 14),
         sqlite_version=sqlite_version,
+        sqlite_json=True,
         import_errors={},
     )
 
@@ -88,9 +94,44 @@ def test_package_reports_both_an_old_sqlite_and_a_failed_import() -> None:
         location="/opt/tool/site-packages/openlinx",
         python_version=(3, 14),
         sqlite_version="3.36.0",
+        sqlite_json=True,
         import_errors={"selectolax.lexbor": "DLL load failed"},
     )
 
     assert check.status == "fail"
     assert "SQLite 3.36.0" in check.message
     assert "selectolax.lexbor" in check.message
+
+
+def _assert_sqlite_json_failure(message: str) -> None:
+    reason = (
+        r"SQLite (?:could not run|cannot run|lacks|does not support) (?:the required )?JSON"
+        r"|SQLite JSON (?:support|functions?) (?:is|are) (?:unavailable|missing|disabled)"
+    )
+    assert re.search(rf"\b(?:{reason})\b", message, re.IGNORECASE), message
+
+
+def test_json_diagnostic_identifies_the_missing_capability() -> None:
+    _assert_sqlite_json_failure("SQLite JSON support is unavailable.")
+    with pytest.raises(AssertionError):
+        _assert_sqlite_json_failure("SQLite JSON works. STRICT is unavailable.")
+
+
+def test_sqlite_without_working_json_functions() -> None:
+    check = package_check(
+        version="0.1.0",
+        location="/opt/tool/site-packages/openlinx",
+        python_version=(3, 14),
+        sqlite_version="3.37.0",
+        sqlite_json=False,
+        import_errors={},
+    )
+
+    assert check.status == "fail"
+    _assert_sqlite_json_failure(check.message)
+    assert check.hint == "uv tool install --python 3.14 --reinstall openlinx"
+    assert check.details == {
+        "version": "0.1.0",
+        "location": "/opt/tool/site-packages/openlinx",
+        "sqlite_version": "3.37.0",
+    }

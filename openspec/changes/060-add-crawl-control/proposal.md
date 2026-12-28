@@ -27,7 +27,10 @@ The v0.1 writer ownership slice takes the OS claim before creating a crawl file 
 
 - **`linx crawl … --detach`**:
   - It validates like a foreground `crawl`, reserves the crawl id, and starts a separate background process that creates the Crawl.
-  - Within 10 seconds it prints `{crawl_id, state, run, pid, crawl_file, log_file, warnings, hint}`.
+  - It prints `{crawl_id, state, run, pid, crawl_file, log_file, warnings, hint}`.
+    Crawl and Resume allow 10 seconds to confirm the run, including process creation.
+    If the OS returns a child after that deadline, the parent immediately reports
+    `detach_unconfirmed`.
   - The background process survives closing the terminal:
     - Windows: CREATE_NO_WINDOW (approved) in a new process group, so it opens no window (nor do 026's parse workers), breaking away from the caller's job object when the job allows it.
     - macOS and Linux: a new session.
@@ -45,12 +48,15 @@ The v0.1 writer ownership slice takes the OS claim before creating a crawl file 
     - `urls` counts, `status_classes`, `seed_count`
     - rate (from the heartbeat), elapsed time and average rate over all runs (distinct URLs that have recorded a `fetched` or `error` outcome per second, with both fields marked approximate after an interruption), ETA (and whether it is a lower bound), heartbeat age and PID
     - the error of a failed Crawl, the log file, warnings and a next-step hint
-  - It detects a dead crawl process and records `interrupted`.
+  - After read-only selection it detects a dead crawl process and records `interrupted`.
+    If SQLite needs to roll back a hot journal to select the Crawl, Status, Stop and
+    Resume leave the original pair untouched. Only recover a separate copy of a
+    verified database and journal pair.
 - **`linx stop [--crawl] [--wait <s>]`:** it writes a stop request row, and the Crawl stops gracefully and stays resumable.
 - **`linx resume [--crawl] [--detach]`:**
   - It continues a `stopped`, `interrupted` or `failed` Crawl with its recorded config, and refuses a `completed` one.
-  - The only overrides are `--max-urls`, `--concurrency`, `--rate`, `--auth`, `--header` and `--proxy`.
-  - Secrets given as flags must be given again (`secrets_required`). Secrets from `openlinx.toml` are read again from it.
+  - In v0.1, raise `--max-urls` or change `--concurrency` and `--rate`. A Crawl that needs fresh secrets returns `secrets_required`. Start a new Crawl with the indicated settings.
+  - In v0.2, Resume will also accept `--auth`, `--header` and `--proxy`. Secrets from flags will need fresh values and secrets from `openlinx.toml` will be read again.
 - **`linx crawls list [--state]`, `crawls show <id|latest>`, `crawls rm <id>…`:**
   - `show` includes the recorded command, every run and a re-run command.
   - `rm` also deletes the Crawl's reports folder and its Report Notes, and lists the removed paths.
@@ -93,7 +99,7 @@ The v0.1 writer ownership slice takes the OS claim before creating a crawl file 
   - `020-add-crawl-core`:
     - from its first pull request: the Crawl Service's `plan_crawl` and `start_crawl`, the context builder, `StopSignal`, `TRANSITIONS` and `set_state`, `url_counts()`, the settings registry and the post-crawl passes
     - from its later groups: the `stopped` end and `--max-urls`, robots.txt, `--rate`, the progress counters and events, the failed ends, the network pause, interrupts with the stop's grace period, and the continue operation
-  - `022-add-fetch-policy`: the proxy variables in v0.1, and `--auth`, `--header` and `--proxy` in v0.2.
+  - `022-add-fetch-policy`: the proxy variables and the new Crawl options `--auth`, `--header` and `--proxy` in v0.1. Credential overrides on Resume are a separate part of 060 in v0.2.
   - `024-add-list-and-sitemap-modes`: List mode, and the list and sitemap readers used by the estimate.
   - `050-add-query-and-segments`: the shared Store reader `reading_selected` for reading the selected Crawl in one verified snapshot.
 - **Edits this change makes to others' areas:**

@@ -33,7 +33,7 @@ def test_by_id(temp_workspace: TempWorkspace) -> None:
     selected = resolve_crawl("20260927-100000-aaaa", workspace=workspace, cwd=temp_workspace.root)
 
     assert selected == CrawlFile(
-        "20260927-100000-aaaa", workspace.crawls_dir / "20260927-100000-aaaa.sqlite"
+        id="20260927-100000-aaaa", path=workspace.crawls_dir / "20260927-100000-aaaa.sqlite"
     )
 
 
@@ -61,7 +61,7 @@ def test_a_running_crawl_can_be_latest(temp_workspace: TempWorkspace) -> None:
 def test_a_crawl_being_created_is_not_the_latest(temp_workspace: TempWorkspace) -> None:
     older = create_crawl_at(temp_workspace, "2026-09-27T10:00:00.000Z", "aaaa")
     creating = CrawlFile(
-        "20260927-110000-bbbb", older.path.with_name("20260927-110000-bbbb.sqlite")
+        id="20260927-110000-bbbb", path=older.path.with_name("20260927-110000-bbbb.sqlite")
     )
     with claim_writer(creating, exclusive=True):
         creating.path.touch()
@@ -276,7 +276,7 @@ def test_a_renamed_file_opens_by_its_path_with_the_id_it_holds(
 
     selected = resolve_crawl(str(copy), workspace=workspace, cwd=temp_workspace.root)
 
-    assert selected == CrawlFile("20260927-100000-aaaa", copy)
+    assert selected == CrawlFile(id="20260927-100000-aaaa", path=copy)
 
 
 def test_a_broken_newest_file_is_reported_not_skipped(temp_workspace: TempWorkspace) -> None:

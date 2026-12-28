@@ -82,7 +82,9 @@ def test_robots_meta_controls_only_links_of_the_page_it_applies_to(
     )
 
 
-@pytest.mark.parametrize("workers", [0, 1], ids=["in-process", "pool"])
+@pytest.mark.parametrize(
+    "workers", [0, pytest.param(1, marks=pytest.mark.slow)], ids=["in-process", "pool"]
+)
 @pytest.mark.parametrize(
     ("content_type", "body", "encoded_next"),
     [
@@ -96,8 +98,20 @@ def test_robots_meta_controls_only_links_of_the_page_it_applies_to(
             "<meta charset=windows-1252><title>тест</title>".encode(),
             "/next?q=%D0%B9",
         ),
+        (
+            "text/html",
+            """<script>let tag = '<meta charset=windows-1252>'</script>
+            <title>тест</title>""".encode(),
+            "/next?q=%D0%B9",
+        ),
+        (
+            "text/html",
+            b"<noscript><script></noscript><meta charset=windows-1251>"
+            b"<title>\xf2\xe5\xf1\xf2</title>",
+            "/next?q=%E9",
+        ),
     ],
-    ids=["empty-charset", "quoted-note"],
+    ids=["empty-charset", "quoted-note", "script-text", "script-in-noscript"],
 )
 def test_crawl_uses_the_applicable_charset_for_page_text_and_links(
     temp_workspace: TempWorkspace,
@@ -128,6 +142,66 @@ def test_crawl_uses_the_applicable_charset_for_page_text_and_links(
         "FROM pages JOIN urls ON urls.id = pages.url_id ORDER BY urls.url",
     ) == [(server.url("/"), 1, None, "тест"), (server.url(encoded_next), 1, None, "Next")]
     assert [request.path for request in server.requests] == ["/robots.txt", "/", encoded_next]
+
+
+def test_quoted_greater_than_in_meta_keeps_duplicate_pages_together(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    text = "<title>Май</title><p>Йод</p>".encode("cp1251")
+    server = fixture_site(
+        Site(
+            routes={
+                "/": Page(body='<a href="/a">A</a><a href="/b">B</a>'),
+                "/a": Bytes(body=b'<meta charset="windows-1251">' + text, content_type="text/html"),
+                "/b": Bytes(
+                    body=b'<meta data-x=">" charset="windows-1251">' + text,
+                    content_type="text/html",
+                ),
+            }
+        )
+    )
+
+    file = crawl_result(server.url("/"), pages=in_process_page_executor).crawl_file
+
+    assert query(file, "SELECT address, title_1 FROM pages ORDER BY address") == [
+        (server.url("/"), None),
+        (server.url("/a"), "Май"),
+        (server.url("/b"), "Май"),
+    ]
+    assert query(
+        file,
+        "SELECT rule_id, COUNT(*) FROM affected_urls "
+        "WHERE rule_id IN ('exact-duplicate', 'title-duplicate') GROUP BY rule_id ORDER BY rule_id",
+    ) == [("exact-duplicate", 2), ("title-duplicate", 2)]
+
+
+def test_non_breaking_spaces_do_not_turn_meta_text_into_robots_directives(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    server = fixture_site(
+        Site(
+            routes={
+                "/": Page(
+                    body=(
+                        '<meta name="robots&nbsp;" content="none">'
+                        '<meta name="robots" content="  noindex&nbsp;,  &nbsp;nofollow ">'
+                        '<a href="/ok">Link</a>'
+                    )
+                ),
+                "/ok": Page(body="<title>Reached</title>"),
+            }
+        )
+    )
+
+    file = crawl_result(server.url("/"), pages=in_process_page_executor).crawl_file
+
+    assert query(
+        file,
+        "SELECT meta_robots, meta_robots_noindex, meta_robots_nofollow, indexability "
+        "FROM pages WHERE address = ?",
+        [server.url("/")],
+    ) == [("noindex\xa0, \xa0nofollow", 0, 0, "indexable")]
+    assert [request.path for request in server.requests] == ["/robots.txt", "/", "/ok"]
 
 
 def test_crawl_stores_the_width_of_the_normalised_first_meta_description(
@@ -655,6 +729,29 @@ def test_bare_and_quoted_empty_hyperlinks_are_stored_to_the_same_page(
         (3, "hyperlink", "area", server.url("/old")),
     ]
     assert query(crawl.crawl_file, "SELECT outlinks, unique_outlinks FROM pages") == [(0, 0)]
+
+
+def test_empty_hyperlink_and_canonical_resolve_against_the_page_base(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    server = fixture_site(
+        Site(
+            routes={
+                "/old": Page(
+                    body='<base href="/other"><link rel="canonical" href=""><a href="">Next</a>'
+                ),
+                "/other": Page(body="<title>Other</title>"),
+            }
+        )
+    )
+    crawl = crawl_result(server.url("/old"), pages=in_process_page_executor)
+
+    assert crawl.summary.state == "completed"
+    assert query(
+        crawl.crawl_file,
+        "SELECT url_path, canonical_url, indexability_status, inlinks, outlinks "
+        "FROM pages ORDER BY url_path",
+    ) == [("/old", server.url("/other"), "canonicalised", 0, 1), ("/other", None, None, 1, 0)]
 
 
 @pytest.mark.parametrize("href", ["href", 'href=""'], ids=["bare", "quoted"])

@@ -1,6 +1,7 @@
 """Resolve the crawl option to a crawl file in the Workspace."""
 
 import os
+from dataclasses import replace
 from itertools import groupby
 from pathlib import Path
 from stat import S_ISREG
@@ -27,7 +28,16 @@ from openlinx.store.records import LATEST, CrawlFile
 from openlinx.workspace.discovery import Workspace
 
 
-def resolve_crawl(reference: str, *, workspace: Workspace, cwd: Path) -> CrawlFile:
+def resolve_crawl(
+    reference: str, *, workspace: Workspace, cwd: Path, workspace_explicit: bool = False
+) -> CrawlFile:
+    selected = _resolve(reference, workspace, cwd)
+    if workspace_explicit:
+        selected = replace(selected, workspace_root=workspace.root)
+    return selected
+
+
+def _resolve(reference: str, workspace: Workspace, cwd: Path) -> CrawlFile:
     if _is_path(reference):
         path = cwd / reference
         # Checked first: a read-only open of a missing file fails like a broken one.
@@ -39,7 +49,7 @@ def resolve_crawl(reference: str, *, workspace: Workspace, cwd: Path) -> CrawlFi
                 details={"file": str(path)},
             )
         # Copied and renamed files are allowed: the row, not the name, says which Crawl it is.
-        return _selected(path)[0]
+        return replace(_selected(path)[0], by_path=True)
     if reference == LATEST:
         return _latest(workspace)
     if is_crawl_id(reference):
@@ -84,7 +94,7 @@ def _selected(path: Path, crawl_id: str | None = None) -> tuple[CrawlFile, dict[
         check_crawl_id(path, crawl_id, found_id)
     if not isinstance(found_id, str) or not is_crawl_id(found_id):
         raise invalid_crawl_file(path)
-    return CrawlFile(found_id, path, identity=identity), metadata
+    return CrawlFile(id=found_id, path=path, identity=identity), metadata
 
 
 def _unreadable_metadata(path: Path, error: BaseException) -> OpenLinxError:
@@ -118,7 +128,9 @@ def _latest(workspace: Workspace) -> CrawlFile:
     for _, same_second in groupby(ids, key=start_second):
         candidates = []
         for crawl_id in same_second:
-            selected = _latest_candidate(CrawlFile(crawl_id, crawl_path(crawls_dir, crawl_id)))
+            selected = _latest_candidate(
+                CrawlFile(id=crawl_id, path=crawl_path(crawls_dir, crawl_id))
+            )
             if selected is not None:
                 candidates.append(selected)
         if candidates:

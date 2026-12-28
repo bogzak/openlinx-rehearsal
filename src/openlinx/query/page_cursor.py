@@ -41,8 +41,10 @@ def encode_page_cursor(bound: str, anchor: PageAnchor) -> str:
     return encode_cursor(bound, [*keys, checksum], version=version)
 
 
-def decode_page_cursor(cursor: str, bound: str, key_count: int) -> PageAnchor | list[object]:
-    payload = cursor_payload(cursor, bound)
+def decode_page_cursor(
+    cursor: str, bound: str, key_count: int, *, legacy_fingerprint: str | None = None
+) -> PageAnchor | list[object]:
+    payload = cursor_payload(cursor, bound, legacy_fingerprint=legacy_fingerprint)
     version, keys = payload.get("v"), payload["k"]
     if not isinstance(keys, list):
         raise invalid_cursor()
@@ -61,7 +63,7 @@ def decode_page_cursor(cursor: str, bound: str, key_count: int) -> PageAnchor | 
         raise invalid_cursor()
     anchor = PageAnchor(url_id, tuple(_decode_number(value) for value in numbers), digest)
     # Canonical encoding also checks the checksum and base64 pad bits.
-    if encode_page_cursor(bound, anchor) != cursor:
+    if encode_page_cursor(payload["q"], anchor) != cursor:
         raise invalid_cursor()
     return anchor
 

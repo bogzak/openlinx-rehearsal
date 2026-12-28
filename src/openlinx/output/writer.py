@@ -31,6 +31,7 @@ class Document:
     notice: Diagnostic | None = None
     error: OpenLinxError | None = None
     table_rows: Sequence[Mapping[str, Any]] | None = None
+    table_header: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -78,7 +79,10 @@ class Output:
             if document.table_rows is not None:
                 text = render_items_table(document.table_rows, width)
             elif document.kind == "list":
-                text = render_items_table(document.value["items"], width)
+                items = document.value["items"]
+                text = render_items_table(items, width) if items else ""
+                if document.table_header is not None:
+                    text = render_table(document.table_header, width) + text
             elif isinstance(document.value, TitledTables):
                 text = document.value.render(width)
             else:

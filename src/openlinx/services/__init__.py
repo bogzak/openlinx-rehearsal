@@ -2,7 +2,7 @@
 
 control: StopRequest, request_stop.
 crawling: CrawlOverrides, CrawlRequest, KEEP, continue_crawl, plan_crawl, start_crawl.
-detach: DetachedChild, detach_new_crawl, detach_resume, read_handover.
+detach: RESUME_LOCKED_EXIT, DetachedChild, detach_new_crawl, detach_resume, read_handover.
 doctor: run_doctor.
 hooks: default_hooks, in_process_page_executor.
 query: AFFECTED_URL_FIELDS, DEFAULT_SUMMARY_TOP, ISSUES, ISSUE_FIELDS, MAX_SUMMARY_TOP,
@@ -14,6 +14,6 @@ schema: SchemaDescription, describe_schema.
 schema_doc: render_tables.
 settings: default_tables.
 skill: InstallRequest, install_skill.
-status: show_status.
+status: eta_is_lower_bound, eta_seconds, show_status.
 workspace: InitRequest, init_workspace.
 """

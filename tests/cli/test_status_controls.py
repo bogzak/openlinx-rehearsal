@@ -1,6 +1,7 @@
 """Verify the public Status control fields and URL budget against the Store."""
 
 import base64
+import json
 import os
 import re
 import sqlite3
@@ -9,6 +10,7 @@ import sys
 import sysconfig
 import time
 from contextlib import closing
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -29,7 +31,10 @@ from tests.support.cli import (
 from tests.support.crawl_barriers import await_end, pass_barrier
 from tests.support.crawls import create_any_crawl, query
 from tests.support.network import closed_port
+from tests.support.sites import NINE_PAGES
 from tests.support.workspace import TempWorkspace
+
+pytestmark = pytest.mark.slow
 
 _SHELL_WORD = r"""(?:'[^']*'|"[^"]*"|[^\s'"])+"""
 _CONTROL_COMMAND = re.compile(
@@ -55,6 +60,39 @@ def _run_hinted_command(command: str) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(
         argv, env=env, capture_output=True, timeout=CLI_PROCESS_TIMEOUT, check=False
     )
+
+
+def test_limit_hint_resumes_the_selected_copy_in_its_workspace(
+    temp_workspace: TempWorkspace, fixture_site: StartSite
+) -> None:
+    server = fixture_site(NINE_PAGES)
+    root = temp_workspace.home / "other Workspace"
+    root.mkdir()
+    workspace = ("--workspace", str(root))
+    started = run_cli("crawl", server.url("/"), "--max-urls", "1", *workspace).json()
+    original = Path(started["crawl_file"])
+    recovered = temp_workspace.home / "recovered Crawl's $.sqlite"
+    with (
+        closing(sqlite3.connect(original)) as source,
+        closing(sqlite3.connect(recovered)) as copy,
+    ):
+        source.backup(copy)
+
+    resumed = run_cli("resume", "--crawl", str(recovered), "--max-urls", "2", *workspace).json()
+    fetched = "SELECT count(*) FROM urls WHERE fetch_state = 'fetched'"
+    for result, selected, run, original_count in (
+        (resumed, recovered, 3, 1),
+        (started, original, 2, 2),
+    ):
+        hint = next(w["hint"] for w in result["warnings"] if w["code"] == "max_urls_reached")
+        continued = _run_hinted_command(hint)
+
+        assert continued.returncode == 0, continued.stderr
+        assert query(original, fetched) == [(original_count,)]
+        assert query(recovered, fetched) == [(4,)]
+        [(argv,)] = query(selected, "SELECT command_argv FROM crawl_runs WHERE id = ?", (run,))
+        workspaces = [value for key, value in pairwise(json.loads(argv)) if key == "--workspace"]
+        assert workspaces == [str(root)]
 
 
 @pytest.mark.parametrize("selection", ["path", "workspace", "latest"])
@@ -87,7 +125,10 @@ def test_status_stop_hint_targets_the_selected_file(
         if selection == "workspace":
             options += ("--crawl", crawl.id)
 
-    with claim_writer(CrawlFile(crawl.id, path)), claim_writer(CrawlFile(crawl.id, same_id_path)):
+    with (
+        claim_writer(CrawlFile(id=crawl.id, path=path)),
+        claim_writer(CrawlFile(id=crawl.id, path=same_id_path)),
+    ):
         status = run_cli_process("status", *options)
         assert status.exit_code == 0, status.stderr
         assert status.json()["state"] == "running"
@@ -152,7 +193,7 @@ def test_detach_hints_target_the_selected_crawl(
             " stop_reason = NULL, detached = 0"
         )
 
-    with claim_writer(CrawlFile(decoy.stem, decoy)):
+    with claim_writer(CrawlFile(id=decoy.stem, path=decoy)):
         if options is not None:
             started = run_cli_process("resume", *options, "--max-urls", "3", "--detach")
         try:
@@ -228,7 +269,7 @@ def test_a_pending_stop_request_is_reported(temp_workspace: TempWorkspace) -> No
 @pytest.mark.parametrize(
     ("limit", "requested", "eta"), [(None, 100, 150), (200, 100, 50), (200, 120, 40)]
 )
-def test_the_url_limit_caps_the_eta(
+def test_status_uses_requested_count_from_the_heartbeat_for_eta(
     temp_workspace: TempWorkspace, limit: int | None, requested: int, eta: int
 ) -> None:
     crawl = create_any_crawl(temp_workspace)
@@ -273,13 +314,13 @@ def _eta_is_lower_bound(temp_workspace: TempWorkspace, mode: str, depth: int | N
     return result
 
 
-def test_the_eta_of_a_crawl_in_follow_links_mode_is_a_lower_bound(
+def test_status_reads_follow_links_mode_without_a_depth_limit(
     temp_workspace: TempWorkspace,
 ) -> None:
     assert _eta_is_lower_bound(temp_workspace, "links", None) is True
 
 
-def test_the_eta_of_a_list_mode_crawl_is_not_a_lower_bound(
+def test_status_reads_the_default_depth_of_a_list_mode_crawl(
     temp_workspace: TempWorkspace,
 ) -> None:
     assert _eta_is_lower_bound(temp_workspace, "list", 0) is False
@@ -322,7 +363,6 @@ def test_status_of_a_failed_crawl_shows_its_error(temp_workspace: TempWorkspace)
     assert diagnostic["code"] == "seed_unreachable"
 
 
-@pytest.mark.slow
 def test_status_of_a_crawl_waiting_for_the_network(temp_workspace: TempWorkspace) -> None:
     seed = f"http://127.0.0.1:{closed_port()}/"
     owner = start_cli_process("crawl", seed, "--network-wait", "30", "--retries", "0")

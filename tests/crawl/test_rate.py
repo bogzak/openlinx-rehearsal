@@ -1,5 +1,9 @@
 """Verify request-rate and Crawl-delay timing with virtual time."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from openlinx.crawl.engine.stop import StopSignal
 from tests.support.clock import FakeClock
 from tests.support.crawling import crawl_result
 from tests.support.fetcher import FakeFetcher, FakePage
@@ -20,6 +24,35 @@ def test_requests_to_a_host_are_spaced_by_the_rate(temp_workspace: TempWorkspace
     crawl_result("http://site.test/", clock=clock, fetcher=fetcher, rate=2)
 
     assert [start for _, start in fetcher.starts] == [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]
+
+
+def test_a_slow_writer_cannot_move_a_request_start_into_the_next_turn_or_past_a_stop(
+    temp_workspace: TempWorkspace,
+) -> None:
+    stop = StopSignal()
+
+    class SlowWriterClock(FakeClock):
+        @contextmanager
+        def off_loop(self) -> Iterator[None]:
+            with super().off_loop():
+                yield
+                # The Writer takes a whole turn on the Seed's turn and an interrupt
+                # arrives during its work on /p2's turn.
+                if self.monotonic() == 0.25:
+                    self.advance(0.25)
+                elif self.monotonic() == 0.75:
+                    self.advance(0.125)
+                    stop.set("interrupt")
+
+    clock = SlowWriterClock()
+    fetcher = FakeFetcher(clock, FOUR_LINKS)
+
+    result = crawl_result(
+        "http://site.test/", clock=clock, fetcher=fetcher, rate=4, concurrency=1, stop=stop
+    )
+
+    assert result.summary.stop_reason == "interrupt"
+    assert fetcher.path_starts == [("/robots.txt", 0.0), ("/", 0.25), ("/p1", 0.5), ("/p2", 0.75)]
 
 
 # robots.txt asks for 30 seconds between requests, and the Seed links to three Pages.

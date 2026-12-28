@@ -44,8 +44,13 @@ def paginate(
     fingerprint: str,
     fields: Sequence[str],
     order_digest: str | None = None,
+    legacy_fingerprint: str | None = None,
 ) -> Page:
-    start = 0 if cursor is None else decode_cursor(cursor, fingerprint, order_digest=order_digest)
+    start = 0
+    if cursor is not None:
+        start = decode_cursor(
+            cursor, fingerprint, order_digest=order_digest, legacy_fingerprint=legacy_fingerprint
+        )
     end = start + limit
     # A limit of 0 asks only for the count, so there is no next page to point to.
     more = limit > 0 and end < len(items)
@@ -102,9 +107,15 @@ def _encode_offset_cursor(fingerprint: str, position: int, order_digest: str | N
     return encode_cursor(fingerprint, [*keys, checksum], version=_OFFSET_CURSOR_VERSION)
 
 
-def decode_cursor(cursor: str, fingerprint: str, *, order_digest: str | None = None) -> int:
+def decode_cursor(
+    cursor: str,
+    fingerprint: str,
+    *,
+    order_digest: str | None = None,
+    legacy_fingerprint: str | None = None,
+) -> int:
     """Validate the cursor envelope, with a list order check once the rows are available."""
-    payload = cursor_payload(cursor, fingerprint)
+    payload = cursor_payload(cursor, fingerprint, legacy_fingerprint=legacy_fingerprint)
     keys = payload["k"]
     # Earlier offsets had no checksum, so a changed index looked like another valid cursor.
     if (
@@ -120,7 +131,7 @@ def decode_cursor(cursor: str, fingerprint: str, *, order_digest: str | None = N
     if saved_order is not None and not isinstance(saved_order, str):
         raise invalid_cursor()
     # Canonical encoding also checks the version type, checksum and base64 pad bits.
-    if _encode_offset_cursor(fingerprint, position, saved_order) != cursor:
+    if _encode_offset_cursor(payload["q"], position, saved_order) != cursor:
         raise invalid_cursor()
     if order_digest is not None and saved_order != order_digest:
         raise OpenLinxError(
@@ -131,7 +142,9 @@ def decode_cursor(cursor: str, fingerprint: str, *, order_digest: str | None = N
     return position
 
 
-def cursor_payload(cursor: str, fingerprint: str) -> dict[str, Any]:
+def cursor_payload(
+    cursor: str, fingerprint: str, *, legacy_fingerprint: str | None = None
+) -> dict[str, Any]:
     """Read a cursor envelope bound to this request, leaving its version to the caller."""
     # urlsafe_b64decode would silently drop characters outside the alphabet.
     if not CURSOR_CHARACTERS.fullmatch(cursor):
@@ -140,7 +153,12 @@ def cursor_payload(cursor: str, fingerprint: str) -> dict[str, Any]:
         payload = orjson.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
     except ValueError as error:
         raise invalid_cursor() from error
-    if not isinstance(payload, dict) or payload.get("q") != fingerprint or "k" not in payload:
+    if (
+        not isinstance(payload, dict)
+        or not isinstance(payload.get("q"), str)
+        or payload["q"] not in (fingerprint, legacy_fingerprint)
+        or "k" not in payload
+    ):
         raise invalid_cursor()
     return payload
 

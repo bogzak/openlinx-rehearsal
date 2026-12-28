@@ -1,8 +1,10 @@
 """Verify CLI output formats."""
 
+import re
 from pathlib import Path
 
 from tests.support.cli import run_cli
+from tests.support.crawl_store import crawl_store
 from tests.support.workspace import TempWorkspace
 
 
@@ -22,6 +24,24 @@ def test_table_for_people(shop: Path) -> None:
     stdout = run_cli("init", "--format", "table").stdout
 
     assert (b"data_dir" in stdout, stdout.startswith(b"{")) == (True, False)
+
+
+def test_table_shows_all_page_fields_in_schema_order(temp_workspace: TempWorkspace) -> None:
+    crawl = crawl_store(temp_workspace, pages={"https://example.com/a": "<title>Article</title>"})
+    schema = run_cli("schema", "pages")
+    assert schema.exit_code == 0, schema.stderr
+    (table,) = schema.json()["items"]
+    fields = [column["name"] for column in table["columns"]]
+
+    result = run_cli("pages", "--crawl", str(crawl), "--fields", "all", "--format", "table")
+
+    assert result.exit_code == 0, result.stderr
+    output = result.stdout.decode()
+    assert [word for word in output.split() if word in fields] == fields * 2
+    assert re.findall(r"\baddress\b\W+(https://\S+)", output) == [
+        "https://example.com/",
+        "https://example.com/a",
+    ]
 
 
 def test_unknown_format(shop: Path) -> None:
