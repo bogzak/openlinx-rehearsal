@@ -1,0 +1,51 @@
+name: Check public OpenLinx 0.1.0rc1 installers
+
+'on':
+  push:
+    branches: [check/public-v0.1.0rc1]
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    if: >-
+      github.repository == 'bogzak/openlinx-rehearsal' &&
+      github.event.created && !github.event.deleted
+    name: ${{ matrix.os }} / ${{ matrix.installer }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            installer: sh
+            digest: 31663ea99c269a22e940a10b4611a6a13b9e9ea1ecbc8bc2d5394dbc58ef991d
+          - os: windows-latest
+            installer: pwsh
+            digest: 8e144f68ab58ad170caa569fa55d18b05264a6e727a69ac886e3d0754bc32be0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: openlinx/openlinx
+          ref: f37e832d5f50e444682ef904fe75589f1dcad4ea
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7
+        with:
+          version: "0.13.4"
+          enable-cache: false
+
+      - name: Verify the public script and install from PyPI in a fresh profile
+        shell: bash
+        env:
+          HOST_KIND: ${{ runner.environment }}
+          INSTALLER: ${{ matrix.installer }}
+          DIGEST: ${{ matrix.digest }}
+        run: |
+          set -euo pipefail
+          test "$HOST_KIND" = github-hosted
+          test "$(git rev-parse HEAD)" = f37e832d5f50e444682ef904fe75589f1dcad4ea
+          uv run --no-project --python 3.14 python scripts/smoke_release.py \
+            --tag v0.1.0rc1 --installer "$INSTALLER" --published-installer-sha256 "$DIGEST"
